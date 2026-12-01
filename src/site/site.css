@@ -405,3 +405,6 @@ html.js-reveal .reveal .pipeline li { transition: opacity .8s var(--ease-out), t
 
 .creator-quote { margin: 2rem 0; padding: 1rem 1.25rem; border-left: 3px solid var(--sky); background: color-mix(in srgb, var(--sky) 7%, transparent); border-radius: 0 10px 10px 0; }
 .creator-quote p { margin: 0; font-size: 1.15rem; font-weight: 600; }
+.creator-photo { margin: 1.5rem 0; max-width: 320px; }
+.creator-photo img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--sky) 25%, transparent); }
+.creator-photo figcaption { margin-top: .5rem; font-size: .9rem; opacity: .75; }
