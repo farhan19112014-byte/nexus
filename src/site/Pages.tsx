@@ -1,6 +1,6 @@
 /** Routes "/about", "/creator", "/privacy" and the not-found page. */
 import { Link, PATHS, useTitle } from '../router';
-import { PRODUCT_NAME } from '../../shared/identity';
+import { PRODUCT_NAME, CREATOR_PROFILE } from '../../shared/identity';
 import { SitePage, useRobotName } from './Site';
 import { PreviewRobot } from './PreviewRobot';
 
@@ -53,6 +53,9 @@ export function Creator() {
         <p className="eyebrow">The creator</p>
         <h1>Meet the Creator</h1>
         <p className="maker">Mohammad Farhan Khan · Creator of {PRODUCT_NAME}</p>
+        <figure className="creator-photo"><img src={`${(import.meta.env.BASE_URL ?? '/').replace(/\/+$/, '')}${CREATOR_PROFILE.photo}`} width={585} height={856} loading="lazy"
+          alt="Mohammad Farhan Khan, wearing glasses and an event badge, in front of a mural of a light bulb with a tree inside it" />
+          <figcaption>Farhan, also known as Fenix</figcaption></figure>
         <p className="lead">Mohammad Farhan Khan is the young innovator and creator behind {PRODUCT_NAME}. Driven by a strong interest in artificial
           intelligence, robotics, and emerging technologies, he is passionate about turning ambitious ideas into practical experiments.</p>
         <p>His journey is built on curiosity, hands-on development, and a belief that innovation begins with asking questions others might overlook.</p>
