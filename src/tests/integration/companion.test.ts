@@ -300,6 +300,17 @@ describe('[A97] companion integration', () => {
     expect(tt.calls()).toBe(before + 1); // not a reminder → goes to the brain as usual
     tt.stop();
   });
+  it('New chat starts completely fresh: no messages, no picture, no camera memory', async () => {
+    const t = rig(demo, { stores: true, kv: new MemoryKV() }); await t.ready();
+    await t.c.send('hello'); await idle(t.c);
+    t.c.presentVisual({ kind: 'diagram', diagram: { title: 'Old topic', type: 'flow', nodes: [{ id: 'a', label: 'A' }], edges: [] } } as never, t.c.getSnapshot().messages.at(-1)!.id, (t.c as unknown as { token: number }).token);
+    expect(t.c.getSnapshot().visual).not.toBeNull();
+    let forgot = 0; t.c.visionReset = () => { forgot++; };
+    await t.c.newChat();
+    expect(t.c.getSnapshot().messages.filter((m) => m.role !== 'system')).toHaveLength(0);
+    expect(t.c.getSnapshot().visual).toBeNull(); expect(forgot).toBe(1);
+    t.stop();
+  });
   it('[A107] [A108] the conversation survives a reload; new chat keeps the old one; regenerate and edit replace the right messages', async () => {
     const kv = new MemoryKV();
     const a = rig(demo, { stores: true, kv }); await a.ready();

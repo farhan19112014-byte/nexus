@@ -35,6 +35,7 @@ export const companion = new Companion({ runtime, registry, memory, learning, ap
   knowledgeFor: (t) => learner.contextFor(t), onExchange: (x) => { void learner.observeExchange(x); } });
 /** Live Vision: its code loads only when the user opens it; off until they activate it; observations in memory only */
 companion.visionFor = () => visionHost.instance?.forQuestion() ?? null;
+companion.visionReset = () => visionHost.instance?.forget();
 export const loadVision = () => visionHost.load(api, companion);
 api.onWaking = () => companion.notifications.push('info', 'Waking up the NEXUS server — free hosting sleeps when nobody uses it, so this first connection can take up to a minute.', { react: false });
 learning.refinementPolicy = () => memory.settings.refinementPolicy;
