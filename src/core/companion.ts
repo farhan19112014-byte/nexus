@@ -151,11 +151,16 @@ export class Companion {
     if (this.snap.messages.some((m) => m.status === 'sending' || m.status === 'streaming')) { this.schedulePersist(); return false; }
     try { return await chats.saveCurrent(this.snap.messages); } catch (e) { this.diagnostics.log({ type: 'storage', code: 'chat_save_failed', detail: (e as Error).message }); return false; }
   }
-  /** Starts a new chat; the current one stays in Chats (if saving is on). */
+  /**
+   * Starts a completely new chat; the current one stays in Chats (if saving is on). Nothing from the old chat carries
+   * over: no messages, no picture beside the robot, no topic, no camera views from earlier (the camera itself stays as it is).
+   */
   async newChat() {
     if (this.persistTimer) clearTimeout(this.persistTimer);
     this.interrupt('new chat'); // marks a streaming reply as cancelled so it is saved, not dropped
     await this.persistNow();
+    this.dismissVisual(); this.lastTopic = null; this.visualNotes.clear(); this.smallTalk.clear(); this.cuedVisual = 0;
+    try { this.visionReset?.(); } catch { /* the camera is optional */ }
     // the new chat gets its own id BEFORE the (slow, up to 30 s) summary request: a message typed meanwhile must be
     // saved as the new chat, never over the one that was just closed
     await this.d.chats?.startNew();
@@ -908,6 +913,8 @@ export class Companion {
   /* ---------------- voice ---------------- */
   /** Live Vision: while the camera is on, every question carries a fresh frame + the recent observations (null = off) */
   visionFor: (() => VisionChatContext | null) | null = null;
+  /** Live Vision: forget what the camera saw earlier (a new chat starts with no visual memory) */
+  visionReset: (() => void) | null = null;
   /** Messages the app routes elsewhere before they reach the AI (returns true when handled). */
   intercept: ((text: string) => boolean) | null = null;
   /** A page that owns voice commands (HOLOBUILD) handles final transcripts first; returns true when it handled one. */

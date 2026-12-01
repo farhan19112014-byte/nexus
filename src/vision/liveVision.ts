@@ -188,6 +188,8 @@ export class LiveVision {
     return ok;
   }
 
+  /** Forgets every observation (a new chat) — the camera keeps running if it is on. */
+  forget() { this.lastSig = null; this.obs.clear(); }
   /** Stops everything at once: tracks, timer, request in flight, canvas, observations. */
   stop(reason: string | null = null) {
     this.session++;

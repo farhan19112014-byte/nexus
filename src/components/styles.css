@@ -286,3 +286,6 @@ button .icon { margin-right: 2px; } button.icon-btn .icon, .skill .row button .i
   color: var(--sky-text); padding: 5px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--sky) 35%, transparent);
   background: color-mix(in srgb, var(--sky) 8%, transparent); opacity: .9; }
 .maker-plate span { font-size: .8em; margin-right: 4px; }
+/* New chat — always visible in the top bar (in the robot layout the chat itself lives in the menu) */
+.top .new-chat-top { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; font-size: .85rem; border-radius: 9px; }
+@media (max-width: 1100px) { .top .new-chat-top > span { display: none; } .top .new-chat-top { padding: 0 9px; min-width: 36px; } }
