@@ -67,7 +67,7 @@
     "vite": "^7.3.7",
     "vitest": "^4.1.12"
   },
-  "description": "NEXUS — a cute 2D AI robot companion in one desktop app",
+  "description": "NEXUS — a voice-first AI robot companion with a 3D robot interface",
   "author": "NEXUS project",
   "main": "desktop/main.cjs",
   "build": {

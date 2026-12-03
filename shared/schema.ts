@@ -341,6 +341,8 @@ export interface ServerCapabilities {
   research: { provider: string; configured: boolean; note?: string };
   /** Live Vision (camera frames → the AI model); absent on older servers */
   vision?: { available: boolean; note: string };
+  /** model router: providers tried in order for each task (first = preferred, then fallbacks); absent on older servers */
+  routing?: Record<'chat' | 'vision' | 'tasks', { id: string; model: string | null; configured: boolean; vision: boolean }[]>;
   /** optional server-side speech; absent on older servers */
   speech?: { tts: { configured: boolean; note: string }; stt: { configured: boolean; note: string } };
   promptVersion: string;

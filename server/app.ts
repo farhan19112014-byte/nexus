@@ -23,6 +23,7 @@ import { OpenAICompatibleProvider } from './providers/openai';
 import { AnthropicProvider } from './providers/anthropic';
 import { GeminiProvider } from './providers/gemini';
 import { DemoProvider } from './providers/demo';
+import { RoutedProvider, chainFor, type RouteTask } from './providers/router';
 import { Combined, makeResearch, type ResearchProvider } from './research';
 import { GoogleSearch } from './research/google';
 import { PROMPT_VERSION } from './prompts/system';
@@ -41,6 +42,13 @@ export function makeProvider(c: ServerConfig): LLMProvider {
   if (c.provider === 'anthropic') return new AnthropicProvider(c.anthropic);
   if (c.provider === 'gemini') return new GeminiProvider(c.gemini);
   return new DemoProvider();
+}
+
+/** Department 1 — the model router for one task type: the configured provider first, per-task routes and fallbacks around it. */
+export function makeRouted(c: ServerConfig, task: RouteTask, log?: (m: string) => void): RoutedProvider {
+  const routing = c.routing ?? { fallback: [], routes: {} };
+  const chain = chainFor(task, c.provider, routing).map((name) => (name === c.provider ? makeProvider(c) : makeProvider({ ...c, provider: name })));
+  return new RoutedProvider(task, chain, log);
 }
 
 /**
@@ -117,7 +125,9 @@ export function originAllowed(origin: string | undefined, extra: string[] = []):
 export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = {}) {
   let cfg = base.allowRuntimeConfig && opts.persistRuntime !== false ? applyRuntime(base, loadRuntime(base.runtimeConfigPath)) : base;
   let runtime = opts.persistRuntime !== false && base.allowRuntimeConfig ? loadRuntime(base.runtimeConfigPath) : {};
-  let provider = makeProvider(cfg);
+  let provider = makeRouted(cfg, 'chat', opts.log);
+  let visionProvider = makeRouted(cfg, 'vision', opts.log);
+  let taskProvider = makeRouted(cfg, 'tasks', opts.log);
   let research: ResearchProvider | null = makeResearch(cfg.research);
   /** live verification of time-sensitive questions: Google Search (through the Gemini key) together with the configured research provider */
   const makeFresh = (): ResearchProvider | null => {
@@ -130,7 +140,7 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
     return parts.length > 1 ? new Combined(parts) : parts[0] ?? research;
   };
   let brain = new BrainService(cfg, provider, research, makeFresh());
-  const rebuild = () => { cfg = applyRuntime(base, runtime); provider = makeProvider(cfg); research = makeResearch(cfg.research); brain = new BrainService(cfg, provider, research, makeFresh()); };
+  const rebuild = () => { cfg = applyRuntime(base, runtime); provider = makeRouted(cfg, 'chat', opts.log); visionProvider = makeRouted(cfg, 'vision', opts.log); taskProvider = makeRouted(cfg, 'tasks', opts.log); research = makeResearch(cfg.research); brain = new BrainService(cfg, provider, research, makeFresh()); };
 
   const app = express();
   app.disable('x-powered-by');
@@ -195,9 +205,10 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
       provider: provider.id, label: provider.label(), model: provider.model, isLLM: provider.id !== 'demo', configured: st.ok,
       streaming: provider.supportsStreaming, promptVersion: PROMPT_VERSION, timeoutMs: cfg.timeoutMs, runtimeConfig: cfg.allowRuntimeConfig, hosted: cfg.publicMode, note: st.note,
       speech: { tts: ttsStatus(cfg.speech.tts), stt: sttStatus(cfg.speech.stt) },
-      vision: provider.id === 'demo' ? { available: false, note: 'Live Vision needs an AI model that can see images (this server is in demo mode).' }
-        : !provider.supportsVision ? { available: false, note: 'The configured AI model cannot take images.' }
-        : { available: st.ok, note: st.ok ? `Frames are analysed by ${provider.label()}.` : (st.note ?? 'The AI model is not configured.') },
+      vision: visionProvider.id === 'demo' ? { available: false, note: 'Live Vision needs an AI model that can see images (this server is in demo mode).' }
+        : !visionProvider.supportsVision ? { available: false, note: 'The configured AI model cannot take images.' }
+        : { available: visionProvider.configured().ok, note: visionProvider.configured().ok ? `Frames are analysed by ${visionProvider.label()}.` : (visionProvider.configured().note ?? 'The AI model is not configured.') },
+      routing: { chat: provider.providers(), vision: visionProvider.providers(), tasks: taskProvider.providers() },
       research: { provider: research?.id ?? 'none', configured: !!rs?.ok, note: research ? rs?.note : 'Set RESEARCH_PROVIDER (wikipedia, searxng or tavily) to enable live research.' },
     };
   };
@@ -306,12 +317,12 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
     const p = VisionAnalyzeRequestSchema.safeParse(req.body);
     if (!p.success) { res.status(400).json({ error: 'Invalid vision request', code: 'invalid_request' }); return; }
     if (!parseImageDataUrl(p.data.image)) { res.status(400).json({ error: 'The camera frame was not a valid JPEG, PNG or WebP image (or it was too large).', code: 'invalid_request' }); return; }
-    if (provider.id === 'demo' || !provider.supportsVision) { const pe = provider.id === 'demo' ? 'Live Vision needs an AI model that can see images — this NEXUS server is in demo mode (no AI model connected).' : 'The AI model configured on this NEXUS server cannot take images, so Live Vision is unavailable.'; res.status(503).json({ error: pe, code: 'unconfigured' }); return; }
+    if (visionProvider.id === 'demo' || !visionProvider.supportsVision) { const pe = visionProvider.id === 'demo' ? 'Live Vision needs an AI model that can see images — this NEXUS server is in demo mode (no AI model connected).' : 'The AI model configured on this NEXUS server cannot take images, so Live Vision is unavailable.'; res.status(503).json({ error: pe, code: 'unconfigured' }); return; }
     const ticket = await take(res, 'vision', req.ip, 1); if (!ticket) return;
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort('timeout'), Math.min(cfg.timeoutMs, 30000));
     res.on('close', () => { if (!res.writableEnded) ctl.abort('client'); });
     try {
-      const { observation, model } = await analyzeFrame(provider, p.data, ctl.signal);
+      const { observation, model } = await analyzeFrame(visionProvider, p.data, ctl.signal);
       res.setHeader('cache-control', 'no-store');
       res.json({ observation, at: Date.now(), model });
     } catch (e) {
@@ -321,13 +332,13 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
       if (!res.headersSent && ctl.signal.reason !== 'client') res.status(timeout ? 504 : pe.status).json({ error: timeout ? 'The AI model did not analyse the frame in time.' : pe.message, code: timeout ? 'timeout' : pe.code, retryable: timeout || pe.retryable });
     } finally { clearTimeout(t); }
   });
-  app.post('/api/holo/design', limit, aiTask(HoloDesignRequestSchema, (b, signal) => designModel(provider, b.prompt, signal)));
-  app.post('/api/holo/edit', limit, aiTask(HoloEditRequestSchema, (b, signal) => editModel(provider, b, signal)));
+  app.post('/api/holo/design', limit, aiTask(HoloDesignRequestSchema, (b, signal) => designModel(taskProvider, b.prompt, signal)));
+  app.post('/api/holo/edit', limit, aiTask(HoloEditRequestSchema, (b, signal) => editModel(taskProvider, b, signal)));
   // learning engine (research, reflection, workflow skills) — same allowance, same refund rules
-  app.post('/api/learn/research', limit, aiTask(ResearchRequestSchema, (b, signal) => researchTask(provider, research, b.question, signal)));
-  app.post('/api/learn/reflect', limit, aiTask(ReflectRequestSchema, (b, signal) => reflect(provider, b, signal)));
-  app.post('/api/learn/skill/draft', limit, aiTask(SkillDraftRequestSchema, (b, signal) => draftSkill(provider, b, signal)));
-  app.post('/api/learn/skill/run', limit, aiTask(SkillRunRequestSchema, (b, signal) => runSkill(provider, b, signal)));
+  app.post('/api/learn/research', limit, aiTask(ResearchRequestSchema, (b, signal) => researchTask(taskProvider, research, b.question, signal)));
+  app.post('/api/learn/reflect', limit, aiTask(ReflectRequestSchema, (b, signal) => reflect(taskProvider, b, signal)));
+  app.post('/api/learn/skill/draft', limit, aiTask(SkillDraftRequestSchema, (b, signal) => draftSkill(taskProvider, b, signal)));
+  app.post('/api/learn/skill/run', limit, aiTask(SkillRunRequestSchema, (b, signal) => runSkill(taskProvider, b, signal)));
 
   app.get('/api/config', (_q, r) => { r.json(publicConfig(cfg)); });
   app.put('/api/config', (req, res) => {

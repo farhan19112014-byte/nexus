@@ -7,6 +7,7 @@ import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } fro
 import Stage from './Stage';
 import { Message } from './ChatPanel';
 import { Icon } from './Icon';
+import { AttachImage, imageInputHandlers } from './AttachImage';
 import { VoiceScope } from '../space/VoiceScope';
 import { companion, memory } from '../core/runtime';
 import { useSnapshot, useStore } from './hooks';
@@ -46,7 +47,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   const lastUser = [...snap.messages].reverse().find((m) => m.role === 'user');
   const lastAsst = [...snap.messages].reverse().find((m) => m.role === 'assistant' || m.role === 'system');
   const showAsst = lastAsst && (!lastUser || lastAsst.at >= lastUser.at) ? lastAsst : null;
-  const submit = () => { const t = text.trim(); if (!t) return; setText(''); setSent((n) => n + 1); void companion.send(t); };
+  const submit = () => { const t = text.trim(); if (!t && !snap.attachment) return; setText(''); setSent((n) => n + 1); void companion.send(t); };
   const micUnavailable = !companion.stt.supported || snap.mic === 'unsupported';
   const state = snap.state;
   const canPause = state === 'speaking' && !!companion.tts.pause;
@@ -72,9 +73,10 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
         <form className="type-bar" data-sent={sent} onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <label className="sr-only" htmlFor="composer">Message</label>
           <input id="composer" ref={input} value={text} maxLength={4000} autoComplete="off" placeholder={`Message ${s.robotName}`}
-            onChange={(e) => { setText(e.target.value); companion.noteTyping(e.target.value.length > 0, e.target.value); }} onBlur={() => companion.noteTyping(false)}
+            onChange={(e) => { setText(e.target.value); companion.noteTyping(e.target.value.length > 0, e.target.value); }} onBlur={() => companion.noteTyping(false)} {...imageInputHandlers(() => undefined)}
             onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setTyping(false); } }} />
-          <button type="submit" className="primary" disabled={!text.trim()} aria-label="Send"><Icon name="send" /></button>
+          <AttachImage />
+          <button type="submit" className="primary" disabled={!text.trim() && !snap.attachment} aria-label="Send"><Icon name="send" /></button>
           {sent > 0 && <span className="send-flash" key={sent} aria-hidden />}
         </form>
       )}
