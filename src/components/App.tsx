@@ -120,7 +120,7 @@ export default function App() {
           {s.quietMode && <span className="badge">quiet</span>}
           {s.research && <span className={`badge ${snap.caps?.research.configured ? 'cap-operational' : 'cap-needs_config'}`}>research {snap.caps?.research.configured ? 'on' : 'unavailable'}</span>}
         </div>
-        <nav className="app-links" aria-label="Workspaces"><Link to={PATHS.holobuild} className="btn btn-ghost" title="HOLOBUILD — build and explore 3D models" aria-label="HOLOBUILD"><Icon name="cube" /><span>HOLOBUILD</span></Link><Link to={PATHS.learning} className="btn btn-ghost" title="What NEXUS has learned, its research and skills" aria-label="Learning"><Icon name="book" /><span>Learning</span></Link></nav>
+        <nav className="app-links" aria-label="Workspaces"><Link to={PATHS.holobuild} className="btn btn-ghost" title="HOLOBUILD — build and explore 3D models" aria-label="HOLOBUILD"><Icon name="cube" /><span>HOLOBUILD</span></Link><Link to={PATHS.learning} className="btn btn-ghost" title="What NEXUS has learned, its research and skills" aria-label="Learning"><Icon name="book" /><span>Learning</span></Link><Link to={PATHS.studios} className="btn btn-ghost" title="Studios — documents, research, education, developer, data and creative tools" aria-label="Studios" data-testid="studios-link"><Icon name="grid" /><span>Studios</span></Link></nav>
         <button className="btn btn-ghost new-chat-top" onClick={() => void companion.newChat()} title="Start a completely new chat (this one stays in Chats)" data-testid="new-chat-top"><Icon name="plus" /><span>New chat</span></button>
         <StudioLink /><ThemeToggle />
         {robotMode

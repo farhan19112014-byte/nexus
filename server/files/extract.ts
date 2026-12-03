@@ -1,0 +1,186 @@
+/**
+ * Department 3 — document reading. Turns an uploaded file into text + tables, kept separate from the chat engine.
+ * Supported: PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV/TSV, plain text, Markdown, JSON and code.
+ *
+ * Safety: the type is decided from the file's own bytes (never trusted from its name alone); Office files are ZIP
+ * archives, so their declared uncompressed size is checked before any library opens them (zip bombs); legacy binary
+ * formats with macros (.doc/.xls/.ppt) are refused; nothing in a file is ever executed. Uploads are processed in
+ * memory and never written to disk or kept.
+ */
+import { unzipSync } from 'fflate';
+import { ProviderError } from '../providers/types';
+
+export const FILE_LIMITS = {
+  /** upload size accepted by /api/files/extract */
+  maxUploadBytes: 10 * 1024 * 1024,
+  /** total uncompressed size of an Office (ZIP) file */
+  maxUnzippedBytes: 80 * 1024 * 1024,
+  maxZipEntries: 4000,
+  /** text returned to the browser */
+  maxTextChars: 200_000,
+  maxPdfPages: 300,
+  maxSheets: 20, maxRows: 5000, maxCols: 60, maxCellChars: 500,
+} as const;
+
+export type FileKind = 'pdf' | 'docx' | 'xlsx' | 'pptx' | 'csv' | 'text';
+export interface ExtractedTable { name: string; rows: string[][] }
+export interface Extracted {
+  kind: FileKind; name: string; bytes: number;
+  text: string; tables: ExtractedTable[];
+  /** pages (PDF) or slides (PowerPoint) */
+  pages: number | null;
+  truncated: boolean; warnings: string[];
+}
+
+const fail = (msg: string, status = 415) => new ProviderError(msg, 'invalid_request', status);
+
+/** ZIP-based Office file: which one, after checking the archive is not a zip bomb. */
+export function officeKind(buf: Uint8Array): 'docx' | 'xlsx' | 'pptx' | null {
+  let total = 0, entries = 0, kind: 'docx' | 'xlsx' | 'pptx' | null = null;
+  try {
+    unzipSync(buf, {
+      filter: (f) => {
+        entries++; total += f.originalSize;
+        if (entries > FILE_LIMITS.maxZipEntries || total > FILE_LIMITS.maxUnzippedBytes) throw fail('This file expands to more than 80 MB, so NEXUS will not open it.', 413);
+        if (f.name === 'word/document.xml') kind = 'docx';
+        else if (f.name === 'xl/workbook.xml') kind = 'xlsx';
+        else if (f.name === 'ppt/presentation.xml') kind = 'pptx';
+        return false;   // only the directory is read here; nothing is decompressed
+      },
+    });
+  } catch (e) { if (e instanceof ProviderError) throw e; throw fail('The file looks like an Office document but its archive is damaged.', 422); }
+  return kind;
+}
+
+const isPdf = (b: Uint8Array) => b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46;
+const isZip = (b: Uint8Array) => b.length > 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
+const isOle = (b: Uint8Array) => b.length > 8 && b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0;
+
+/** Plain text if the bytes decode as UTF-8 without control characters (binary files fail this). */
+export function asText(b: Uint8Array): string | null {
+  let s: string;
+  try { s = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return null; }
+  // eslint-disable-next-line no-control-regex
+  const ctrl = (s.slice(0, 20000).match(/[\x00-\x08\x0e-\x1f]/g) ?? []).length;
+  return ctrl > 2 ? null : s.replace(/^\uFEFF/, '');
+}
+
+/** RFC 4180 CSV (quotes, escaped quotes, newlines in quotes); the delimiter is guessed from the first line. */
+export function parseCsv(text: string, max = FILE_LIMITS.maxRows): { rows: string[][]; truncated: boolean } {
+  const first = text.slice(0, text.indexOf('\n') >>> 0 || text.length);
+  const delim = [',', ';', '\t', '|'].map((d) => [d, first.split(d).length] as const).sort((a, b) => b[1] - a[1])[0][0];
+  const rows: string[][] = []; let row: string[] = []; let cell = ''; let q = false; let truncated = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; continue; }
+    if (c === '"' && cell === '') { q = true; continue; }
+    if (c === delim) { row.push(cell); cell = ''; continue; }
+    if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); cell = ''; if (row.some((x) => x.trim() !== '')) rows.push(row); row = [];
+      if (rows.length >= max) { truncated = i < text.length - 1; break; }
+      continue;
+    }
+    cell += c;
+  }
+  if (!truncated && (cell !== '' || row.length)) { row.push(cell); if (row.some((x) => x.trim() !== '')) rows.push(row); }
+  return { rows: rows.map((r) => r.slice(0, FILE_LIMITS.maxCols).map((x) => x.trim().slice(0, FILE_LIMITS.maxCellChars))), truncated };
+}
+
+const tableText = (t: ExtractedTable) => `## ${t.name}\n${t.rows.slice(0, 200).map((r) => r.join(' | ')).join('\n')}${t.rows.length > 200 ? `\n… ${t.rows.length - 200} more rows` : ''}`;
+const decodeXml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&amp;/g, '&');
+
+async function pdf(buf: Uint8Array, warnings: string[]): Promise<{ text: string; pages: number }> {
+  const { extractText, getDocumentProxy } = await import('unpdf');
+  let doc;
+  try { doc = await getDocumentProxy(new Uint8Array(buf)); } catch (e) { throw fail(/password/i.test(String((e as Error).message)) ? 'This PDF is password-protected, so NEXUS cannot read it.' : 'The PDF could not be opened (it may be damaged).', 422); }
+  const pages = doc.numPages;
+  if (pages > FILE_LIMITS.maxPdfPages) warnings.push(`Only the first ${FILE_LIMITS.maxPdfPages} of ${pages} pages were read.`);
+  const { text } = await extractText(doc, { mergePages: false });
+  const list = (Array.isArray(text) ? text : [text]).slice(0, FILE_LIMITS.maxPdfPages);
+  const joined = list.map((t, i) => `--- Page ${i + 1} ---\n${t.trim()}`).join('\n\n');
+  if (list.join('').trim().length < 20) warnings.push('Almost no text was found: this PDF is probably a scanned image. Attach a page as an image instead so NEXUS can read it.');
+  return { text: joined, pages };
+}
+
+async function docx(buf: Uint8Array, warnings: string[]): Promise<{ text: string; tables: ExtractedTable[] }> {
+  const mammoth = (await import('mammoth')).default;
+  const b = Buffer.from(buf);
+  const raw = await mammoth.extractRawText({ buffer: b });
+  // tables, read from the HTML conversion (mammoth keeps their cells in order)
+  const html = (await mammoth.convertToHtml({ buffer: b })).value;
+  const tables: ExtractedTable[] = [];
+  for (const [i, t] of [...html.matchAll(/<table>([\s\S]*?)<\/table>/g)].entries()) {
+    const rows = [...t[1].matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map((r) => [...r[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((c) => decodeXml(c[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, FILE_LIMITS.maxCellChars)));
+    if (rows.length) tables.push({ name: `Table ${i + 1}`, rows: rows.slice(0, FILE_LIMITS.maxRows) });
+  }
+  if (raw.messages.some((m) => m.type === 'error')) warnings.push('Some parts of the document could not be read.');
+  return { text: raw.value, tables };
+}
+
+async function xlsx(buf: Uint8Array, warnings: string[]): Promise<ExtractedTable[]> {
+  const ExcelJS = (await import('exceljs')).default;
+  const wb = new ExcelJS.Workbook();
+  try { await wb.xlsx.load(Buffer.from(buf) as unknown as ArrayBuffer); } catch { throw fail('The spreadsheet could not be opened (it may be damaged or password-protected).', 422); }
+  const out: ExtractedTable[] = [];
+  wb.eachSheet((ws) => {
+    if (out.length >= FILE_LIMITS.maxSheets) return;
+    const rows: string[][] = [];
+    ws.eachRow({ includeEmpty: false }, (row) => {
+      if (rows.length >= FILE_LIMITS.maxRows) return;
+      const cells: string[] = [];
+      for (let c = 1; c <= Math.min(row.cellCount, FILE_LIMITS.maxCols); c++) {
+        const v = row.getCell(c);
+        // the cached result of a formula is read; formulas themselves are never evaluated
+        cells.push(String(v.text ?? '').slice(0, FILE_LIMITS.maxCellChars));
+      }
+      rows.push(cells);
+    });
+    if (ws.rowCount > FILE_LIMITS.maxRows) warnings.push(`Sheet "${ws.name}": only the first ${FILE_LIMITS.maxRows} rows were read.`);
+    if (rows.length) out.push({ name: ws.name.slice(0, 60), rows });
+  });
+  return out;
+}
+
+function pptx(buf: Uint8Array): { text: string; pages: number } {
+  const files = unzipSync(buf, { filter: (f) => /^ppt\/(slides\/slide\d+|notesSlides\/notesSlide\d+)\.xml$/.test(f.name) });
+  const num = (n: string) => Number(/(\d+)\.xml$/.exec(n)?.[1] ?? 0);
+  const slides = Object.keys(files).filter((n) => n.startsWith('ppt/slides/')).sort((a, b) => num(a) - num(b));
+  const dec = new TextDecoder();
+  const textOf = (xml: string) => [...xml.matchAll(/<a:p>([\s\S]*?)<\/a:p>/g)].map((p) => [...p[1].matchAll(/<a:t>([\s\S]*?)<\/a:t>/g)].map((t) => decodeXml(t[1])).join('')).filter((l) => l.trim()).join('\n');
+  const text = slides.map((n) => {
+    const notes = files[`ppt/notesSlides/notesSlide${num(n)}.xml`];
+    const nt = notes ? textOf(dec.decode(notes)).replace(/^\d+$/m, '').trim() : '';
+    return `--- Slide ${num(n)} ---\n${textOf(dec.decode(files[n]))}${nt ? `\n[Speaker notes] ${nt}` : ''}`;
+  }).join('\n\n');
+  return { text, pages: slides.length };
+}
+
+export async function extractFile(input: Uint8Array, name = 'file'): Promise<Extracted> {
+  const buf = input;
+  const safeName = name.replace(/[^\p{L}\p{N} ._()-]/gu, '').slice(0, 120) || 'file';
+  if (!buf.length) throw fail('The file is empty.', 400);
+  if (buf.length > FILE_LIMITS.maxUploadBytes) throw fail('The file is larger than 10 MB.', 413);
+  const warnings: string[] = [];
+  let kind: FileKind; let text = ''; let tables: ExtractedTable[] = []; let pages: number | null = null; let truncated = false;
+  if (isOle(buf)) throw fail('Old Office formats (.doc, .xls, .ppt) are not supported — save the file as .docx, .xlsx or .pptx and try again.');
+  if (isPdf(buf)) { kind = 'pdf'; ({ text, pages } = await pdf(buf, warnings)); }
+  else if (isZip(buf)) {
+    const k = officeKind(buf);
+    if (!k) throw fail('This ZIP file is not a Word, Excel or PowerPoint document.');
+    kind = k;
+    if (k === 'docx') ({ text, tables } = await docx(buf, warnings));
+    else if (k === 'xlsx') { tables = await xlsx(buf, warnings); text = tables.map(tableText).join('\n\n'); }
+    else ({ text, pages } = pptx(buf));
+  } else {
+    const t = asText(buf);
+    if (t === null) throw fail('NEXUS cannot read this kind of file. Supported: PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV and text files.');
+    if (/\.(csv|tsv)$/i.test(safeName)) {
+      kind = 'csv'; const p = parseCsv(t); tables = [{ name: safeName.replace(/\.(csv|tsv)$/i, ''), rows: p.rows }];
+      if (p.truncated) warnings.push(`Only the first ${FILE_LIMITS.maxRows} rows were read.`);
+      text = tables.map(tableText).join('\n\n');
+    } else { kind = 'text'; text = t; }
+  }
+  if (text.length > FILE_LIMITS.maxTextChars) { text = text.slice(0, FILE_LIMITS.maxTextChars); truncated = true; warnings.push('The text was shortened to 200,000 characters.'); }
+  return { kind, name: safeName, bytes: buf.length, text, tables, pages, truncated, warnings };
+}

@@ -34,8 +34,15 @@
   },
   "dependencies": {
     "@google/genai": "2.27.0",
+    "docx": "^9.16.2",
+    "exceljs": "^4.4.0",
     "express": "^5.3.0",
+    "fflate": "^0.8.3",
+    "mammoth": "^1.13.0",
+    "pdf-lib": "^1.17.1",
+    "pptxgenjs": "^3.12.0",
     "three": "0.186.1",
+    "unpdf": "^1.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -129,5 +136,9 @@
     "portable": {
       "artifactName": "NEXUS.exe"
     }
+  },
+  "overrides": {
+    "uuid": "^11.1.1",
+    "image-size": "^2.0.3"
   }
 }

@@ -35,6 +35,10 @@ import { z } from 'zod';
 import { analyzeFrame } from './vision';
 import { parseImageDataUrl, VisionAnalyzeRequestSchema } from '../shared/vision';
 import { designModel, editModel, HoloDesignRequestSchema, HoloEditRequestSchema } from './aiTasks';
+import { extractFile, FILE_LIMITS } from './files/extract';
+import { createFile } from './files/create';
+import { CreateFileRequestSchema, DOC_MIME, fileNameFor } from '../shared/docSpec';
+import { CodeRequestSchema, DocumentRequestSchema, ImageRequestSchema, InsightsRequestSchema, QuizRequestSchema, ReportRequestSchema, ScaffoldRequestSchema, codeTask, dataInsights, generateImage, imageStatus, makeDocument, makeQuiz, makeReport, readImageConfig, reportToDoc, scaffold } from './studio';
 import { draftSkill, reflect, ReflectRequestSchema, research as researchTask, ResearchRequestSchema, runSkill, SkillDraftRequestSchema, SkillRunRequestSchema } from './learn';
 
 export function makeProvider(c: ServerConfig): LLMProvider {
@@ -165,7 +169,7 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
     // CORS only for the exact origins in ALLOWED_ORIGINS (e.g. https://you.github.io); everyone else gets no CORS headers
     if (origin && corsOrigins.has(origin.toLowerCase())) {
       res.setHeader('access-control-allow-origin', origin); res.setHeader('vary', 'Origin');
-      res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS'); res.setHeader('access-control-allow-headers', 'content-type'); res.setHeader('access-control-max-age', '600');
+      res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS'); res.setHeader('access-control-allow-headers', 'content-type, x-file-name'); res.setHeader('access-control-max-age', '600');
       res.setHeader('access-control-expose-headers', 'server-timing, x-nexus-audio');
       if (req.method === 'OPTIONS') { res.status(204).end(); return; }
     }
@@ -189,7 +193,8 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   /** reserve or answer with the refusal; null = refused (already answered) */
   const take = async (res: Response, m: MeterName, ip: string | undefined, n: number) => { const r = await budget.reserve(m, ip, n); if (!r.ok) { deny(res, r); return null; } return r; };
   // a camera frame (Live Vision) is larger than a text request: these two routes accept up to 1 MB, everything else 128 KB
-  app.use(['/api/vision/analyze', '/api/chat'], express.json({ limit: '1mb' }));
+  app.use(['/api/vision/analyze', '/api/chat', '/api/studio'], express.json({ limit: '1mb' }));
+  app.use('/api/files/create', express.json({ limit: '2mb' }));
   app.use(express.json({ limit: '128kb' }));
   /** What the server sees as this visitor (their own address and the number of forwarding hops) — for checking the proxy setup. */
   app.get('/api/visitor', rateLimiter(30), (req, res) => {
@@ -208,6 +213,7 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
       vision: visionProvider.id === 'demo' ? { available: false, note: 'Live Vision needs an AI model that can see images (this server is in demo mode).' }
         : !visionProvider.supportsVision ? { available: false, note: 'The configured AI model cannot take images.' }
         : { available: visionProvider.configured().ok, note: visionProvider.configured().ok ? `Frames are analysed by ${visionProvider.label()}.` : (visionProvider.configured().note ?? 'The AI model is not configured.') },
+      image: imageStatus(readImageConfig(process.env)),
       routing: { chat: provider.providers(), vision: visionProvider.providers(), tasks: taskProvider.providers() },
       research: { provider: research?.id ?? 'none', configured: !!rs?.ok, note: research ? rs?.note : 'Set RESEARCH_PROVIDER (wikipedia, searxng or tavily) to enable live research.' },
     };
@@ -339,6 +345,49 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   app.post('/api/learn/reflect', limit, aiTask(ReflectRequestSchema, (b, signal) => reflect(taskProvider, b, signal)));
   app.post('/api/learn/skill/draft', limit, aiTask(SkillDraftRequestSchema, (b, signal) => draftSkill(taskProvider, b, signal)));
   app.post('/api/learn/skill/run', limit, aiTask(SkillRunRequestSchema, (b, signal) => runSkill(taskProvider, b, signal)));
+
+  /* ---------------------------------------------------------------- studios (departments 2–7) */
+  const fileLimit = rateLimiter(Math.max(20, cfg.rateLimitPerMin));
+  // Department 3: read an uploaded document (bytes in, text + tables out; processed in memory, never stored)
+  app.post('/api/files/extract', fileLimit, express.raw({ type: () => true, limit: FILE_LIMITS.maxUploadBytes }), async (req, res) => {
+    const body = req.body as Buffer;
+    if (!Buffer.isBuffer(body) || !body.length) { res.status(400).json({ error: 'No file was sent.', code: 'invalid_request' }); return; }
+    const name = decodeURIComponent(String(req.headers['x-file-name'] ?? 'file')).slice(0, 200);
+    try { res.json(await extractFile(new Uint8Array(body.buffer, body.byteOffset, body.length), name)); }
+    catch (e) { const pe = e instanceof ProviderError ? e : new ProviderError('The file could not be read.', 'internal', 500); if (!(e instanceof ProviderError)) opts.log?.(`extract failed: ${(e as Error).message?.slice(0, 120)}`); res.status(pe.status).json({ error: pe.message, code: pe.code }); }
+  });
+  // Department 3: a document description → a real .docx / .xlsx / .pptx / .pdf download (no AI call)
+  app.post('/api/files/create', fileLimit, async (req, res) => {
+    const p = CreateFileRequestSchema.safeParse(req.body);
+    if (!p.success) { res.status(400).json({ error: 'Invalid document', code: 'invalid_request', issues: p.error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`) }); return; }
+    try {
+      const buf = await createFile(p.data.format, p.data.doc);
+      const name = fileNameFor(p.data.doc.title, p.data.format);
+      res.setHeader('content-type', DOC_MIME[p.data.format]);
+      res.setHeader('content-disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+      res.setHeader('x-content-type-options', 'nosniff');
+      res.send(buf);
+    } catch (e) { opts.log?.(`create failed: ${(e as Error).message?.slice(0, 120)}`); res.status(500).json({ error: 'The file could not be created.', code: 'internal' }); }
+  });
+  app.post('/api/studio/document', limit, aiTask(DocumentRequestSchema, (b, signal) => makeDocument(taskProvider, b, signal)));
+  app.post('/api/studio/quiz', limit, aiTask(QuizRequestSchema, (b, signal) => makeQuiz(taskProvider, b, signal)));
+  app.post('/api/studio/report', limit, aiTask(ReportRequestSchema, async (b, signal) => { const r = await makeReport(taskProvider, research ?? makeResearch({ ...cfg.research, provider: 'wikipedia' }), b, signal); return { ...r, doc: reportToDoc(r) }; }));
+  app.post('/api/studio/code', limit, aiTask(CodeRequestSchema, (b, signal) => codeTask(taskProvider, b, signal)));
+  app.post('/api/studio/scaffold', limit, aiTask(ScaffoldRequestSchema, (b, signal) => scaffold(taskProvider, b, signal)));
+  app.post('/api/studio/insights', limit, aiTask(InsightsRequestSchema, (b, signal) => dataInsights(taskProvider, b, signal)));
+  // Department 5: image generation (counts as 5 chat requests against the daily budget)
+  app.post('/api/studio/image', limit, async (req, res) => {
+    const p = ImageRequestSchema.safeParse(req.body);
+    if (!p.success) { res.status(400).json({ error: 'Invalid image request', code: 'invalid_request' }); return; }
+    const ic = readImageConfig(process.env); const st = imageStatus(ic);
+    if (!st.configured) { res.status(503).json({ error: st.note, code: 'unconfigured' }); return; }
+    const ticket = await take(res, 'chat', req.ip, 5); if (!ticket) return;
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort('timeout'), 90000);
+    res.on('close', () => { if (!res.writableEnded) ctl.abort('client'); });
+    try { res.json(await generateImage(ic, p.data, ctl.signal)); }
+    catch (e) { const pe = e instanceof ProviderError ? e : new ProviderError('Internal server error', 'internal', 500); if (pe.code !== 'timeout' && pe.code !== 'cancelled') void ticket.refund(); if (!res.headersSent && ctl.signal.reason !== 'client') res.status(pe.status).json({ error: pe.message, code: pe.code, retryable: pe.retryable }); }
+    finally { clearTimeout(t); }
+  });
 
   app.get('/api/config', (_q, r) => { r.json(publicConfig(cfg)); });
   app.put('/api/config', (req, res) => {
