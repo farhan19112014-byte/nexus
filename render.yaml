@@ -26,6 +26,9 @@ services:
       - key: ELEVENLABS_VOICE_ID
         sync: false
       # research for the learning engine: wikipedia is free (no key); searxng / tavily give independent sources
+      # Creative studio images (optional): a Gemini / Imagen image model name; empty = off
+      - key: IMAGE_MODEL
+        sync: false
       - key: RESEARCH_PROVIDER
         value: wikipedia
       - key: TAVILY_API_KEY

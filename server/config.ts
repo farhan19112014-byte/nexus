@@ -8,6 +8,7 @@ import { readFileSync, existsSync, writeFileSync, mkdirSync, chmodSync } from 'n
 import { dirname } from 'node:path';
 import { z } from 'zod';
 import type { ResearchConfig } from './research';
+import { readRouting, type RoutingConfig } from './providers/router';
 import { SpeechRuntimeSchema, applySpeechRuntime, readSpeechConfig, sttStatus, ttsStatus, type SpeechConfig } from './speech';
 
 export function loadDotEnv(path = '.env') {
@@ -43,6 +44,8 @@ export interface ServerConfig {
   promptMode: 'auto' | 'full' | 'compact';
   /** optional server-side speech (text-to-speech and transcription) */
   speech: SpeechConfig;
+  /** model router: per-task first choice (LLM_ROUTE_CHAT/VISION/TASKS) and cross-provider fallbacks (LLM_FALLBACK_PROVIDERS) */
+  routing?: RoutingConfig;
 }
 const DEFAULT_TIMEOUT_MS = 45000;
 export const isLocalUrl = (u: string) => /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|host\.docker\.internal)(:|\/|$)/i.test(u);
@@ -90,6 +93,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     runtimeConfigPath: env.RUNTIME_CONFIG_PATH ?? 'data/runtime-config.json',
     promptMode: (['full', 'compact'].includes(env.PROMPT_MODE ?? '') ? env.PROMPT_MODE : 'auto') as ServerConfig['promptMode'],
     speech: readSpeechConfig(env),
+    routing: readRouting(env),
     localTimeoutMs: n(env.LOCAL_LLM_TIMEOUT_MS, 180000), timeoutExplicit: env.LLM_TIMEOUT_MS !== undefined && env.LLM_TIMEOUT_MS !== '',
   }));
 }

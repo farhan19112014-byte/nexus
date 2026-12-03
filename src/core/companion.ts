@@ -42,6 +42,7 @@ import { describeDue, parseReminder, type Reminder, type ReminderStore } from '.
 import type { ChatContextInput, ResponseMeta } from '../../shared/schema';
 import { isSmallTalk, topicFromText, type ImageResult, type VisualRequest } from '../../shared/visual';
 import type { VisionChatContext } from '../../shared/visionContext';
+import { parseImageDataUrl } from '../../shared/vision';
 import { MODES, isModeId, resolveMode, type ModeDef, type ModeOptions, type OutfitId } from '../../shared/modes';
 import { detectEmergency } from '../../shared/safety';
 type ChatContext = ChatContextInput;
@@ -60,6 +61,8 @@ export interface Snapshot {
   voiceOkAt: number | null;
   /** the visual presenter: what is shown beside the robot for the current explanation (null = nothing) */
   visual: PresentedVisual | null;
+  /** an image or screenshot attached to the next message (validated data URL; sent once, never stored in history) */
+  attachment: { dataUrl: string; name: string } | null;
   /** Settings → Appearance: an outfit being previewed on the robot (not saved until applied) */
   outfitPreview: OutfitId | null;
 }
@@ -118,7 +121,7 @@ export class Companion {
     if (d.stt) this.stt = d.stt; else { const r = new VoiceInputRouter(); this.voiceIn = r; this.stt = r; }
     this.runner = new SkillRunner(this.engine, d.registry);
     this.notifications = new Notifications(() => this.settings, (kind) => { if (kind !== 'error') void this.react('notify'); });
-    this.snap = { state: 'idle', messages: [], caps: null, capabilities: [], listening: false, interim: '', draft: null, speaking: false, error: null, lastSkillId: null, preview: null, mic: 'unknown', busy: false, activity: null, voiceIssue: null, voiceOkAt: null, visual: null, outfitPreview: null, connection: { state: 'untested', at: null, detail: 'No request yet' } };
+    this.snap = { state: 'idle', messages: [], caps: null, capabilities: [], listening: false, interim: '', draft: null, speaking: false, error: null, lastSkillId: null, preview: null, mic: 'unknown', busy: false, activity: null, voiceIssue: null, voiceOkAt: null, visual: null, attachment: null, outfitPreview: null, connection: { state: 'untested', at: null, detail: 'No request yet' } };
     this.sm.on((s, prev) => this.onState(s, prev));
     this.tts.hooks = {
       onStart: () => { if (this.voiceOut?.engineName === 'server') this.set({ voiceIssue: null, voiceOkAt: Date.now() }); this.engine.setSpeaking(true); if (this.sm.state === 'responding' || this.sm.state === 'processing') this.sm.go('speaking'); this.set({ speaking: true }); },
@@ -592,8 +595,17 @@ export class Companion {
     await this.send(u.text, { retryOf: a!.id, offlineDemo: true });
   }
 
+  /** Attach an image (photo or screenshot) to the next message. The data URL must already be a validated JPEG/PNG/WebP. */
+  attachImage(dataUrl: string, name: string): boolean {
+    if (!parseImageDataUrl(dataUrl)) return false;
+    this.set({ attachment: { dataUrl, name: name.slice(0, 80) || 'image' } });
+    return true;
+  }
+  clearAttachment() { if (this.snap.attachment) this.set({ attachment: null }); }
+
   async send(raw: string, o: { voice?: boolean; retryOf?: string; offlineDemo?: boolean; context?: ChatContext } = {}): Promise<void> {
-    const text = sanitizeUserText(raw);
+    // an image sent without words gets a default question
+    const text = sanitizeUserText(raw) || (this.snap.attachment ? 'What does this image show?' : '');
     if (!text) return;
     const now = Date.now();
     if (text === this.lastSent.text && now - this.lastSent.at < 1200 && !o.retryOf) return; // duplicate guard
@@ -631,7 +643,10 @@ export class Companion {
     try { knowledge = this.d.knowledgeFor?.(text) ?? []; } catch { knowledge = []; }
     let vision: VisionChatContext | null = null;
     try { vision = this.visionFor?.() ?? null; } catch { vision = null; }
-    if (vision) { this.smallTalk.add(asst.id); this.patch(user.id, { vision: true }); }   // the camera is the picture: no reference image is looked up for this reply; the turn is marked [camera on] in later context
+    // an attached image (upload / paste) takes the place of a camera frame for this one message
+    const attached = this.snap.attachment;
+    if (attached) { this.set({ attachment: null }); this.patch(user.id, { image: true }); this.smallTalk.add(asst.id); vision = { frame: attached.dataUrl, notes: '', ageS: 0, source: 'upload' }; }
+    else if (vision) { this.smallTalk.add(asst.id); this.patch(user.id, { vision: true }); }   // the camera is the picture: no reference image is looked up for this reply; the turn is marked [camera on] in later context
     const context = o.context || knowledge.length || vision ? { ...(o.context ?? {}), ...(knowledge.length ? { knowledge } : {}), ...(vision ? { vision } : {}) } : null;
     const t0 = performance.now();
     let streamed = '', ttsBuf = '', firstDelta = true, headApplied = false;

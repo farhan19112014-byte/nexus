@@ -557,6 +557,26 @@ describe('[A126] website redesign: motion-engine states', () => {
     expect(off.messages.filter((m) => m.content.startsWith('[camera on]')).length).toBe(2);
     t.stop();
   });
+
+  it('[A151] an attached image or screenshot is sent once with the next message, marked in history, and never kept', async () => {
+    const t = rig(demo); await t.ready();
+    const png = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200)]).toString('base64')}`;
+    expect(t.c.attachImage('data:image/png;base64,AAAA', 'bad.png')).toBe(false);          // not a real image: refused
+    expect(t.c.attachImage(png, 'error.png')).toBe(true);
+    expect(t.c.getSnapshot().attachment?.name).toBe('error.png');
+    await t.c.send('what does this error mean?'); await idle(t.c);
+    const sent = t.requests.at(-1)!;
+    expect(sent.context?.vision).toMatchObject({ frame: png, source: 'upload' });
+    expect(sent.messages.at(-1)!.content).toBe('[image attached] what does this error mean?');
+    expect(t.c.getSnapshot().attachment).toBeNull();
+    expect(t.c.getSnapshot().messages.some((m) => m.text.includes('base64'))).toBe(false);
+    await t.c.send('and how do I fix it?'); await idle(t.c);                                  // the image is not re-sent
+    expect(t.requests.at(-1)!.context?.vision).toBeUndefined();
+    t.c.attachImage(png, 'photo.png'); await t.c.send(''); await idle(t.c);                  // an image alone gets a default question
+    expect(t.requests.at(-1)!.messages.at(-1)!.content).toBe('[image attached] What does this image show?');
+    t.c.attachImage(png, 'x.png'); t.c.clearAttachment(); expect(t.c.getSnapshot().attachment).toBeNull();
+    t.stop();
+  });
 });
 
 

@@ -289,3 +289,11 @@ button .icon { margin-right: 2px; } button.icon-btn .icon, .skill .row button .i
 /* New chat — always visible in the top bar (in the robot layout the chat itself lives in the menu) */
 .top .new-chat-top { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; font-size: .85rem; border-radius: 9px; }
 @media (max-width: 1100px) { .top .new-chat-top > span { display: none; } .top .new-chat-top { padding: 0 9px; min-width: 36px; } }
+
+/* attach an image or screenshot (Department 8) */
+.attach-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; }
+.attach-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; padding: 2px 6px 2px 2px; border: 1px solid var(--border, rgba(127,127,127,.35)); border-radius: 8px; font-size: 12px; }
+.attach-chip img { width: 32px; height: 32px; object-fit: cover; border-radius: 6px; }
+.attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attach-err { color: var(--danger, #e5484d); align-self: center; }
+.type-bar { flex-wrap: wrap; }

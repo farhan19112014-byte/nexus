@@ -2,6 +2,7 @@
 import { MODES } from '../../shared/modes';
 import { fmtDay, type Freshness } from '../../shared/freshness';
 import { Icon } from './Icon';
+import { AttachImage, imageInputHandlers } from './AttachImage';
 import { useEffect, useRef, useState } from 'react';
 import { companion, learner, memory, registry } from '../core/runtime';
 import { fmtTime, useSnapshot, useStore } from './hooks';
@@ -133,7 +134,7 @@ export default function ChatPanel({ inDrawer = false }: { inDrawer?: boolean } =
   const last = snap.messages.at(-1);
   useEffect(() => { const el = list.current; if (!el) return; const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160; if (nearBottom) el.scrollTop = el.scrollHeight; }, [snap.messages.length, last?.text]);
   useEffect(() => { if (snap.draft !== null) { setText(snap.draft); companion.clearDraft(); input.current?.focus(); } }, [snap.draft]);
-  const submit = () => { const t = text.trim(); if (!t) return; setText(''); if (editing) { const id = editing; setEditing(null); void companion.editLast(t, id).then((ok) => { if (!ok) void companion.send(t); }); } else void companion.send(t); };
+  const submit = () => { const t = text.trim(); if (!t && !snap.attachment) return; setText(''); if (editing) { const id = editing; setEditing(null); void companion.editLast(t, id).then((ok) => { if (!ok) void companion.send(t); }); } else void companion.send(t); };
   const lastUserId = [...snap.messages].reverse().find((m) => m.role === 'user')?.id;
   const lastAsstId = [...snap.messages].reverse().find((m) => m.role === 'assistant')?.id;
   const startEdit = () => { const u = snap.messages.find((m) => m.id === lastUserId); if (!u) return; setText(u.text); setEditing(u.id); requestAnimationFrame(() => input.current?.focus()); };
@@ -168,10 +169,11 @@ export default function ChatPanel({ inDrawer = false }: { inDrawer?: boolean } =
         <textarea id={inDrawer ? 'composer-full' : 'composer'} ref={input} value={text} rows={2} maxLength={4000} aria-label="Message"
           placeholder={snap.listening ? 'Listening…' : `Message ${s.robotName} — Enter to send, Shift+Enter for a new line`}
           onChange={(e) => { setText(e.target.value); companion.noteTyping(e.target.value.length > 0, e.target.value); }}
-          onBlur={() => companion.noteTyping(false)}
+          onBlur={() => companion.noteTyping(false)} {...imageInputHandlers(() => undefined)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
         <div className="row wrap">
-          <button className="primary" onClick={submit} disabled={!text.trim()}>Send</button>
+          <button className="primary" onClick={submit} disabled={!text.trim() && !snap.attachment}>Send</button>
+          <AttachImage />
           {snap.listening
             ? <button className="danger" onClick={() => companion.stopListening()} aria-pressed><Icon name="stop" /> Stop listening</button>
             : <button onClick={() => companion.startListening()} disabled={micLabel === 'unsupported'} title={micLabel === 'denied' ? 'Microphone blocked — allow it in site settings' : 'Speak (asks for microphone permission the first time)'}><Icon name="mic" /> Speak</button>}

@@ -556,7 +556,7 @@ describe('[A97] server integration', () => {
     expect((await raw(`${url}/api/health`, { headers: { host: '10.0.0.7:10000' } })).status).toBe(200);   // the host's health checker
     // CORS: the GitHub Pages origin gets CORS headers and a preflight; another origin gets neither and cannot POST
     const pre = await raw(`${url}/api/chat`, { method: 'OPTIONS', headers: { origin: 'https://farhan.github.io', 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' } });
-    expect(pre.status).toBe(204); expect(pre.headers['access-control-allow-origin']).toBe('https://farhan.github.io'); expect(pre.headers['access-control-allow-headers']).toBe('content-type');
+    expect(pre.status).toBe(204); expect(pre.headers['access-control-allow-origin']).toBe('https://farhan.github.io'); expect(pre.headers['access-control-allow-headers']).toBe('content-type, x-file-name');
     const evil = await raw(`${url}/api/chat`, { method: 'POST', headers: { origin: 'https://evil.example', 'content-type': 'application/json' }, body: JSON.stringify({ message: 'hi', stream: false }) });
     expect(evil.status).toBe(403); expect(evil.headers['access-control-allow-origin']).toBeUndefined();
     const st = await (await fetch(`${url}/api/status`, { headers: { origin: 'https://farhan.github.io' } })).json(); expect(st).toMatchObject({ hosted: true, runtimeConfig: false, provider: 'gemini' });
