@@ -312,3 +312,24 @@ ElevenLabs with timestamps, `/api/transcribe`, `/api/holo/*`, `/api/learn/*`); r
   slow machines and in power-saving mode.
 - **Tests**: `src/tests/unit/presence.test.ts` (19, physics at 480 Hz: no snaps, no sliding, no penetration, feet above
   the floor), `scripts/e2e-presence.mjs` (14 checks in the real built app with WebGL, real server, mock speech audio).
+
+## Board question papers + Hindi PDFs (A161)
+
+- **What**: Education studio → *Board question paper*. A blueprint (sections, question type, count, marks each, how many
+  carry an internal "OR" choice, time, class, subject, school) produces exactly that paper and a separate answer key,
+  in English, Hindi or bilingual (Hindi + English). Presets: CBSE-style Class 9–10 (80), BSEB-style Class 10 (80),
+  unit test (25); every number is editable. Presets are labelled as starting templates, not official schemes.
+- **How**: `shared/paper.ts` owns the blueprint, the checks and the layout (numbering, marks, OR, Hindi labels such as
+  खंड क / अथवा / पूर्णांक). The AI only writes question text (`server/studio.ts` → `makePaper`, `POST /api/studio/paper`);
+  its output is validated against the blueprint (exact counts, exact OR count, 4 options per MCQ, second language
+  present) and retried once, else refused. Marks are never taken from the model.
+- **Hindi in PDFs (fix)**: PDFs used the standard Helvetica font, so Devanagari printed as "?". Documents with such text
+  now embed Noto Sans Devanagari (SIL OFL, `server/assets/fonts`, copied to `dist-server/fonts` by the build) through
+  fontkit, which shapes matras and conjuncts correctly. English-only PDFs are unchanged. Subscripts and a few symbols
+  the font lacks get readable stand-ins (CO₂ → CO2, ≥ → >=) instead of "?". New dependencies: `@pdf-lib/fontkit`,
+  `regenerator-runtime` (needed by fontkit's Indic shaper).
+- **Tests**: `src/tests/unit/paper.test.ts` (blueprint checks, paper/key layout, Hindi + bilingual labels, embedded font,
+  fallbacks), `src/tests/integration/studio.test.ts` (route, data fencing, refusal of a mismatched paper, Hindi PDF
+  download). Checked in the built app with a real browser against a mock model: 80-mark bilingual BSEB-style paper,
+  preview, 8-page PDF download, no page errors. **Not verified here**: question quality from live Gemini.
+

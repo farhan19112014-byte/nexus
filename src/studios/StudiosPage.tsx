@@ -14,6 +14,7 @@ import { Logo } from '../site/Site';
 import { PRODUCT_NAME } from '../../shared/identity';
 import { DocSpecSchema, specFromExtracted, type DocFormat, type DocSpec } from '../../shared/docSpec';
 import { profile, profileText, type ColumnProfile } from '../../shared/dataStats';
+import { KIND_LABEL, PAPER_PRESETS, QUESTION_KINDS, totalMarks, type GeneratedPaper, type PaperBlueprint, type PaperLanguage, type QuestionKind } from '../../shared/paper';
 import { download, extract, saveBlob, studioPost, type Extracted } from './api';
 
 type Tab = 'overview' | 'documents' | 'research' | 'education' | 'developer' | 'data' | 'creative';
@@ -146,6 +147,73 @@ function Research() {
           <h3>Sources</h3>
           <ol>{r.sources.map((s) => <li key={s.id} value={s.id}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a> <span className="muted small">· {s.domain} · {s.credibility} credibility · retrieved {s.retrievedAt.slice(0, 10)}</span></li>)}</ol>
           {r.removedCitations > 0 && <p className="small st-warn">{r.removedCitations} citation(s) to sources that do not exist were removed.</p>}
+        </article>
+      </>}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ Board-format question paper (Education) */
+type PaperOut = { paper: GeneratedPaper; docs: { paper: DocSpec; key: DocSpec }; totalMarks: number };
+const fromPreset = (id: string, keep?: PaperBlueprint): PaperBlueprint => {
+  const p = PAPER_PRESETS.find((x) => x.id === id) ?? PAPER_PRESETS[0];
+  return { school: keep?.school ?? '', exam: keep?.exam || 'Half-yearly examination', subject: keep?.subject ?? '', language: keep?.language ?? 'english', ...p.blueprint, sections: p.blueprint.sections.map((x) => ({ ...x })) };
+};
+function BoardPaper() {
+  const [preset, setPreset] = useState(PAPER_PRESETS[0].id);
+  const [b, setB] = useState<PaperBlueprint>(() => fromPreset(PAPER_PRESETS[0].id));
+  const [topic, setTopic] = useState(''); const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>('mixed');
+  const [x, setX] = useState<Extracted | null>(null); const [out, setOut] = useState<PaperOut | null>(null);
+  const a = useAsync();
+  const total = totalMarks(b);
+  const count = b.sections.reduce((n, s) => n + s.count + s.choice, 0);
+  const sec = (i: number, patch: Partial<PaperBlueprint['sections'][number]>) => setB({ ...b, sections: b.sections.map((s, k) => { if (k !== i) return s; const n = { ...s, ...patch }; return { ...n, choice: Math.min(n.choice, n.count) }; }) });
+  const num = (v: string, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(Number(v)) || lo));
+  const note = PAPER_PRESETS.find((p) => p.id === preset)?.note;
+  const ready = b.subject.trim() && b.classLevel.trim() && b.exam.trim() && (topic.trim().length >= 2 || !!x) && count <= 80;
+  return (
+    <section className="st-pane" aria-labelledby="h-paper">
+      <h2 id="h-paper">Board question paper</h2>
+      <p className="muted">A full exam paper in your board's format, with sections, marks, internal choice (OR) and a separate answer key, in English, Hindi or both. Prints as PDF or Word.</p>
+      <form className="st-form" onSubmit={(e) => { e.preventDefault(); void a.run(`Writing a ${total}-mark paper (this can take a minute or two)`, async () => { setOut(await studioPost<PaperOut>('/api/studio/paper', { blueprint: b, topic, difficulty, source: x?.text.slice(0, 60000) ?? '', sourceName: x?.name ?? '' }, 170_000)); }); }}>
+        <div className="st-grid">
+          <Field label="Format"><select value={preset} onChange={(e) => { setPreset(e.target.value); setB(fromPreset(e.target.value, b)); }} data-testid="paper-preset">{PAPER_PRESETS.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+          <Field label="Language"><select value={b.language} onChange={(e) => setB({ ...b, language: e.target.value as PaperLanguage })} data-testid="paper-language"><option value="english">English</option><option value="hindi">हिंदी (Hindi)</option><option value="bilingual">Hindi + English</option></select></Field>
+          <Field label="School name (optional)"><input value={b.school} maxLength={120} onChange={(e) => setB({ ...b, school: e.target.value })} placeholder="e.g. Govt. High School, Imamganj" /></Field>
+          <Field label="Exam"><input value={b.exam} maxLength={120} onChange={(e) => setB({ ...b, exam: e.target.value })} /></Field>
+          <Field label="Class"><input value={b.classLevel} maxLength={40} onChange={(e) => setB({ ...b, classLevel: e.target.value })} placeholder="e.g. 10" /></Field>
+          <Field label="Subject"><input value={b.subject} maxLength={60} onChange={(e) => setB({ ...b, subject: e.target.value })} placeholder="e.g. Science" data-testid="paper-subject" /></Field>
+          <Field label="Time (minutes)"><input type="number" min={10} max={300} value={b.minutes} onChange={(e) => setB({ ...b, minutes: num(e.target.value, 10, 300) })} /></Field>
+          <Field label="Difficulty"><select value={difficulty} onChange={(e) => setDifficulty(e.target.value as typeof difficulty)}><option>mixed</option><option>easy</option><option>medium</option><option>hard</option></select></Field>
+        </div>
+        {note && <p className="small st-warn">{note}</p>}
+        <div className="st-table-wrap"><table className="st-table" aria-label="Paper blueprint">
+          <thead><tr><th>Section</th><th>Question type</th><th>Questions</th><th>Marks each</th><th>With OR choice</th><th>Marks</th><th /></tr></thead>
+          <tbody>{b.sections.map((s, i) => <tr key={i}>
+            <td>{'ABCDEF'[i]}</td>
+            <td><select value={s.kind} aria-label={`Section ${'ABCDEF'[i]} type`} onChange={(e) => sec(i, { kind: e.target.value as QuestionKind })}>{QUESTION_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k].en}</option>)}</select></td>
+            <td><input type="number" min={1} max={40} value={s.count} aria-label={`Section ${'ABCDEF'[i]} questions`} onChange={(e) => sec(i, { count: num(e.target.value, 1, 40) })} /></td>
+            <td><input type="number" min={1} max={10} value={s.marks} aria-label={`Section ${'ABCDEF'[i]} marks each`} onChange={(e) => sec(i, { marks: num(e.target.value, 1, 10) })} /></td>
+            <td><input type="number" min={0} max={s.count} value={s.choice} aria-label={`Section ${'ABCDEF'[i]} OR choices`} onChange={(e) => sec(i, { choice: num(e.target.value, 0, s.count) })} /></td>
+            <td>{s.count * s.marks}</td>
+            <td>{b.sections.length > 1 && <button type="button" className="link" onClick={() => setB({ ...b, sections: b.sections.filter((_, k) => k !== i) })}>remove</button>}</td>
+          </tr>)}</tbody>
+          <tfoot><tr><td colSpan={5}>{b.sections.length < 6 && <button type="button" className="link" onClick={() => setB({ ...b, sections: [...b.sections, { kind: 'short', count: 2, marks: 2, choice: 0 }] })}>+ add a section</button>}</td><td><strong data-testid="paper-total">{total}</strong></td><td /></tr></tfoot>
+        </table></div>
+        {count > 80 && <p className="st-err" role="alert">That is {count} questions including OR alternatives; the limit is 80.</p>}
+        <Field label="Chapters / topics to cover"><textarea rows={2} maxLength={600} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="e.g. Ch 6 Life Processes, Ch 10 Light – Reflection and Refraction, Ch 12 Electricity" data-testid="paper-topic" /></Field>
+        <FilePick label="Use a chapter / my notes (optional)" onFile={setX} />
+        {x && <p className="small">Questions will come only from <strong>{x.name}</strong>. <button type="button" className="link" onClick={() => setX(null)}>remove</button></p>}
+        <button className="btn primary" disabled={!ready || !!a.busy} data-testid="paper-generate">Make the paper ({total} marks)</button>
+      </form>
+      <Status {...a} />
+      {out && <>
+        <div className="st-row"><span className="small muted">Question paper:</span><Downloads doc={out.docs.paper} formats={[['pdf', 'PDF'], ['docx', 'Word']]} /></div>
+        <div className="st-row"><span className="small muted">Answer key (separate):</span><Downloads doc={out.docs.key} formats={[['pdf', 'PDF'], ['docx', 'Word']]} /></div>
+        <p className="small muted">Written by AI: read every question and answer before printing.</p>
+        <article className="st-doc" data-testid="paper-preview">
+          <h2>{out.docs.paper.title}</h2>{out.docs.paper.subtitle && <p className="muted">{out.docs.paper.subtitle}</p>}
+          {out.docs.paper.blocks.map((blk, i) => blk.type === 'heading' ? <h3 key={i}>{blk.text}</h3> : blk.type === 'paragraph' ? <p key={i} style={{ whiteSpace: 'pre-line' }}>{blk.text}</p> : blk.type === 'bullets' ? <ol key={i}>{blk.items.map((it, k) => <li key={k}>{it}</li>)}</ol> : null)}
         </article>
       </>}
     </section>
@@ -355,7 +423,7 @@ const DEPTS: { n: number; name: string; state: 'ready' | 'partial' | 'planned'; 
   { n: 3, name: 'Document & File Studio', state: 'ready', where: 'documents', note: 'Read PDF/Word/Excel/PowerPoint/CSV; summarise, extract, convert; create real files.' },
   { n: 4, name: 'Developer Studio', state: 'partial', where: 'developer', note: 'Review, explain, debug, starter projects. GitHub connection and code execution need accounts and a sandbox.' },
   { n: 5, name: 'Creative Studio', state: 'partial', where: 'creative', note: 'Writing and design concepts work; image generation works once IMAGE_MODEL is set on the server.' },
-  { n: 6, name: 'Education Studio', state: 'ready', where: 'education', note: 'MCQs, practice tests, question papers, flashcards, from a topic or your notes; separate answer keys.' },
+  { n: 6, name: 'Education Studio', state: 'ready', where: 'education', note: 'MCQs, practice tests, question papers, flashcards, from a topic or your notes; board-format papers (CBSE / BSEB style) in English, Hindi or both; separate answer keys.' },
   { n: 7, name: 'Data Analysis', state: 'ready', where: 'data', note: 'CSV/Excel statistics, trends, correlations, charts, plain-language explanation, reports.' },
   { n: 8, name: 'Vision & Multimodal', state: 'partial', where: 'app', note: 'Live Vision, image/screenshot questions, voice in and out. Video understanding not built yet.' },
   { n: 9, name: 'Agentic Automation', state: 'planned', where: '', note: 'Not built: needs sign-in, a task runner and approval controls first.' },
@@ -405,7 +473,7 @@ export default function StudiosPage() {
         {tab === 'overview' && <Overview go={setTab} />}
         {tab === 'documents' && <Documents />}
         {tab === 'research' && <Research />}
-        {tab === 'education' && <Education />}
+        {tab === 'education' && <><Education /><BoardPaper /></>}
         {tab === 'developer' && <Developer />}
         {tab === 'data' && <Data />}
         {tab === 'creative' && <Creative />}
