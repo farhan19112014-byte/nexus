@@ -38,7 +38,7 @@ import { designModel, editModel, HoloDesignRequestSchema, HoloEditRequestSchema 
 import { extractFile, FILE_LIMITS } from './files/extract';
 import { createFile } from './files/create';
 import { CreateFileRequestSchema, DOC_MIME, fileNameFor } from '../shared/docSpec';
-import { CodeRequestSchema, DocumentRequestSchema, ImageRequestSchema, InsightsRequestSchema, QuizRequestSchema, ReportRequestSchema, ScaffoldRequestSchema, codeTask, dataInsights, generateImage, imageStatus, makeDocument, makeQuiz, makeReport, readImageConfig, reportToDoc, scaffold } from './studio';
+import { CodeRequestSchema, DocumentRequestSchema, ImageRequestSchema, InsightsRequestSchema, QuizRequestSchema, ReportRequestSchema, ScaffoldRequestSchema, codeTask, dataInsights, generateImage, imageStatus, makeDocument, makeQuiz, makePaper, PaperRequestSchema, makeReport, readImageConfig, reportToDoc, scaffold } from './studio';
 import { draftSkill, reflect, ReflectRequestSchema, research as researchTask, ResearchRequestSchema, runSkill, SkillDraftRequestSchema, SkillRunRequestSchema } from './learn';
 
 export function makeProvider(c: ServerConfig): LLMProvider {
@@ -297,12 +297,12 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
    * Structured AI tasks (HOLOBUILD, learning engine): one AI call (+ one repair) each, charged to the same daily chat
    * allowance as a message; given back when the AI service fails before answering. Demo mode answers 503 honestly.
    */
-  const aiTask = <T>(schema: z.ZodType<T>, run: (body: T, signal: AbortSignal) => Promise<unknown>) => async (req: Request, res: Response) => {
+  const aiTask = <T>(schema: z.ZodType<T>, run: (body: T, signal: AbortSignal) => Promise<unknown>, minTimeoutMs = 45000) => async (req: Request, res: Response) => {
     const p = schema.safeParse(req.body);
     if (!p.success) { res.status(400).json({ error: 'Invalid request', code: 'invalid_request', issues: p.error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`) }); return; }
     if (provider.id === 'demo') { res.status(503).json({ error: 'No AI model is connected to this NEXUS server (demo mode), so this needs an AI model.', code: 'unconfigured' }); return; }
     const ticket = await take(res, 'chat', req.ip, 1); if (!ticket) return;
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort('timeout'), Math.max(cfg.timeoutMs, 45000));
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort('timeout'), Math.max(cfg.timeoutMs, minTimeoutMs));
     res.on('close', () => { if (!res.writableEnded) ctl.abort('client'); });
     try { res.json(await run(p.data, ctl.signal)); }
     catch (e) {
@@ -371,6 +371,7 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   });
   app.post('/api/studio/document', limit, aiTask(DocumentRequestSchema, (b, signal) => makeDocument(taskProvider, b, signal)));
   app.post('/api/studio/quiz', limit, aiTask(QuizRequestSchema, (b, signal) => makeQuiz(taskProvider, b, signal)));
+  app.post('/api/studio/paper', limit, aiTask(PaperRequestSchema, (b, signal) => makePaper(taskProvider, b, signal), 150_000)); // a full board paper is long: up to 2½ min
   app.post('/api/studio/report', limit, aiTask(ReportRequestSchema, async (b, signal) => { const r = await makeReport(taskProvider, research ?? makeResearch({ ...cfg.research, provider: 'wikipedia' }), b, signal); return { ...r, doc: reportToDoc(r) }; }));
   app.post('/api/studio/code', limit, aiTask(CodeRequestSchema, (b, signal) => codeTask(taskProvider, b, signal)));
   app.post('/api/studio/scaffold', limit, aiTask(ScaffoldRequestSchema, (b, signal) => scaffold(taskProvider, b, signal)));

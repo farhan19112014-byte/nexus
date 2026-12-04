@@ -3,6 +3,7 @@
  * Built in memory and streamed to the browser as a download; nothing is stored on the server.
  */
 import type { DocBlock, DocFormat, DocSpec } from '../../shared/docSpec';
+import { devanagariFonts, fallbackChar, loadFontkit, needsUnicodeFont } from './fonts';
 
 const BLUE = '1E40AF', DARK = '0B1530', GREY = '5B6475';
 
@@ -116,20 +117,30 @@ async function pptx(spec: DocSpec): Promise<Buffer> {
 }
 
 /* ------------------------------------------------------------------ PDF */
-/** The PDF standard fonts cover Latin text only (WinAnsi); other characters become "?" (documented limitation). */
-export const pdfSafe = (s: string) => s.normalize('NFC').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/•/g, '-').replace(/…/g, '...').replace(/[^\x20-\x7E\xA0-\xFF\n]/g, '?');
+/** The PDF standard fonts cover Latin text only (WinAnsi); other characters become "?". Documents with Hindi /
+ *  Devanagari text use the embedded Noto font instead (see fonts.ts); characters that font lacks also become "?". */
+export const pdfSafe = (s: string) => s.normalize('NFC').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/•/g, '-').replace(/…/g, '...').replace(/[^\x20-\x7E\xA0-\xFF\n]/gu, fallbackChar);
 
 async function pdf(spec: DocSpec): Promise<Buffer> {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
   const doc = await PDFDocument.create(); doc.setTitle(spec.title); doc.setCreator('NEXUS'); doc.setProducer('NEXUS');
-  const font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const texts = [spec.title, spec.subtitle, ...spec.blocks.flatMap((b) => (b.type === 'heading' || b.type === 'paragraph' ? [b.text] : b.type === 'bullets' ? b.items : b.type === 'table' ? [...b.header, ...b.rows.flat()] : []))];
+  const uni = needsUnicodeFont(texts) ? devanagariFonts() : null;
+  let font: import('pdf-lib').PDFFont, bold: import('pdf-lib').PDFFont, safe = pdfSafe;
+  if (uni) {
+    doc.registerFontkit(await loadFontkit());
+    font = await doc.embedFont(uni.regular, { subset: true }); bold = await doc.embedFont(uni.bold, { subset: true });
+    // keep every character the font has (Latin + Devanagari); anything else (another script, emoji) becomes "?"
+    const has = new Set(font.getCharacterSet());
+    safe = (s: string) => Array.from(s.normalize('NFC')).map((ch) => (ch === '\n' || has.has(ch.codePointAt(0)!) ? ch : fallbackChar(ch))).join('');
+  } else { font = await doc.embedFont(StandardFonts.Helvetica); bold = await doc.embedFont(StandardFonts.HelveticaBold); }
   const W = 595.28, H = 841.89, M = 56, maxW = W - 2 * M;
   let page = doc.addPage([W, H]); let y = H - M;
   const ink = rgb(0.12, 0.16, 0.22), blue = rgb(0.118, 0.251, 0.686);
   const newPage = () => { page = doc.addPage([W, H]); y = H - M; };
   const wrap = (text: string, f: typeof font, size: number, width = maxW) => {
     const out: string[] = [];
-    for (const para of pdfSafe(text).split('\n')) {
+    for (const para of safe(text).split('\n')) {
       let line = '';
       for (const word of para.split(/\s+/)) {
         const t = line ? `${line} ${word}` : word;

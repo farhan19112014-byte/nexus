@@ -18,7 +18,7 @@
     "test:e2e:modes": "node scripts/e2e-modes.mjs",
     "report": "node --import tsx scripts/report.mjs",
     "sheet": "vite --open /?sheet=1",
-    "build:server": "esbuild server/index.ts server/start.ts --bundle --platform=node --target=node20 --format=esm --packages=external --outdir=dist-server --log-level=warning",
+    "build:server": "esbuild server/index.ts server/start.ts --bundle --platform=node --target=node20 --format=esm --packages=external --outdir=dist-server --log-level=warning && node -e \"require('fs').cpSync('server/assets/fonts','dist-server/fonts',{recursive:true})\"",
     "serve": "node dist-server/index.js --serve-dist --open",
     "setup:ollama": "node scripts/setup-ollama.mjs",
     "desktop": "npm run build && electron .",
@@ -34,6 +34,7 @@
   },
   "dependencies": {
     "@google/genai": "2.27.0",
+    "@pdf-lib/fontkit": "^1.1.1",
     "docx": "^9.16.2",
     "exceljs": "^4.4.0",
     "express": "^5.3.0",
@@ -41,6 +42,7 @@
     "mammoth": "^1.13.0",
     "pdf-lib": "^1.17.1",
     "pptxgenjs": "^3.12.0",
+    "regenerator-runtime": "^0.14.1",
     "three": "0.186.1",
     "unpdf": "^1.9.1",
     "zod": "^4.6.7"
