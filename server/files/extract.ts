@@ -7,7 +7,7 @@
  * formats with macros (.doc/.xls/.ppt) are refused; nothing in a file is ever executed. Uploads are processed in
  * memory and never written to disk or kept.
  */
-import { unzipSync } from 'fflate';
+import { Inflate, unzipSync } from 'fflate';
 import { ProviderError } from '../providers/types';
 
 export const FILE_LIMITS = {
@@ -34,22 +34,55 @@ export interface Extracted {
 
 const fail = (msg: string, status = 415) => new ProviderError(msg, 'invalid_request', status);
 
+const TOO_BIG = () => fail('This file expands to more than 80 MB, so NEXUS will not open it.', 413);
+const DAMAGED = () => fail('The file looks like an Office document but its archive is damaged.', 422);
+
+/**
+ * The entries of a ZIP archive, read from its central directory — the same index the Word/Excel libraries use.
+ * Each entry's REAL uncompressed size is measured by inflating it in small slices and stopping as soon as the
+ * running total passes the limit. The sizes an archive declares about itself are never trusted: a zip bomb can
+ * claim "1 KB" in its headers while its data expands to gigabytes.
+ */
+export function zipEntries(buf: Uint8Array, maxBytes: number = FILE_LIMITS.maxUnzippedBytes, maxEntries: number = FILE_LIMITS.maxZipEntries): string[] {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const u16 = (o: number) => { if (o + 2 > buf.length) throw DAMAGED(); return dv.getUint16(o, true); };
+  const u32 = (o: number) => { if (o + 4 > buf.length) throw DAMAGED(); return dv.getUint32(o, true); };
+  // end-of-central-directory record: within the last 64 KB + 22 bytes
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw DAMAGED();
+  const count = u16(eocd + 10); let p = u32(eocd + 16);
+  if (count === 0xffff || p === 0xffffffff) throw DAMAGED();   // ZIP64: no Office file under 10 MB needs it
+  if (count > maxEntries) throw TOO_BIG();
+  const names: string[] = []; const dec = new TextDecoder(); let total = 0;
+  for (let n = 0; n < count; n++) {
+    if (u32(p) !== 0x02014b50) throw DAMAGED();
+    const method = u16(p + 10), csize = u32(p + 20), nameLen = u16(p + 28), extraLen = u16(p + 30), commentLen = u16(p + 32), local = u32(p + 42);
+    names.push(dec.decode(buf.subarray(p + 46, p + 46 + nameLen)));
+    p += 46 + nameLen + extraLen + commentLen;
+    if (u32(local) !== 0x04034b50) throw DAMAGED();
+    const start = local + 30 + u16(local + 26) + u16(local + 28), end = start + csize;
+    if (end > buf.length) throw DAMAGED();
+    if (method === 0) { total += csize; if (total > maxBytes) throw TOO_BIG(); continue; }
+    if (method !== 8) throw DAMAGED();   // Office files use stored or deflate only
+    let over = false;
+    const inf = new Inflate((chunk) => { total += chunk.length; if (total > maxBytes) over = true; });
+    try {
+      // 4 KB of input at a time, so one step can never expand to more than a few MB in memory
+      for (let o = start; o < end && !over; o += 4096) inf.push(buf.subarray(o, Math.min(o + 4096, end)), o + 4096 >= end);
+    } catch { throw DAMAGED(); }
+    if (over) throw TOO_BIG();
+  }
+  return names;
+}
+
 /** ZIP-based Office file: which one, after checking the archive is not a zip bomb. */
 export function officeKind(buf: Uint8Array): 'docx' | 'xlsx' | 'pptx' | null {
-  let total = 0, entries = 0, kind: 'docx' | 'xlsx' | 'pptx' | null = null;
-  try {
-    unzipSync(buf, {
-      filter: (f) => {
-        entries++; total += f.originalSize;
-        if (entries > FILE_LIMITS.maxZipEntries || total > FILE_LIMITS.maxUnzippedBytes) throw fail('This file expands to more than 80 MB, so NEXUS will not open it.', 413);
-        if (f.name === 'word/document.xml') kind = 'docx';
-        else if (f.name === 'xl/workbook.xml') kind = 'xlsx';
-        else if (f.name === 'ppt/presentation.xml') kind = 'pptx';
-        return false;   // only the directory is read here; nothing is decompressed
-      },
-    });
-  } catch (e) { if (e instanceof ProviderError) throw e; throw fail('The file looks like an Office document but its archive is damaged.', 422); }
-  return kind;
+  const names = zipEntries(buf);
+  if (names.includes('word/document.xml')) return 'docx';
+  if (names.includes('xl/workbook.xml')) return 'xlsx';
+  if (names.includes('ppt/presentation.xml')) return 'pptx';
+  return null;
 }
 
 const isPdf = (b: Uint8Array) => b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46;
@@ -91,16 +124,23 @@ const tableText = (t: ExtractedTable) => `## ${t.name}\n${t.rows.slice(0, 200).m
 const decodeXml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&amp;/g, '&');
 
 async function pdf(buf: Uint8Array, warnings: string[]): Promise<{ text: string; pages: number }> {
-  const { extractText, getDocumentProxy } = await import('unpdf');
+  const { getDocumentProxy } = await import('unpdf');
   let doc;
   try { doc = await getDocumentProxy(new Uint8Array(buf)); } catch (e) { throw fail(/password/i.test(String((e as Error).message)) ? 'This PDF is password-protected, so NEXUS cannot read it.' : 'The PDF could not be opened (it may be damaged).', 422); }
-  const pages = doc.numPages;
-  if (pages > FILE_LIMITS.maxPdfPages) warnings.push(`Only the first ${FILE_LIMITS.maxPdfPages} of ${pages} pages were read.`);
-  const { text } = await extractText(doc, { mergePages: false });
-  const list = (Array.isArray(text) ? text : [text]).slice(0, FILE_LIMITS.maxPdfPages);
-  const joined = list.map((t, i) => `--- Page ${i + 1} ---\n${t.trim()}`).join('\n\n');
-  if (list.join('').trim().length < 20) warnings.push('Almost no text was found: this PDF is probably a scanned image. Attach a page as an image instead so NEXUS can read it.');
-  return { text: joined, pages };
+  try {
+    const pages = doc.numPages;
+    if (pages > FILE_LIMITS.maxPdfPages) warnings.push(`Only the first ${FILE_LIMITS.maxPdfPages} of ${pages} pages were read.`);
+    // only the pages that are kept are parsed, one at a time (a 10 MB file can hold tens of thousands of pages);
+    // the text of each page is built the same way as unpdf's extractText
+    const list: string[] = [];
+    for (let i = 1; i <= Math.min(pages, FILE_LIMITS.maxPdfPages); i++) {
+      const tc = await (await doc.getPage(i)).getTextContent();
+      list.push(tc.items.map((it) => ('str' in it ? it.str + (it.hasEOL ? '\n' : '') : '')).join(''));
+    }
+    const joined = list.map((t, i) => `--- Page ${i + 1} ---\n${t.trim()}`).join('\n\n');
+    if (list.join('').trim().length < 20) warnings.push('Almost no text was found: this PDF is probably a scanned image. Attach a page as an image instead so NEXUS can read it.');
+    return { text: joined, pages };
+  } finally { void doc.loadingTask.destroy().catch(() => {}); }   // release the parser's memory and worker state
 }
 
 async function docx(buf: Uint8Array, warnings: string[]): Promise<{ text: string; tables: ExtractedTable[] }> {

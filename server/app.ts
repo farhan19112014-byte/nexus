@@ -352,7 +352,10 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   app.post('/api/files/extract', fileLimit, express.raw({ type: () => true, limit: FILE_LIMITS.maxUploadBytes }), async (req, res) => {
     const body = req.body as Buffer;
     if (!Buffer.isBuffer(body) || !body.length) { res.status(400).json({ error: 'No file was sent.', code: 'invalid_request' }); return; }
-    const name = decodeURIComponent(String(req.headers['x-file-name'] ?? 'file')).slice(0, 200);
+    // a malformed %-escape in the header is the client's mistake: keep the raw name rather than failing with a 500
+    const rawName = String(req.headers['x-file-name'] ?? 'file');
+    let name: string; try { name = decodeURIComponent(rawName); } catch { name = rawName; }
+    name = name.slice(0, 200);
     try { res.json(await extractFile(new Uint8Array(body.buffer, body.byteOffset, body.length), name)); }
     catch (e) { const pe = e instanceof ProviderError ? e : new ProviderError('The file could not be read.', 'internal', 500); if (!(e instanceof ProviderError)) opts.log?.(`extract failed: ${(e as Error).message?.slice(0, 120)}`); res.status(pe.status).json({ error: pe.message, code: pe.code }); }
   });
