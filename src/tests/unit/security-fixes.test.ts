@@ -42,7 +42,7 @@ describe('zip bomb protection', () => {
     const bomb = docxZip(new Uint8Array(400 * 1024 * 1024), true);
     const t0 = Date.now(); expect(status(() => officeKind(bomb))).toBe(413);
     expect(Date.now() - t0).toBeLessThan(2000);   // stops at 80 MB, not 400
-  });
+  }, 30_000);   // building the 400 MB bomb takes seconds on a slow runner; the guard itself must stay under 2 s
   it('refuses damaged archives with 422', () => {
     const z = docxZip(strToU8('<w:document/>')); const cut = z.slice(0, z.length - 30);
     expect(status(() => officeKind(cut))).toBe(422);
