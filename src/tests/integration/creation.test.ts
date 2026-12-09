@@ -9,6 +9,11 @@ import { readConfig } from '../../../server/config';
 
 const seen: { system: string; user: string }[] = [];
 let outlineCount = 5; let docSections = 4;
+let inventNumbers = false; let enhanceMode: 'ok' | 'drop' | 'typed' = 'ok';
+const sheetDesignReply = () => ({ title: 'Budget', summary: true, sheets: [{ name: 'Budget', columns: [{ name: 'Category', type: 'text' }, { name: 'Planned', type: 'currency' }, { name: 'Actual', type: 'currency' }, { name: 'Difference', type: 'currency', formula: '[Planned] - [Actual]' }],
+  rows: [['Rent', 8000, null, null], ['Food', inventNumbers ? 4500 : null, null, null]], totals: 'sum', rules: [{ column: 'Difference', op: 'negative', color: 'red' }], chart: { type: 'column', label: 'Category', values: ['Planned', 'Actual'] }, note: 'Fill in Actual each month.' }] });
+const sheetEnhanceReply = () => enhanceMode === 'drop' ? { name: 'Sales', columns: [{ name: 'Month', type: 'text' }] }
+  : { name: 'Sales', columns: [{ name: 'Month', type: 'text' }, { name: 'Revenue', type: 'currency' }, { name: 'Cost', type: 'currency' }, enhanceMode === 'typed' ? { name: 'Bonus', type: 'number' } : { name: 'Profit', type: 'currency', formula: '[Revenue] - [Cost]' }], totals: 'sum', rules: [], chart: null, note: '' };
 const outline = () => ({ title: 'AI in schools', subtitle: 'A briefing', slides: Array.from({ length: outlineCount }, (_, i) => ({ title: `Slide ${i + 1}`, layout: i === 0 ? 'title' : i === outlineCount - 1 ? 'closing' : i === 2 ? 'chart' : 'bullets', intent: 'x' })) });
 const slideFor = (i: number) => (i === 0 ? { layout: 'title', title: 'AI in schools', subtitle: 'A briefing', notes: '' }
   : i === 2 ? { layout: 'chart', title: 'Usage', chart: { type: 'column', labels: ['2024', '2025'], series: [{ name: 'Schools', values: [null, null] }] }, takeaway: '', source: '', needsData: false, notes: '' }
@@ -24,6 +29,8 @@ mock.post('/v1/chat/completions', (req, res) => {
   else if (system.includes('You rewrite ONE slide')) body = /REQUIRED LAYOUT: timeline/.test(user) ? { layout: 'timeline', title: 'Rollout', items: [{ label: 'Term 1', text: 'Pilot' }, { label: 'Term 2', text: 'Review' }] } : { layout: 'bullets', title: 'A more professional slide', bullets: ['Clear', 'Specific'], notes: '' };
   else if (system.includes('You plan documents')) body = { title: 'Water pump proposal', subtitle: '', sections: Array.from({ length: docSections }, (_, i) => ({ heading: `Part ${i + 1}`, intent: 'x' })) };
   else if (system.includes('You write sections of a document')) { const m = /WRITE SECTIONS (\d+) to (\d+)/.exec(user)!; const n = +m[2] - +m[1] + 1; body = { sections: Array.from({ length: n }, (_, k) => ({ heading: `Part ${+m[1] + k}`, blocks: [{ type: 'paragraph', text: 'Cost: [Amount]' }, { type: 'break' }, { type: 'bullets', items: ['a'], ordered: false }] })) }; }
+  else if (system.includes('You design spreadsheets')) body = sheetDesignReply();
+  else if (system.includes('You change the STRUCTURE')) body = sheetEnhanceReply();
   else if (system.includes('You rewrite ONE section')) body = { heading: 'Better part', blocks: [{ type: 'paragraph', text: 'Rewritten.' }] };
   else body = {};
   res.json({ choices: [{ message: { content: JSON.stringify(body) } }] });
@@ -126,5 +133,39 @@ describe('Creation Studio — documents through the server', () => {
     const doc = { title: 'Water pump proposal', subtitle: '', blocks: [{ type: 'heading', text: 'Part 1', level: 1 }, { type: 'paragraph', text: 'Hello' }], style: { kind: 'proposal', font: 'serif', accent: '1E40AF', header: 'Draft', footer: 'School', pageNumbers: true, author: '', date: '' } };
     for (const format of ['docx', 'pdf']) { const r = await post('/api/files/create', { format, doc }); expect(r.status).toBe(200); expect((await r.arrayBuffer()).byteLength).toBeGreaterThan(1000); }
     expect((await post('/api/files/create', { format: 'pdf', doc: { ...doc, style: { ...doc.style, accent: 'red' } } })).status).toBe(400);
+  });
+});
+
+describe('Creation Studio — spreadsheets through the server', () => {
+  it('design: only numbers the user wrote; an invented figure is retried, then refused', async () => {
+    inventNumbers = false;
+    const r = await post('/api/create/sheet/design', { prompt: 'A monthly budget. Rent is 8,000.' });
+    expect(r.status).toBe(200); const { book } = await r.json();
+    expect(book.sheets[0].rows[0][1]).toBe(8000); expect(book.sheets[0].rows[1][1]).toBeNull();
+    expect(seen.at(-1)!.system).toMatch(/NEVER invent numbers/);
+    inventNumbers = true;
+    expect((await post('/api/create/sheet/design', { prompt: 'A monthly budget. Rent is 8,000.' })).status).toBe(502);
+    expect(seen.at(-1)!.user).toMatch(/the value 4500 is not in the request/);
+    inventNumbers = false;
+  });
+  const sheet = { id: 's', name: 'Sales', columns: [{ name: 'Month', type: 'text' }, { name: 'Revenue', type: 'currency' }, { name: 'Cost', type: 'currency' }], rows: [['Jan', 100, 60]], totals: 'none', rules: [], chart: null, note: '' };
+  it('enhance: structure only — data columns kept, new columns must be formulas', async () => {
+    enhanceMode = 'ok';
+    const r = await post('/api/create/sheet/enhance', { instruction: 'add a profit column', sheet });
+    expect(r.status).toBe(200); const { patch } = await r.json();
+    expect(patch.columns.map((c: { name: string }) => c.name)).toEqual(['Month', 'Revenue', 'Cost', 'Profit']);
+    expect(patch).not.toHaveProperty('rows');
+    expect(seen.at(-1)!.user).toMatch(/<user_data>\nMonth \| Revenue \| Cost\nJan \| 100 \| 60/);
+    enhanceMode = 'drop'; expect((await post('/api/create/sheet/enhance', { instruction: 'tidy it', sheet })).status).toBe(502);
+    enhanceMode = 'typed'; expect((await post('/api/create/sheet/enhance', { instruction: 'add a bonus', sheet })).status).toBe(502);
+    expect(seen.at(-1)!.user).toMatch(/needs a formula/);
+    enhanceMode = 'ok';
+  });
+  it('export: a workbook becomes a real .xlsx; an invalid one is refused', async () => {
+    const book = { title: 'Budget', sheets: [{ ...sheet, totals: 'sum', chart: { type: 'line', title: '', label: 'Month', values: ['Revenue'] } }] };
+    const r = await post('/api/files/sheet', { book });
+    expect(r.status).toBe(200); expect(r.headers.get('content-type')).toMatch(/spreadsheetml/);
+    const z = unzipSync(new Uint8Array(await r.arrayBuffer())); expect(Object.keys(z)).toContain('xl/charts/chart1.xml');
+    expect((await post('/api/files/sheet', { book: { ...book, sheets: [{ ...sheet, name: 'Bad:name' }] } })).status).toBe(400);
   });
 });

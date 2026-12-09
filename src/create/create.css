@@ -169,3 +169,60 @@
   .cs-paper { padding: 28px 22px; font-size: 14px; }
   .cs-stage-doc { max-height: none; }
 }
+
+/* spreadsheets */
+.cs-sheettabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+.cs-sheettab { padding: 5px 12px !important; min-height: 0; border-radius: 8px 8px 2px 2px; border: 1px solid var(--c-panel2) !important; background: var(--c-bg2) !important; box-shadow: none !important; font-size: 13px; }
+.cs-sheettab.on { border-color: var(--nexus-blue, #2563eb) !important; background: color-mix(in srgb, var(--nexus-blue, #2563eb) 16%, var(--c-bg2)) !important; font-weight: 600; }
+.cs-sheettab.ghost { opacity: .6; border-style: dashed !important; cursor: default; }
+.cs-paste { position: relative; }
+.cs-paste summary { list-style: none; cursor: pointer; display: inline-flex; }
+.cs-paste[open] > div { position: absolute; z-index: 5; top: 110%; left: 0; width: min(440px, 90vw); padding: 10px; border-radius: 10px; border: 1px solid var(--c-panel2); background: var(--c-bg2); display: flex; flex-direction: column; gap: 8px; box-shadow: 0 16px 40px -16px rgb(0 0 0 / .6); }
+.cs-work-sheet { grid-template-columns: minmax(0, 1fr) 360px; }
+.cs-sheet-main { min-width: 0; }
+.cs-sheetbar { margin-bottom: 4px; }
+.cs-sheetbar .cs-field { flex: 0 1 200px; }
+.cs-sheetbar .cs-field:nth-child(3) { flex: 1 1 260px; }
+.cs-sheet-grid { max-height: calc(100vh - 330px); overflow: auto; border: 1px solid var(--c-panel2); border-radius: 10px; }
+.cs-xl { border-collapse: separate; border-spacing: 0; font-size: 13px; min-width: 100%; }
+.cs-xl thead th { position: sticky; top: 0; z-index: 2; background: var(--c-panel); text-align: left; vertical-align: top; padding: 4px; border-bottom: 1px solid var(--c-panel2); min-width: 120px; }
+.cs-xl thead th.fx { background: color-mix(in srgb, var(--nexus-blue, #2563eb) 14%, var(--c-panel)); }
+.cs-xl td { padding: 1px 2px; border-bottom: 1px solid color-mix(in srgb, var(--c-panel2) 55%, transparent); }
+.cs-xl td input { padding: 4px 6px !important; border-radius: 4px !important; border-color: transparent !important; background: transparent !important; min-width: 90px; font-size: 13px; }
+.cs-xl td input:focus { border-color: var(--nexus-blue, #2563eb) !important; background: var(--c-bg2) !important; outline: none; }
+.cs-xl td input.num, .cs-xl td .num { text-align: right; display: block; font-variant-numeric: tabular-nums; }
+.cs-xl td input.missing { background: color-mix(in srgb, var(--c-warn) 16%, transparent) !important; }
+.cs-xl td input.bad { color: var(--c-bad); box-shadow: inset 0 0 0 1px var(--c-bad); }
+.cs-xl td.calc { background: color-mix(in srgb, var(--nexus-blue, #2563eb) 7%, transparent); padding: 4px 8px; }
+.cs-xl .cs-rownum { width: 34px; min-width: 34px !important; text-align: right; color: var(--c-muted); font-size: 11px; padding-right: 6px; }
+.cs-xl .cs-totals td { font-weight: 700; border-top: 2px solid var(--nexus-blue, #2563eb); padding: 5px 8px; text-align: right; position: sticky; bottom: 0; background: var(--c-panel); }
+.cs-xl .cs-totals td:nth-child(2) { text-align: left; }
+.cs-addcol { min-width: 40px !important; }
+.cs-colhead { display: flex; gap: 2px; align-items: center; }
+.cs-colname { font-weight: 700; padding: 4px 6px !important; }
+.cs-colmenu { position: relative; }
+.cs-colmenu summary { list-style: none; cursor: pointer; padding: 6px; border-radius: 6px; color: var(--c-muted); }
+.cs-colmenu summary:hover { color: var(--c-cyan); }
+.cs-colmenu[open] .cs-colmenu-body { position: absolute; z-index: 6; right: 0; top: 100%; width: 240px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--c-panel2); background: var(--c-bg2); box-shadow: 0 16px 40px -16px rgb(0 0 0 / .6); font-weight: 400; }
+.cs-fx { display: flex; align-items: center; gap: 4px; margin-top: 3px; }
+.cs-fx span { font: italic 600 11px/1 Georgia, serif; color: var(--c-muted); }
+.cs-fx input { font: 12px ui-monospace, SFMono-Regular, Consolas, monospace; padding: 3px 6px !important; }
+.cs-fx.bad input { box-shadow: inset 0 0 0 1px var(--c-bad); }
+.cs-fx-err { display: block; color: var(--c-bad); font-weight: 400; font-size: 11px; max-width: 220px; white-space: normal; }
+.cs-rule { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 0 8px; padding-bottom: 6px; border-bottom: 1px dashed var(--c-panel2); }
+.cs-rule select { flex: 1 1 90px; }
+.cs-rule select, .cs-rule input { padding: 4px 6px !important; font-size: 12.5px; min-width: 0; }
+.cs-rule input { width: 70px !important; }
+.cs-checks { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 4px 0 8px; }
+.cs-chartbox { border-radius: 8px; margin: 6px 0; aspect-ratio: 16 / 10; }
+.cs-stats { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 8px; }
+.cs-stats th, .cs-stats td { padding: 3px 4px; text-align: right; border-bottom: 1px solid var(--c-panel2); }
+.cs-stats th:first-child, .cs-stats td:first-child { text-align: left; }
+.cs-stats td.warn { color: var(--c-warn); font-weight: 700; }
+.cs-insights { font-size: 13px; margin-top: 8px; }
+.cs-insights ul { padding-left: 1.1em; margin: 6px 0; }
+.cs-file-sheet { aspect-ratio: 13.333 / 7.5; overflow: hidden; background: #fff; border-radius: 8px; padding: 6px; }
+.cs-file-sheet table { border-collapse: collapse; width: 100%; font-size: 9px; color: #1f2937; }
+.cs-file-sheet th { background: #0b1530; color: #fff; text-align: left; padding: 2px 4px; }
+.cs-file-sheet td { border-bottom: 1px solid #e5e7eb; padding: 2px 4px; white-space: nowrap; overflow: hidden; max-width: 80px; }
+@media (max-width: 1180px) { .cs-work-sheet { grid-template-columns: 1fr; } .cs-sheet-grid { max-height: 60vh; } }

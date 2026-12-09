@@ -81,3 +81,9 @@ export const SlideView = memo(function SlideView({ slide, deck, index, label }: 
     </div>
   );
 });
+
+/** A chart on its own (the spreadsheet maker's preview), drawn with the same chart geometry as the slides. */
+export const ChartBox = memo(function ChartBox({ type, labels, series, unit = '', label }: { type: 'column' | 'bar' | 'line' | 'pie' | 'doughnut'; labels: string[]; series: { name: string; values: number[] }[]; unit?: string; label: string }) {
+  const prim: Prim = { k: 'chart', x: 0.35, y: 0.3, w: SLIDE_W - 0.7, h: SLIDE_H - 0.6, type, labels, series, unit, colors: ['2563EB', '0EA5E9', 'F59E0B', '10B981', '8B5CF6', 'EF4444', '64748B', 'EC4899', '14B8A6', 'A3A3A3', '6366F1', 'F97316'], text: '333B47', grid: 'E5E7EB' };
+  return <div className="cs-slide cs-chartbox" style={{ background: '#fff' }} role="img" aria-label={label}><Prims prims={[prim]} fonts={{ head: 'Arial, Helvetica, sans-serif', body: 'Calibri, Carlito, Arial, sans-serif' }} /></div>;
+});

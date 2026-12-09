@@ -11,6 +11,8 @@ import { creations, KIND_LABEL, type Creation, type CreationKind } from './store
 import { deckCtl, deckFile } from './deckController';
 import { docCtl, docFile, type DocData } from './docController';
 import { DocDraftSchema, docFileName, DOC_KIND_LABEL } from '../../shared/docDraft';
+import { BookSchema, bookFileName, fmtCell, computeSheet } from '../../shared/sheetBook';
+import { sheetCtl, sheetFile, type SheetData } from './sheetController';
 import { SlideView } from './SlideView';
 
 type DeckData = { deck: Deck; brief?: DeckBrief };
@@ -29,11 +31,17 @@ function Preview({ c }: { c: Creation }) {
     const text = first?.blocks.map((b) => (b.type === 'paragraph' ? b.text : b.type === 'bullets' ? b.items.join(' · ') : b.type === 'heading' ? b.text : '')).join(' ').slice(0, 260);
     return <div className="cs-file-doc" style={{ ['--doc-accent' as string]: `#${p.data.style.accent}` }}><strong>{p.data.title}</strong>{first?.heading && <em>{first.heading}</em>}<span>{text}</span></div>;
   }
+  if (c.kind === 'sheet') {
+    const p = BookSchema.safeParse((c.data as SheetData).book);
+    if (!p.success) return <div className="cs-file-ph">Cannot preview</div>;
+    const sh = p.data.sheets[0]; const vals = computeSheet(sh).slice(0, 6); const cols = sh.columns.slice(0, 5);
+    return <div className="cs-file-sheet"><table><thead><tr>{cols.map((x) => <th key={x.name}>{x.name}</th>)}</tr></thead><tbody>{vals.map((r, i) => <tr key={i}>{cols.map((x, k) => <td key={k}>{fmtCell(r[k], x)}</td>)}</tr>)}</tbody></table></div>;
+  }
   return <div className="cs-file-ph">{KIND_LABEL[c.kind]}</div>;
 }
-type Fmt = 'pptx' | 'pdf' | 'docx';
-const FORMATS: Partial<Record<CreationKind, Fmt[]>> = { deck: ['pptx', 'pdf'], document: ['docx', 'pdf'] };
-const FMT_LABEL: Record<Fmt, string> = { pptx: 'PPTX', pdf: 'PDF', docx: 'Word' };
+type Fmt = 'pptx' | 'pdf' | 'docx' | 'xlsx';
+const FORMATS: Partial<Record<CreationKind, Fmt[]>> = { deck: ['pptx', 'pdf'], document: ['docx', 'pdf'], sheet: ['xlsx'] };
+const FMT_LABEL: Record<Fmt, string> = { pptx: 'PPTX', pdf: 'PDF', docx: 'Word', xlsx: 'Excel' };
 
 export function FilesPanel({ open }: { open: (kind: CreationKind) => void }) {
   const v = useStore(creations);
@@ -48,12 +56,16 @@ export function FilesPanel({ open }: { open: (kind: CreationKind) => void }) {
   const openIt = (c: Creation) => {
     if (c.kind === 'deck') { deckCtl.load(c.id, c.data as DeckData); open('deck'); }
     else if (c.kind === 'document') { docCtl.load(c.id, c.data as DocData); open('document'); }
+    else if (c.kind === 'sheet') { sheetCtl.load(c.id, c.data as SheetData); open('sheet'); }
   };
   const download = (c: Creation, format: Fmt) => act(`Creating ${c.name}.${format}`, async () => {
-    if (c.kind === 'deck' && format !== 'docx') {
+    if (c.kind === 'deck' && (format === 'pptx' || format === 'pdf')) {
       const p = DeckSchema.safeParse(tidyDeck((c.data as DeckData).deck)); if (!p.success) throw new Error('That saved presentation is damaged and cannot be exported.');
       saveBlob(await deckFile(p.data, format), deckFileName(p.data.title, format));
-    } else if (c.kind === 'document' && format !== 'pptx') {
+    } else if (c.kind === 'sheet') {
+      const p = BookSchema.safeParse((c.data as SheetData).book); if (!p.success) throw new Error('That saved spreadsheet is damaged and cannot be exported.');
+      saveBlob(await sheetFile(p.data), bookFileName(p.data.title, 'xlsx'));
+    } else if (c.kind === 'document' && (format === 'docx' || format === 'pdf')) {
       const p = DocDraftSchema.safeParse((c.data as DocData).doc); if (!p.success) throw new Error('That saved document is damaged and cannot be exported.');
       saveBlob(await docFile(p.data, format), docFileName(p.data.title, format));
     }
@@ -63,6 +75,9 @@ export function FilesPanel({ open }: { open: (kind: CreationKind) => void }) {
     if (c.kind === 'deck') {
       const d = c.data as DeckData; await creations.put({ ...c, name: n, updatedAt: Date.now(), data: { ...d, deck: { ...d.deck, title: n } } });
       if (deckCtl.s.artifactId === c.id) deckCtl.setMeta({ title: n });
+    } else if (c.kind === 'sheet') {
+      const d = c.data as SheetData; await creations.put({ ...c, name: n, updatedAt: Date.now(), data: { ...d, book: { ...d.book, title: n } } });
+      if (sheetCtl.s.artifactId === c.id) sheetCtl.setMeta({ title: n });
     } else if (c.kind === 'document') {
       const d = c.data as DocData; await creations.put({ ...c, name: n, updatedAt: Date.now(), data: { ...d, doc: { ...d.doc, title: n } } });
       if (docCtl.s.artifactId === c.id) docCtl.setMeta({ title: n });
@@ -72,14 +87,16 @@ export function FilesPanel({ open }: { open: (kind: CreationKind) => void }) {
     if (!confirm(`Delete “${c.name}” from this device? This cannot be undone.`)) return;
     if (deckCtl.s.artifactId === c.id) deckCtl.reset();
     if (docCtl.s.artifactId === c.id) docCtl.reset();
+    if (sheetCtl.s.artifactId === c.id) sheetCtl.reset();
     await creations.remove(c.id);
   });
   const rebuild = (c: Creation) => {
     if (!confirm(`Write a new ${KIND_LABEL[c.kind].toLowerCase()} from the original request for “${c.name}”? The current one stays in My files.`)) return;
     if (c.kind === 'deck') { const d = c.data as DeckData; if (!d.brief) return; deckCtl.reset(); deckCtl.setBrief({ ...d.brief }); open('deck'); void deckCtl.makeOutline(); }
     else if (c.kind === 'document') { const d = c.data as DocData; if (!d.brief) return; docCtl.reset(); docCtl.setBrief({ ...d.brief }); open('document'); void docCtl.makePlan(); }
+    else if (c.kind === 'sheet') { const d = c.data as SheetData; if (!d.brief?.prompt) return; sheetCtl.reset(); sheetCtl.setBrief({ ...d.brief }); open('sheet'); void sheetCtl.make(); }
   };
-  const hasBrief = (c: Creation) => !!(c.data as { brief?: unknown }).brief;
+  const hasBrief = (c: Creation) => { const b = (c.data as { brief?: { prompt?: string } }).brief; return !!b && (c.kind !== 'sheet' || !!b.prompt?.trim()); };
 
   const kinds = [...new Set((items ?? []).map((c) => c.kind))];
   return (
@@ -103,7 +120,7 @@ export function FilesPanel({ open }: { open: (kind: CreationKind) => void }) {
                 {editing === c.id
                   ? <form onSubmit={(e) => { e.preventDefault(); void rename(c); }}><input autoFocus value={name} maxLength={140} onChange={(e) => setName(e.target.value)} onBlur={() => void rename(c)} aria-label="New name" /></form>
                   : <strong className="cs-file-name" title={c.name}>{c.name}</strong>}
-                <span className="small muted">{c.kind === 'document' ? DOC_KIND_LABEL[(c.data as DocData).doc?.style?.kind ?? 'general'] : KIND_LABEL[c.kind]}{c.kind === 'deck' ? ` · ${(c.data as DeckData).deck?.slides?.length ?? 0} slides` : c.kind === 'document' ? ` · ${(c.data as DocData).doc?.sections?.length ?? 0} sections` : ''}{c.project ? ` · ${c.project}` : ''}</span>
+                <span className="small muted">{c.kind === 'document' ? DOC_KIND_LABEL[(c.data as DocData).doc?.style?.kind ?? 'general'] : KIND_LABEL[c.kind]}{c.kind === 'deck' ? ` · ${(c.data as DeckData).deck?.slides?.length ?? 0} slides` : c.kind === 'document' ? ` · ${(c.data as DocData).doc?.sections?.length ?? 0} sections` : c.kind === 'sheet' ? ` · ${(c.data as SheetData).book?.sheets?.length ?? 0} sheet${((c.data as SheetData).book?.sheets?.length ?? 0) === 1 ? '' : 's'}` : ''}{c.project ? ` · ${c.project}` : ''}</span>
                 <span className="small muted">Created {when(c.createdAt)}{c.updatedAt - c.createdAt > 60_000 ? ` · edited ${when(c.updatedAt)}` : ''}</span>
               </div>
               <div className="cs-file-actions">
