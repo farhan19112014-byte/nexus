@@ -226,3 +226,22 @@
 .cs-file-sheet th { background: #0b1530; color: #fff; text-align: left; padding: 2px 4px; }
 .cs-file-sheet td { border-bottom: 1px solid #e5e7eb; padding: 2px 4px; white-space: nowrap; overflow: hidden; max-width: 80px; }
 @media (max-width: 1180px) { .cs-work-sheet { grid-template-columns: 1fr; } .cs-sheet-grid { max-height: 60vh; } }
+
+/* designs */
+.cs-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin: 10px 0 6px; }
+.cs-kind { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 12px !important; border-radius: 12px; min-height: 0; }
+.cs-kind.on { border-color: var(--nexus-blue, #2563eb) !important; background: color-mix(in srgb, var(--nexus-blue, #2563eb) 16%, var(--c-bg2)) !important; }
+.cs-kind small { color: var(--c-muted); font-size: 12px; }
+.cs-work-design { grid-template-columns: minmax(0, 1fr) 380px; }
+.cs-design-stage { display: grid; place-items: center; background: repeating-conic-gradient(color-mix(in srgb, var(--c-panel2) 40%, transparent) 0 25%, transparent 0 50%) 0 0 / 20px 20px; border-radius: 12px; padding: 16px; max-height: calc(100vh - 250px); }
+.cs-design-stage img { max-width: 100%; max-height: calc(100vh - 290px); width: auto; height: auto; border-radius: 6px; box-shadow: 0 12px 40px -16px rgb(0 0 0 / .6); }
+.cs-list { display: flex; flex-direction: column; gap: 6px; }
+.cs-list-item { display: flex; gap: 4px; align-items: flex-start; }
+.cs-list-body { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cs-tools-col { flex-direction: column; }
+.cs-thumbimg { max-width: 100%; max-height: 120px; border-radius: 8px; display: block; margin-bottom: 6px; }
+.cs-gen { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.cs-gen .btn { align-self: flex-start; }
+.cs-file-design { aspect-ratio: 13.333 / 7.5; display: grid; place-items: center; background: var(--c-panel); border-radius: 8px; overflow: hidden; }
+.cs-file-design img { max-width: 100%; max-height: 100%; }
+@media (max-width: 1180px) { .cs-work-design { grid-template-columns: 1fr; } .cs-design-stage { max-height: none; } }

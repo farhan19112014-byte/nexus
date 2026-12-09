@@ -9,7 +9,7 @@ import { readConfig } from '../../../server/config';
 
 const seen: { system: string; user: string }[] = [];
 let outlineCount = 5; let docSections = 4;
-let inventNumbers = false; let enhanceMode: 'ok' | 'drop' | 'typed' = 'ok';
+let inventNumbers = false; let designFact = ''; let enhanceMode: 'ok' | 'drop' | 'typed' = 'ok';
 const sheetDesignReply = () => ({ title: 'Budget', summary: true, sheets: [{ name: 'Budget', columns: [{ name: 'Category', type: 'text' }, { name: 'Planned', type: 'currency' }, { name: 'Actual', type: 'currency' }, { name: 'Difference', type: 'currency', formula: '[Planned] - [Actual]' }],
   rows: [['Rent', 8000, null, null], ['Food', inventNumbers ? 4500 : null, null, null]], totals: 'sum', rules: [{ column: 'Difference', op: 'negative', color: 'red' }], chart: { type: 'column', label: 'Category', values: ['Planned', 'Actual'] }, note: 'Fill in Actual each month.' }] });
 const sheetEnhanceReply = () => enhanceMode === 'drop' ? { name: 'Sales', columns: [{ name: 'Month', type: 'text' }] }
@@ -29,6 +29,7 @@ mock.post('/v1/chat/completions', (req, res) => {
   else if (system.includes('You rewrite ONE slide')) body = /REQUIRED LAYOUT: timeline/.test(user) ? { layout: 'timeline', title: 'Rollout', items: [{ label: 'Term 1', text: 'Pilot' }, { label: 'Term 2', text: 'Review' }] } : { layout: 'bullets', title: 'A more professional slide', bullets: ['Clear', 'Specific'], notes: '' };
   else if (system.includes('You plan documents')) body = { title: 'Water pump proposal', subtitle: '', sections: Array.from({ length: docSections }, (_, i) => ({ heading: `Part ${i + 1}`, intent: 'x' })) };
   else if (system.includes('You write sections of a document')) { const m = /WRITE SECTIONS (\d+) to (\d+)/.exec(user)!; const n = +m[2] - +m[1] + 1; body = { sections: Array.from({ length: n }, (_, k) => ({ heading: `Part ${+m[1] + k}`, blocks: [{ type: 'paragraph', text: 'Cost: [Amount]' }, { type: 'break' }, { type: 'bullets', items: ['a'], ordered: false }] })) }; }
+  else if (system.includes('for NEXUS\'s design studio')) body = system.includes('a poster') ? { kind: 'poster', title: 'Fair', headline: 'Science Fair', subhead: 'Build it', body: '', details: designFact ? ['15 January', designFact] : ['15 January'], cta: 'Register', footer: '', image: { data: 'data:image/png;base64,AAAA', alt: 'injected' } } : { kind: 'process', title: 'Seed', steps: [{ title: 'Soak', text: '' }, { title: 'Grow', text: '' }] };
   else if (system.includes('You design spreadsheets')) body = sheetDesignReply();
   else if (system.includes('You change the STRUCTURE')) body = sheetEnhanceReply();
   else if (system.includes('You rewrite ONE section')) body = { heading: 'Better part', blocks: [{ type: 'paragraph', text: 'Rewritten.' }] };
@@ -167,5 +168,25 @@ describe('Creation Studio — spreadsheets through the server', () => {
     expect(r.status).toBe(200); expect(r.headers.get('content-type')).toMatch(/spreadsheetml/);
     const z = unzipSync(new Uint8Array(await r.arrayBuffer())); expect(Object.keys(z)).toContain('xl/charts/chart1.xml');
     expect((await post('/api/files/sheet', { book: { ...book, sheets: [{ ...sheet, name: 'Bad:name' }] } })).status).toBe(400);
+  });
+});
+
+describe('Creation Studio — designs through the server', () => {
+  it('draft: words only — injected pictures are dropped and invented figures are refused', async () => {
+    designFact = '';
+    const r = await post('/api/create/design', { kind: 'poster', prompt: 'Poster for our science fair', details: 'Date: 15 January' });
+    expect(r.status).toBe(200); const { design } = await r.json();
+    expect(design.kind).toBe('poster'); expect(design).not.toHaveProperty('image');
+    expect(seen.at(-1)!.user).toMatch(/<details>\nDate: 15 January/);
+    designFact = 'Entry fee 50 rupees';
+    expect((await post('/api/create/design', { kind: 'poster', prompt: 'Poster for our science fair', details: 'Date: 15 January' })).status).toBe(502);
+    expect(seen.at(-1)!.user).toMatch(/the number 50 is not in the request/);
+    designFact = '';
+  });
+  it('rewrite: keeps the user\'s picture, colours and id', async () => {
+    const design = { kind: 'poster', id: 'p1', title: 'Fair', theme: 'forest', accent: '22AA55', headline: 'Old', image: { data: 'data:image/png;base64,iVBORw0KGgo=', alt: 'mine' } };
+    const r = await post('/api/create/design/rewrite', { brief: { kind: 'poster', prompt: 'Science fair', details: 'On 15 January' }, design, instruction: 'shorter headline' });
+    expect(r.status).toBe(200); const out = (await r.json()).design;
+    expect(out).toMatchObject({ id: 'p1', theme: 'forest', accent: '22AA55', image: { alt: 'mine' }, headline: 'Science Fair' });
   });
 });

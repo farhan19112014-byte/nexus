@@ -28,6 +28,7 @@ import { isChatBuildRequest } from '../holobuild/intent';
 import { isPresentationRequest } from '../../shared/deck';
 import { isDocumentRequest } from '../../shared/docDraft';
 import { isSheetRequest } from '../../shared/sheetBook';
+import { isDesignRequest } from '../../shared/design';
 import { Logo } from '../site/Site';
 import { PRODUCT_NAME } from '../../shared/identity';
 import { ModeSwitch } from '../modes/ModeSwitch';
@@ -78,6 +79,11 @@ export default function App() {
       if (isPresentationRequest(t)) {
         companion.announce('Opening the Creation Studio to make that presentation…', { speak: false });
         navigate(`${PATHS.create}?tab=presentations`); void import('../create/deckController').then(({ deckCtl }) => deckCtl.command(t));
+        return true;
+      }
+      if (isDesignRequest(t)) {
+        companion.announce('Opening the Creation Studio to design that…', { speak: false });
+        navigate(`${PATHS.create}?tab=designs`); void import('../create/designController').then(({ designCtl }) => designCtl.command(t));
         return true;
       }
       if (isSheetRequest(t)) {

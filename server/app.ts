@@ -38,7 +38,8 @@ import { designModel, editModel, HoloDesignRequestSchema, HoloEditRequestSchema 
 import { extractFile, FILE_LIMITS } from './files/extract';
 import { createFile } from './files/create';
 import { CreateFileRequestSchema, DOC_MIME, fileNameFor } from '../shared/docSpec';
-import { DeckSlidesRequestSchema, DocSectionRegenRequestSchema, DocSectionsRequestSchema, SlideRegenRequestSchema, deckOutline, deckSlides, docPlan, docSections, regenerateSection, regenerateSlide, SheetEnhanceRequestSchema, sheetDesign, sheetEnhance } from './creation';
+import { DeckSlidesRequestSchema, DocSectionRegenRequestSchema, DocSectionsRequestSchema, SlideRegenRequestSchema, deckOutline, deckSlides, docPlan, docSections, regenerateSection, regenerateSlide, SheetEnhanceRequestSchema, sheetDesign, sheetEnhance, DesignRewriteRequestSchema, designDraft, designRewrite } from './creation';
+import { DesignBriefSchema } from '../shared/design';
 import { DocBriefSchema } from '../shared/docDraft';
 import { BookSchema, SheetBriefSchema, bookFileName } from '../shared/sheetBook';
 import { bookToXlsx } from './files/sheetRender';
@@ -204,7 +205,7 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   app.use(['/api/vision/analyze', '/api/chat', '/api/studio'], express.json({ limit: '1mb' }));
   app.use('/api/files/create', express.json({ limit: '2mb' }));
   // Creation Studio: decks may carry the user's own pictures (each ≤ ~3 MB as a data URL)
-  app.use(['/api/files/deck', '/api/create/deck/slide'], express.json({ limit: '25mb' }));
+  app.use(['/api/files/deck', '/api/create/deck/slide', '/api/create/design/rewrite'], express.json({ limit: '25mb' }));
   app.use(['/api/files/sheet', '/api/create/sheet'], express.json({ limit: '4mb' }));
   app.use('/api/create', express.json({ limit: '1mb' }));
   app.use(express.json({ limit: '128kb' }));
@@ -391,6 +392,8 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   app.post('/api/create/doc/plan', limit, aiTask(DocBriefSchema, (b, signal) => docPlan(taskProvider, b, signal), 60_000));
   app.post('/api/create/doc/sections', limit, aiTask(DocSectionsRequestSchema, (b, signal) => docSections(taskProvider, b, signal), 120_000));
   app.post('/api/create/doc/section', limit, aiTask(DocSectionRegenRequestSchema, (b, signal) => regenerateSection(taskProvider, b, signal), 60_000));
+  app.post('/api/create/design', limit, aiTask(DesignBriefSchema, (b, signal) => designDraft(taskProvider, b, signal), 60_000));
+  app.post('/api/create/design/rewrite', limit, aiTask(DesignRewriteRequestSchema, (b, signal) => designRewrite(taskProvider, b, signal), 60_000));
   app.post('/api/create/sheet/design', limit, aiTask(SheetBriefSchema, (b, signal) => sheetDesign(taskProvider, b, signal), 90_000));
   app.post('/api/create/sheet/enhance', limit, aiTask(SheetEnhanceRequestSchema, (b, signal) => sheetEnhance(taskProvider, b, signal), 60_000));
   // a workbook → a real .xlsx (formulas, formats, conditional formatting, native charts; built in memory, never stored)
