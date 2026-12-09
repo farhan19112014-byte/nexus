@@ -5,8 +5,8 @@
 import { useEffect, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
 import { stripBase, withBase } from './webDemo';
 
-export type Route = 'home' | 'app' | 'holobuild' | 'learning' | 'about' | 'creator' | 'studio' | 'motions' | 'privacy' | 'studios' | 'notfound';
-export const PATHS = { home: '/', app: '/app', holobuild: '/holobuild', learning: '/learning', about: '/about', creator: '/creator', studio: '/studio', motions: '/motions', privacy: '/privacy', studios: '/studios' } as const;
+export type Route = 'home' | 'app' | 'holobuild' | 'learning' | 'about' | 'creator' | 'studio' | 'motions' | 'privacy' | 'studios' | 'create' | 'notfound';
+export const PATHS = { home: '/', app: '/app', holobuild: '/holobuild', learning: '/learning', about: '/about', creator: '/creator', studio: '/studio', motions: '/motions', privacy: '/privacy', studios: '/studios', create: '/create' } as const;
 
 export function routeFor(pathname: string): Route {
   const p = pathname.replace(/\/+$/, '') || '/';
@@ -20,6 +20,7 @@ export function routeFor(pathname: string): Route {
   if (p === '/motions') return 'motions';
   if (p === '/privacy') return 'privacy';
   if (p === '/studios') return 'studios';
+  if (p === '/create') return 'create';
   return 'notfound';
 }
 

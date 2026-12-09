@@ -25,6 +25,7 @@ import { RenameDialog, RENAME_EVENT, openRenameDialog } from './RenameDialog';
 import { SetupWizard } from './SetupWizard';
 import { Link, PATHS, navigate, useTitle } from '../router';
 import { isChatBuildRequest } from '../holobuild/intent';
+import { isPresentationRequest } from '../../shared/deck';
 import { Logo } from '../site/Site';
 import { PRODUCT_NAME } from '../../shared/identity';
 import { ModeSwitch } from '../modes/ModeSwitch';
@@ -72,6 +73,11 @@ export default function App() {
   // "build a 3D model of …" in the conversation opens HOLOBUILD and builds it there (the robot comes along)
   useEffect(() => {
     companion.intercept = (t) => {
+      if (isPresentationRequest(t)) {
+        companion.announce('Opening the Creation Studio to make that presentation…', { speak: false });
+        navigate(PATHS.create); void import('../create/deckController').then(({ deckCtl }) => deckCtl.command(t));
+        return true;
+      }
       if (!isChatBuildRequest(t)) return false;
       companion.announce('Opening HOLOBUILD to build that…', { speak: false });
       navigate(PATHS.holobuild); void import('../holobuild/holoInstance').then(({ holo }) => holo.command(t));
@@ -120,7 +126,7 @@ export default function App() {
           {s.quietMode && <span className="badge">quiet</span>}
           {s.research && <span className={`badge ${snap.caps?.research.configured ? 'cap-operational' : 'cap-needs_config'}`}>research {snap.caps?.research.configured ? 'on' : 'unavailable'}</span>}
         </div>
-        <nav className="app-links" aria-label="Workspaces"><Link to={PATHS.holobuild} className="btn btn-ghost" title="HOLOBUILD — build and explore 3D models" aria-label="HOLOBUILD"><Icon name="cube" /><span>HOLOBUILD</span></Link><Link to={PATHS.learning} className="btn btn-ghost" title="What NEXUS has learned, its research and skills" aria-label="Learning"><Icon name="book" /><span>Learning</span></Link><Link to={PATHS.studios} className="btn btn-ghost" title="Studios — documents, research, education, developer, data and creative tools" aria-label="Studios" data-testid="studios-link"><Icon name="grid" /><span>Studios</span></Link></nav>
+        <nav className="app-links" aria-label="Workspaces"><Link to={PATHS.holobuild} className="btn btn-ghost" title="HOLOBUILD — build and explore 3D models" aria-label="HOLOBUILD"><Icon name="cube" /><span>HOLOBUILD</span></Link><Link to={PATHS.learning} className="btn btn-ghost" title="What NEXUS has learned, its research and skills" aria-label="Learning"><Icon name="book" /><span>Learning</span></Link><Link to={PATHS.studios} className="btn btn-ghost" title="Studios — documents, research, education, developer, data and creative tools" aria-label="Studios" data-testid="studios-link"><Icon name="grid" /><span>Studios</span></Link><Link to={PATHS.create} className="btn btn-ghost" title="Creation Studio — make presentations and other files" aria-label="Create" data-testid="create-link"><Icon name="spark" /><span>Create</span></Link></nav>
         <button className="btn btn-ghost new-chat-top" onClick={() => void companion.newChat()} title="Start a completely new chat (this one stays in Chats)" data-testid="new-chat-top"><Icon name="plus" /><span>New chat</span></button>
         <StudioLink /><ThemeToggle />
         {robotMode

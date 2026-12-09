@@ -38,8 +38,13 @@ import { designModel, editModel, HoloDesignRequestSchema, HoloEditRequestSchema 
 import { extractFile, FILE_LIMITS } from './files/extract';
 import { createFile } from './files/create';
 import { CreateFileRequestSchema, DOC_MIME, fileNameFor } from '../shared/docSpec';
+import { DeckSlidesRequestSchema, SlideRegenRequestSchema, deckOutline, deckSlides, regenerateSlide } from './creation';
+import { deckToPdf, deckToPptx } from './files/deckRender';
+import { DeckBriefSchema, DeckSchema, deckFileName, exportIssues } from '../shared/deck';
 import { CodeRequestSchema, DocumentRequestSchema, ImageRequestSchema, InsightsRequestSchema, QuizRequestSchema, ReportRequestSchema, ScaffoldRequestSchema, codeTask, dataInsights, generateImage, imageStatus, makeDocument, makeQuiz, makePaper, PaperRequestSchema, makeReport, readImageConfig, reportToDoc, scaffold } from './studio';
 import { draftSkill, reflect, ReflectRequestSchema, research as researchTask, ResearchRequestSchema, runSkill, SkillDraftRequestSchema, SkillRunRequestSchema } from './learn';
+/** a deck to export as a file */
+const DeckFileRequestSchema = z.object({ format: z.enum(['pptx', 'pdf']), deck: DeckSchema }).strict();
 
 export function makeProvider(c: ServerConfig): LLMProvider {
   if (c.provider === 'openai') return new OpenAICompatibleProvider(c.openai);
@@ -195,6 +200,9 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   // a camera frame (Live Vision) is larger than a text request: these two routes accept up to 1 MB, everything else 128 KB
   app.use(['/api/vision/analyze', '/api/chat', '/api/studio'], express.json({ limit: '1mb' }));
   app.use('/api/files/create', express.json({ limit: '2mb' }));
+  // Creation Studio: decks may carry the user's own pictures (each ≤ ~3 MB as a data URL)
+  app.use(['/api/files/deck', '/api/create/deck/slide'], express.json({ limit: '25mb' }));
+  app.use('/api/create', express.json({ limit: '1mb' }));
   app.use(express.json({ limit: '128kb' }));
   /** What the server sees as this visitor (their own address and the number of forwarding hops) — for checking the proxy setup. */
   app.get('/api/visitor', rateLimiter(30), (req, res) => {
@@ -371,6 +379,25 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
       res.setHeader('x-content-type-options', 'nosniff');
       res.send(buf);
     } catch (e) { opts.log?.(`create failed: ${(e as Error).message?.slice(0, 120)}`); res.status(500).json({ error: 'The file could not be created.', code: 'internal' }); }
+  });
+  /* ---------------------------------------------------------------- Creation Studio */
+  app.post('/api/create/deck/outline', limit, aiTask(DeckBriefSchema, (b, signal) => deckOutline(taskProvider, b, signal), 60_000));
+  app.post('/api/create/deck/slides', limit, aiTask(DeckSlidesRequestSchema, (b, signal) => deckSlides(taskProvider, b, signal), 120_000));
+  app.post('/api/create/deck/slide', limit, aiTask(SlideRegenRequestSchema, (b, signal) => regenerateSlide(taskProvider, b, signal), 60_000));
+  // a deck → a real .pptx or .pdf download (no AI call; built in memory, never stored)
+  app.post('/api/files/deck', fileLimit, async (req, res) => {
+    const p = DeckFileRequestSchema.safeParse(req.body);
+    if (!p.success) { res.status(400).json({ error: 'Invalid presentation', code: 'invalid_request', issues: p.error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`) }); return; }
+    const issues = exportIssues(p.data.deck);
+    if (issues.length) { res.status(422).json({ error: issues[0], code: 'not_ready', issues }); return; }
+    try {
+      const buf = p.data.format === 'pptx' ? await deckToPptx(p.data.deck) : await deckToPdf(p.data.deck);
+      const name = deckFileName(p.data.deck.title, p.data.format);
+      res.setHeader('content-type', DOC_MIME[p.data.format]);
+      res.setHeader('content-disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+      res.setHeader('x-content-type-options', 'nosniff');
+      res.send(buf);
+    } catch (e) { opts.log?.(`deck export failed: ${(e as Error).message?.slice(0, 160)}`); res.status(500).json({ error: 'The presentation file could not be created.', code: 'internal' }); }
   });
   app.post('/api/studio/document', limit, aiTask(DocumentRequestSchema, (b, signal) => makeDocument(taskProvider, b, signal)));
   app.post('/api/studio/quiz', limit, aiTask(QuizRequestSchema, (b, signal) => makeQuiz(taskProvider, b, signal)));
