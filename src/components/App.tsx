@@ -29,6 +29,7 @@ import { isPresentationRequest } from '../../shared/deck';
 import { isDocumentRequest } from '../../shared/docDraft';
 import { isSheetRequest } from '../../shared/sheetBook';
 import { isDesignRequest } from '../../shared/design';
+import { isMediaRequest } from '../../shared/media';
 import { Logo } from '../site/Site';
 import { PRODUCT_NAME } from '../../shared/identity';
 import { ModeSwitch } from '../modes/ModeSwitch';
@@ -79,6 +80,11 @@ export default function App() {
       if (isPresentationRequest(t)) {
         companion.announce('Opening the Creation Studio to make that presentation…', { speak: false });
         navigate(`${PATHS.create}?tab=presentations`); void import('../create/deckController').then(({ deckCtl }) => deckCtl.command(t));
+        return true;
+      }
+      if (isMediaRequest(t)) {
+        companion.announce('Opening the Creation Studio to plan that video…', { speak: false });
+        navigate(`${PATHS.create}?tab=media`); void import('../create/mediaController').then(({ mediaCtl }) => mediaCtl.command(t));
         return true;
       }
       if (isDesignRequest(t)) {

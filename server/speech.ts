@@ -258,9 +258,9 @@ export async function synthesize(c: TtsConfig, text: string, signal: AbortSignal
   return { audio, mime: /^audio\//.test(ct) ? ct.split(';')[0] : MIME[c.format] };
 }
 
-export async function transcribe(c: SttConfig, audio: Buffer, mime: string, signal: AbortSignal): Promise<string> {
+export async function transcribe(c: SttConfig, audio: Buffer, mime: string, signal: AbortSignal, maxChars = 2000): Promise<string> {
   const st = sttStatus(c); if (!st.configured) throw new SpeechError(st.note, 503, 'not_configured');
-  const ext = /webm/.test(mime) ? 'webm' : /ogg/.test(mime) ? 'ogg' : /wav/.test(mime) ? 'wav' : /mp4|m4a|aac/.test(mime) ? 'm4a' : /mpeg|mp3/.test(mime) ? 'mp3' : /flac/.test(mime) ? 'flac' : 'webm';
+  const ext = /webm/.test(mime) ? 'webm' : /ogg/.test(mime) ? 'ogg' : /wav/.test(mime) ? 'wav' : /^video\/mp4/.test(mime) ? 'mp4' : /mp4|m4a|aac/.test(mime) ? 'm4a' : /mpeg|mp3/.test(mime) ? 'mp3' : /flac/.test(mime) ? 'flac' : 'webm';
   const form = new FormData();
   form.append('file', new Blob([new Uint8Array(audio)], { type: mime }), `speech.${ext}`);
   form.append('model', c.model);
@@ -271,7 +271,7 @@ export async function transcribe(c: SttConfig, audio: Buffer, mime: string, sign
   if (!r.ok) throw providerError(r, 'transcription');
   const j = (await r.json().catch(() => null)) as { text?: unknown } | null;
   if (!j || typeof j.text !== 'string') throw new SpeechError('The transcription service returned an unexpected answer.', 502, 'malformed');
-  return j.text.trim().slice(0, 2000);
+  return j.text.trim().slice(0, maxChars);
 }
 
 

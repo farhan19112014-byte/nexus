@@ -15,6 +15,8 @@ import { BookSchema, bookFileName, fmtCell, computeSheet } from '../../shared/sh
 import { sheetCtl, sheetFile, type SheetData } from './sheetController';
 import { designCtl, svgToPng, type DesignData } from './designController';
 import { DesignSchema, designFileName, designToSvg, DESIGN_KIND_LABEL } from '../../shared/design';
+import { mediaCtl, type MediaData } from './mediaController';
+import { clock, totalSeconds, MEDIA_FORMAT_LABEL } from '../../shared/media';
 import { SlideView } from './SlideView';
 
 type DeckData = { deck: Deck; brief?: DeckBrief };
@@ -44,6 +46,11 @@ function Preview({ c }: { c: Creation }) {
     if (!p.success) return <div className="cs-file-ph">Cannot preview</div>;
     return <DesignThumb svg={designToSvg(p.data).svg} />;
   }
+  if (c.kind === 'media') {
+    const d = c.data as MediaData;
+    if (d.type === 'audio') return <div className="cs-file-doc"><strong>{d.note.summary?.title || d.note.name}</strong><em>Audio notes</em><span>{(d.note.summary?.summary || d.note.transcript).slice(0, 240)}</span></div>;
+    return <div className="cs-file-doc"><strong>{d.plan.title}</strong><em>{MEDIA_FORMAT_LABEL[d.plan.format]} · {clock(totalSeconds(d.plan))}</em><span>{d.plan.scenes.slice(0, 5).map((s, i) => `${i + 1}. ${s.heading}`).join('  ')}</span></div>;
+  }
   return <div className="cs-file-ph">{KIND_LABEL[c.kind]}</div>;
 }
 function DesignThumb({ svg }: { svg: string }) {
@@ -70,6 +77,7 @@ export function FilesPanel({ open }: { open: (kind: CreationKind) => void }) {
     else if (c.kind === 'document') { docCtl.load(c.id, c.data as DocData); open('document'); }
     else if (c.kind === 'sheet') { sheetCtl.load(c.id, c.data as SheetData); open('sheet'); }
     else if (c.kind === 'design') { designCtl.load(c.id, c.data as DesignData); open('design'); }
+    else if (c.kind === 'media') { mediaCtl.load(c.id, c.data as MediaData); open('media'); }
   };
   const download = (c: Creation, format: Fmt) => act(`Creating ${c.name}.${format}`, async () => {
     if (c.kind === 'deck' && (format === 'pptx' || format === 'pdf')) {
@@ -92,6 +100,9 @@ export function FilesPanel({ open }: { open: (kind: CreationKind) => void }) {
     if (c.kind === 'deck') {
       const d = c.data as DeckData; await creations.put({ ...c, name: n, updatedAt: Date.now(), data: { ...d, deck: { ...d.deck, title: n } } });
       if (deckCtl.s.artifactId === c.id) deckCtl.setMeta({ title: n });
+    } else if (c.kind === 'media' && (c.data as MediaData).type === 'plan') {
+      const d = c.data as Extract<MediaData, { type: 'plan' }>; await creations.put({ ...c, name: n, updatedAt: Date.now(), data: { ...d, plan: { ...d.plan, title: n } } });
+      if (mediaCtl.s.artifactId === c.id) mediaCtl.setPlan({ title: n });
     } else if (c.kind === 'design') {
       const d = c.data as DesignData; await creations.put({ ...c, name: n, updatedAt: Date.now(), data: { ...d, design: { ...d.design, title: n.slice(0, 120) } } });
       if (designCtl.s.artifactId === c.id) designCtl.patch({ title: n.slice(0, 120) });
@@ -109,6 +120,8 @@ export function FilesPanel({ open }: { open: (kind: CreationKind) => void }) {
     if (docCtl.s.artifactId === c.id) docCtl.reset();
     if (sheetCtl.s.artifactId === c.id) sheetCtl.reset();
     if (designCtl.s.artifactId === c.id) designCtl.reset();
+    if (mediaCtl.s.artifactId === c.id) mediaCtl.resetVideo();
+    if (mediaCtl.s.audioId === c.id) mediaCtl.resetAudio();
     await creations.remove(c.id);
   });
   const rebuild = (c: Creation) => {
@@ -142,7 +155,7 @@ export function FilesPanel({ open }: { open: (kind: CreationKind) => void }) {
                 {editing === c.id
                   ? <form onSubmit={(e) => { e.preventDefault(); void rename(c); }}><input autoFocus value={name} maxLength={140} onChange={(e) => setName(e.target.value)} onBlur={() => void rename(c)} aria-label="New name" /></form>
                   : <strong className="cs-file-name" title={c.name}>{c.name}</strong>}
-                <span className="small muted">{c.kind === 'design' ? DESIGN_KIND_LABEL[(c.data as DesignData).design?.kind ?? 'poster'] : c.kind === 'document' ? DOC_KIND_LABEL[(c.data as DocData).doc?.style?.kind ?? 'general'] : KIND_LABEL[c.kind]}{c.kind === 'deck' ? ` · ${(c.data as DeckData).deck?.slides?.length ?? 0} slides` : c.kind === 'document' ? ` · ${(c.data as DocData).doc?.sections?.length ?? 0} sections` : c.kind === 'sheet' ? ` · ${(c.data as SheetData).book?.sheets?.length ?? 0} sheet${((c.data as SheetData).book?.sheets?.length ?? 0) === 1 ? '' : 's'}` : ''}{c.project ? ` · ${c.project}` : ''}</span>
+                <span className="small muted">{c.kind === 'media' ? ((c.data as MediaData).type === 'audio' ? 'Audio notes' : 'Video plan') : c.kind === 'design' ? DESIGN_KIND_LABEL[(c.data as DesignData).design?.kind ?? 'poster'] : c.kind === 'document' ? DOC_KIND_LABEL[(c.data as DocData).doc?.style?.kind ?? 'general'] : KIND_LABEL[c.kind]}{c.kind === 'deck' ? ` · ${(c.data as DeckData).deck?.slides?.length ?? 0} slides` : c.kind === 'document' ? ` · ${(c.data as DocData).doc?.sections?.length ?? 0} sections` : c.kind === 'sheet' ? ` · ${(c.data as SheetData).book?.sheets?.length ?? 0} sheet${((c.data as SheetData).book?.sheets?.length ?? 0) === 1 ? '' : 's'}` : ''}{c.project ? ` · ${c.project}` : ''}</span>
                 <span className="small muted">Created {when(c.createdAt)}{c.updatedAt - c.createdAt > 60_000 ? ` · edited ${when(c.updatedAt)}` : ''}</span>
               </div>
               <div className="cs-file-actions">

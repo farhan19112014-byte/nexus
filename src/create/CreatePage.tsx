@@ -18,6 +18,8 @@ import { sheetCtl } from './sheetController';
 import { SpreadsheetMaker } from './SpreadsheetMaker';
 import { designCtl } from './designController';
 import { DesignStudio } from './DesignStudio';
+import { mediaCtl } from './mediaController';
+import { MediaStudio } from './MediaStudio';
 import { SlideView } from './SlideView';
 import { CommandBar, Field, imageToDataUrl, SourcePick, Status, Txt } from './ui';
 import { FilesPanel } from './FilesPanel';
@@ -311,7 +313,7 @@ function PresentationMaker() {
 }
 
 /* ------------------------------------------------------------------ page */
-const ICONS: Record<CreateTab, IconName> = { presentations: 'layers', documents: 'file', spreadsheets: 'grid', designs: 'palette', files: 'save' };
+const ICONS: Record<CreateTab, IconName> = { presentations: 'layers', documents: 'file', spreadsheets: 'grid', designs: 'palette', media: 'play', files: 'save' };
 
 export default function CreatePage() {
   useStore(memory); useStore(deckCtl); const cs = useSnapshot();
@@ -322,15 +324,16 @@ export default function CreatePage() {
   // spoken commands go to the open maker; finished work is announced (and spoken if voice is on)
   useEffect(() => {
     const say = (t: string) => companion.announce(t, { speak: true });
-    deckCtl.onAnnounce = say; docCtl.onAnnounce = say; sheetCtl.onAnnounce = say; designCtl.onAnnounce = say;
+    deckCtl.onAnnounce = say; docCtl.onAnnounce = say; sheetCtl.onAnnounce = say; designCtl.onAnnounce = say; mediaCtl.onAnnounce = say;
     companion.transcriptHandler = (t) => {
       if (tab === 'presentations') { void deckCtl.command(t); return true; }
       if (tab === 'documents') { void docCtl.command(t); return true; }
       if (tab === 'spreadsheets') { void sheetCtl.command(t); return true; }
       if (tab === 'designs') { void designCtl.command(t); return true; }
+      if (tab === 'media' && mediaCtl.s.mode === 'video') { void mediaCtl.command(t); return true; }
       return false;
     };
-    return () => { deckCtl.onAnnounce = null; docCtl.onAnnounce = null; sheetCtl.onAnnounce = null; designCtl.onAnnounce = null; companion.transcriptHandler = null; };
+    return () => { deckCtl.onAnnounce = null; docCtl.onAnnounce = null; sheetCtl.onAnnounce = null; designCtl.onAnnounce = null; mediaCtl.onAnnounce = null; companion.transcriptHandler = null; };
   }, [tab]);
   // the chat hand-off opens a tab with ?tab=…; follow it when the page is already open
   const loc = useLocation();
@@ -354,7 +357,8 @@ export default function CreatePage() {
         {tab === 'documents' && <DocumentMaker />}
         {tab === 'spreadsheets' && <SpreadsheetMaker />}
         {tab === 'designs' && <DesignStudio />}
-        {tab === 'files' && <FilesPanel open={(kind) => go(kind === 'deck' ? 'presentations' : kind === 'document' ? 'documents' : kind === 'sheet' ? 'spreadsheets' : kind === 'design' ? 'designs' : 'files')} />}
+        {tab === 'media' && <MediaStudio />}
+        {tab === 'files' && <FilesPanel open={(kind) => go(kind === 'deck' ? 'presentations' : kind === 'document' ? 'documents' : kind === 'sheet' ? 'spreadsheets' : kind === 'design' ? 'designs' : kind === 'media' ? 'media' : 'files')} />}
       </main>
     </div>
   );

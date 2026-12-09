@@ -38,7 +38,8 @@ import { designModel, editModel, HoloDesignRequestSchema, HoloEditRequestSchema 
 import { extractFile, FILE_LIMITS } from './files/extract';
 import { createFile } from './files/create';
 import { CreateFileRequestSchema, DOC_MIME, fileNameFor } from '../shared/docSpec';
-import { DeckSlidesRequestSchema, DocSectionRegenRequestSchema, DocSectionsRequestSchema, SlideRegenRequestSchema, deckOutline, deckSlides, docPlan, docSections, regenerateSection, regenerateSlide, SheetEnhanceRequestSchema, sheetDesign, sheetEnhance, DesignRewriteRequestSchema, designDraft, designRewrite } from './creation';
+import { DeckSlidesRequestSchema, DocSectionRegenRequestSchema, DocSectionsRequestSchema, SlideRegenRequestSchema, deckOutline, deckSlides, docPlan, docSections, regenerateSection, regenerateSlide, SheetEnhanceRequestSchema, sheetDesign, sheetEnhance, DesignRewriteRequestSchema, designDraft, designRewrite, MediaSceneRequestSchema, mediaPlan, mediaScene, AudioSummaryRequestSchema, audioSummary } from './creation';
+import { MediaBriefSchema } from '../shared/media';
 import { DesignBriefSchema } from '../shared/design';
 import { DocBriefSchema } from '../shared/docDraft';
 import { BookSchema, SheetBriefSchema, bookFileName } from '../shared/sheetBook';
@@ -205,7 +206,7 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   app.use(['/api/vision/analyze', '/api/chat', '/api/studio'], express.json({ limit: '1mb' }));
   app.use('/api/files/create', express.json({ limit: '2mb' }));
   // Creation Studio: decks may carry the user's own pictures (each ≤ ~3 MB as a data URL)
-  app.use(['/api/files/deck', '/api/create/deck/slide', '/api/create/design/rewrite'], express.json({ limit: '25mb' }));
+  app.use(['/api/files/deck', '/api/create/deck/slide', '/api/create/design/rewrite', '/api/create/media/scene'], express.json({ limit: '25mb' }));
   app.use(['/api/files/sheet', '/api/create/sheet'], express.json({ limit: '4mb' }));
   app.use('/api/create', express.json({ limit: '1mb' }));
   app.use(express.json({ limit: '128kb' }));
@@ -392,6 +393,29 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   app.post('/api/create/doc/plan', limit, aiTask(DocBriefSchema, (b, signal) => docPlan(taskProvider, b, signal), 60_000));
   app.post('/api/create/doc/sections', limit, aiTask(DocSectionsRequestSchema, (b, signal) => docSections(taskProvider, b, signal), 120_000));
   app.post('/api/create/doc/section', limit, aiTask(DocSectionRegenRequestSchema, (b, signal) => regenerateSection(taskProvider, b, signal), 60_000));
+  app.post('/api/create/media/plan', limit, aiTask(MediaBriefSchema, (b, signal) => mediaPlan(taskProvider, b, signal), 120_000));
+  app.post('/api/create/media/scene', limit, aiTask(MediaSceneRequestSchema, (b, signal) => mediaScene(taskProvider, b, signal), 60_000));
+  app.post('/api/create/audio/summary', limit, aiTask(AudioSummaryRequestSchema, (b, signal) => audioSummary(taskProvider, b, signal), 90_000));
+  // a recording → its full transcript (long files; the voice endpoint is tuned for short commands). Nothing is stored.
+  app.post('/api/create/transcribe', fileLimit, express.raw({ type: ['audio/*', 'video/mp4', 'video/webm', 'application/octet-stream'], limit: '24mb' }), async (req, res) => {
+    const body = req.body as Buffer;
+    if (!Buffer.isBuffer(body) || body.length < 100) { res.status(400).json({ error: 'No audio received', code: 'invalid_request' }); return; }
+    const mime = String(req.headers['content-type'] ?? 'audio/webm').split(';')[0].trim().toLowerCase();
+    if (!/^(audio\/[\w.+-]{1,40}|video\/(mp4|webm)|application\/octet-stream)$/.test(mime)) { res.status(415).json({ error: 'Unsupported audio type', code: 'invalid_request' }); return; }
+    if (!sttStatus(cfg.speech.stt).configured) { res.status(503).json({ error: sttStatus(cfg.speech.stt).note, code: 'not_configured' }); return; }
+    const ticket = await take(res, 'stt', req.ip, 3); if (!ticket) return;
+    const ctl = new AbortController(); res.on('close', () => { if (!res.writableFinished) ctl.abort('client'); });
+    const t = setTimeout(() => ctl.abort('timeout'), 180_000);
+    try { res.json({ text: await transcribe(cfg.speech.stt, body, mime, ctl.signal, 100_000) }); }
+    catch (e) {
+      const why = ctl.signal.aborted ? ctl.signal.reason : null;
+      if (why === 'timeout') { if (!res.headersSent) res.status(504).json({ error: 'The transcription service did not answer in time. Try a shorter recording.', code: 'timeout' }); return; }
+      if (why === 'client') { if (!res.writableEnded) res.end(); return; }
+      const se = e instanceof SpeechError ? e : new SpeechError('Transcription failed.', 500, 'internal');
+      void ticket.refund();
+      if (!res.headersSent) res.status(se.status === 499 ? 502 : se.status).json({ error: se.message, code: se.code });
+    } finally { clearTimeout(t); }
+  });
   app.post('/api/create/design', limit, aiTask(DesignBriefSchema, (b, signal) => designDraft(taskProvider, b, signal), 60_000));
   app.post('/api/create/design/rewrite', limit, aiTask(DesignRewriteRequestSchema, (b, signal) => designRewrite(taskProvider, b, signal), 60_000));
   app.post('/api/create/sheet/design', limit, aiTask(SheetBriefSchema, (b, signal) => sheetDesign(taskProvider, b, signal), 90_000));
