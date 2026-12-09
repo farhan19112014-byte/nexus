@@ -24,10 +24,28 @@ export const DocBlockSchema = z.discriminatedUnion('type', [
 ]);
 export type DocBlock = z.infer<typeof DocBlockSchema>;
 
+/** Kinds of document the Creation Studio writes; the kind changes how the first page is laid out (a letter has a
+ *  subject line, a resume a centred name). */
+export const DOC_KINDS = ['report', 'proposal', 'letter', 'project', 'meeting', 'notes', 'resume', 'general'] as const;
+export type DocKind = (typeof DOC_KINDS)[number];
+/** Optional page styling for Word and PDF (older callers leave it out and get the plain look). */
+export const DocStyleSchema = z.object({
+  kind: z.enum(DOC_KINDS).default('general'),
+  font: z.enum(['sans', 'serif']).default('sans'),
+  accent: z.string().regex(/^[0-9A-Fa-f]{6}$/).default('1E40AF'),
+  header: Text(120).default(''),
+  footer: Text(120).default(''),
+  pageNumbers: z.boolean().default(true),
+  author: Text(80).default(''),
+  date: Text(40).default(''),
+}).strict();
+export type DocStyle = z.infer<typeof DocStyleSchema>;
+
 export const DocSpecSchema = z.object({
   title: Text(200).min(1),
   subtitle: Text(300).default(''),
   blocks: z.array(DocBlockSchema).max(400),
+  style: DocStyleSchema.optional(),
 }).strict();
 export type DocSpec = z.infer<typeof DocSpecSchema>;
 

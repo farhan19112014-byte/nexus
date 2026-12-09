@@ -15,16 +15,29 @@ export async function createFile(format: DocFormat, spec: DocSpec): Promise<Buff
 }
 
 /* ------------------------------------------------------------------ Word */
+const lighten = (hex: string, k: number) => hex.match(/../g)!.map((h) => Math.round(parseInt(h, 16) + (255 - parseInt(h, 16)) * k).toString(16).padStart(2, '0')).join('').toUpperCase();
 async function docx(spec: DocSpec): Promise<Buffer> {
   const d = await import('docx');
-  const { Document, Packer, Paragraph, HeadingLevel, TextRun, Table, TableRow, TableCell, WidthType, PageBreak, LevelFormat, AlignmentType } = d;
-  const children: (InstanceType<typeof Paragraph> | InstanceType<typeof Table>)[] = [
-    new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(spec.title)] }),
-  ];
-  if (spec.subtitle) children.push(new Paragraph({ children: [new TextRun({ text: spec.subtitle, italics: true, color: GREY })] }));
+  const { Document, Packer, Paragraph, HeadingLevel, TextRun, Table, TableRow, TableCell, WidthType, PageBreak, LevelFormat, AlignmentType, Header, Footer, PageNumber, ShadingType, BorderStyle, TabStopType } = d;
+  const st = spec.style; const accent = (st?.accent ?? BLUE).toUpperCase(); const kind = st?.kind ?? 'general';
+  const body = st?.font === 'serif' ? 'Cambria' : 'Calibri', head = st?.font === 'serif' ? 'Cambria' : 'Calibri';
+  const children: (InstanceType<typeof Paragraph> | InstanceType<typeof Table>)[] = [];
+  if (kind === 'letter') {
+    if (st?.author) children.push(new Paragraph({ children: [new TextRun({ text: st.author, bold: true })] }));
+    if (st?.date) children.push(new Paragraph({ alignment: AlignmentType.RIGHT, spacing: { after: 240 }, children: [new TextRun(st.date)] }));
+    if (spec.subtitle) for (const l of spec.subtitle.split(/\n+/)) children.push(new Paragraph({ children: [new TextRun(l)] }));
+    children.push(new Paragraph({ spacing: { before: 240, after: 240 }, children: [new TextRun({ text: 'Subject: ', bold: true }), new TextRun({ text: spec.title, bold: true })] }));
+  } else if (kind === 'resume') {
+    children.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: spec.title, bold: true, size: 40, color: accent, font: head })] }));
+    if (spec.subtitle) children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [new TextRun({ text: spec.subtitle, color: GREY, size: 20 })] }));
+  } else {
+    children.push(new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(spec.title)] }));
+    if (spec.subtitle) children.push(new Paragraph({ spacing: { after: 160 }, children: [new TextRun({ text: spec.subtitle, italics: true, color: GREY })] }));
+    if (st?.author || st?.date) children.push(new Paragraph({ spacing: { after: 240 }, children: [new TextRun({ text: [st.author, st.date].filter(Boolean).join(' · '), color: GREY, size: 20 })] }));
+  }
   const H = [HeadingLevel.HEADING_1, HeadingLevel.HEADING_2, HeadingLevel.HEADING_3];
   for (const b of spec.blocks) {
-    if (b.type === 'heading') children.push(new Paragraph({ heading: H[b.level - 1], children: [new TextRun(b.text)] }));
+    if (b.type === 'heading') children.push(new Paragraph({ heading: H[b.level - 1], keepNext: true, ...(kind === 'resume' && b.level === 1 ? { border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: accent, space: 2 } } } : {}), children: [new TextRun(b.text)] }));
     else if (b.type === 'paragraph') for (const p of b.text.split(/\n+/)) children.push(new Paragraph({ children: [new TextRun(p)], spacing: { after: 120 } }));
     else if (b.type === 'bullets') for (const it of b.items) children.push(new Paragraph(b.ordered ? { numbering: { reference: 'nexus-numbers', level: 0 }, children: [new TextRun(it)] } : { bullet: { level: 0 }, children: [new TextRun(it)] }));
     else if (b.type === 'break') children.push(new Paragraph({ children: [new PageBreak()] }));
@@ -34,15 +47,42 @@ async function docx(spec: DocSpec): Promise<Buffer> {
       if (!all.length) continue;
       children.push(new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },
-        rows: all.map((r, i) => new TableRow({ tableHeader: i === 0 && b.header.length > 0, children: Array.from({ length: cols }, (_, c) => new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: r[c] ?? '', bold: i === 0 && b.header.length > 0 })] })] })) })),
+        rows: all.map((r, i) => {
+          const hdr = i === 0 && b.header.length > 0;
+          return new TableRow({ tableHeader: hdr, cantSplit: true, children: Array.from({ length: cols }, (_, c) => new TableCell({
+            ...(hdr ? { shading: { type: ShadingType.CLEAR, color: 'auto', fill: lighten(accent, 0.85) } } : {}),
+            margins: { top: 60, bottom: 60, left: 100, right: 100 },
+            children: [new Paragraph({ children: [new TextRun({ text: r[c] ?? '', bold: hdr, size: 20 })] })],
+          })) });
+        }),
       }));
       children.push(new Paragraph(''));
     }
   }
+  const small = { size: 18, color: GREY };
+  const headerText = st?.header ?? '';
+  const footerRuns = [
+    ...(st?.footer ? [new TextRun({ text: st.footer, ...small })] : []),
+    ...((st?.pageNumbers ?? false) ? [new TextRun({ children: [st?.footer ? '\tPage ' : 'Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES], ...small })] : []),
+  ];
   const doc = new Document({
-    creator: 'NEXUS', title: spec.title,
+    creator: st?.author || 'NEXUS', title: spec.title,
+    styles: {
+      default: { document: { run: { font: body, size: 22, color: '1F2937' }, paragraph: { spacing: { line: 276 } } } },
+      paragraphStyles: [
+        { id: 'Title', name: 'Title', basedOn: 'Normal', next: 'Normal', run: { font: head, size: 52, bold: true, color: accent }, paragraph: { spacing: { after: 120 } } },
+        { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: head, size: 32, bold: true, color: accent }, paragraph: { spacing: { before: 320, after: 120 } } },
+        { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: head, size: 26, bold: true, color: DARK }, paragraph: { spacing: { before: 240, after: 80 } } },
+        { id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: head, size: 23, bold: true, color: GREY }, paragraph: { spacing: { before: 200, after: 60 } } },
+      ],
+    },
     numbering: { config: [{ reference: 'nexus-numbers', levels: [{ level: 0, format: LevelFormat.DECIMAL, text: '%1.', alignment: AlignmentType.START }] }] },
-    sections: [{ children }],
+    sections: [{
+      properties: { page: { margin: { top: 1300, bottom: 1300, left: 1300, right: 1300 } } },
+      ...(headerText ? { headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: headerText, ...small })] })] }) } } : {}),
+      ...(footerRuns.length ? { footers: { default: new Footer({ children: [new Paragraph({ tabStops: [{ type: TabStopType.RIGHT, position: 9300 }], alignment: st?.footer ? AlignmentType.LEFT : AlignmentType.CENTER, children: footerRuns })] }) } } : {}),
+      children,
+    }],
   });
   return Packer.toBuffer(doc);
 }
@@ -133,10 +173,13 @@ async function pdf(spec: DocSpec): Promise<Buffer> {
     // keep every character the font has (Latin + Devanagari); anything else (another script, emoji) becomes "?"
     const has = new Set(font.getCharacterSet());
     safe = (s: string) => Array.from(s.normalize('NFC')).map((ch) => (ch === '\n' || has.has(ch.codePointAt(0)!) ? ch : fallbackChar(ch))).join('');
-  } else { font = await doc.embedFont(StandardFonts.Helvetica); bold = await doc.embedFont(StandardFonts.HelveticaBold); }
+  } else if (spec.style?.font === 'serif') { font = await doc.embedFont(StandardFonts.TimesRoman); bold = await doc.embedFont(StandardFonts.TimesRomanBold); }
+  else { font = await doc.embedFont(StandardFonts.Helvetica); bold = await doc.embedFont(StandardFonts.HelveticaBold); }
+  const st = spec.style; const kind = st?.kind ?? 'general';
+  const hexRgb = (h: string) => rgb(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255);
   const W = 595.28, H = 841.89, M = 56, maxW = W - 2 * M;
   let page = doc.addPage([W, H]); let y = H - M;
-  const ink = rgb(0.12, 0.16, 0.22), blue = rgb(0.118, 0.251, 0.686);
+  const ink = rgb(0.12, 0.16, 0.22), blue = st ? hexRgb(st.accent) : rgb(0.118, 0.251, 0.686), grey = rgb(0.36, 0.39, 0.46);
   const newPage = () => { page = doc.addPage([W, H]); y = H - M; };
   const wrap = (text: string, f: typeof font, size: number, width = maxW) => {
     const out: string[] = [];
@@ -154,16 +197,36 @@ async function pdf(spec: DocSpec): Promise<Buffer> {
     }
     return out;
   };
-  const write = (text: string, o: { f?: typeof font; size?: number; color?: ReturnType<typeof rgb>; indent?: number; gap?: number } = {}) => {
-    const f = o.f ?? font, size = o.size ?? 11, lh = size * 1.4, x = M + (o.indent ?? 0);
-    for (const l of wrap(text, f, size, maxW - (o.indent ?? 0))) { if (y - lh < M) newPage(); y -= lh; page.drawText(l, { x, y, size, font: f, color: o.color ?? ink }); }
+  const write = (text: string, o: { f?: typeof font; size?: number; color?: ReturnType<typeof rgb>; indent?: number; gap?: number; align?: 'left' | 'center' | 'right' } = {}) => {
+    const f = o.f ?? font, size = o.size ?? 11, lh = size * 1.4, x0 = M + (o.indent ?? 0), w = maxW - (o.indent ?? 0);
+    for (const l of wrap(text, f, size, w)) {
+      if (y - lh < M) newPage(); y -= lh;
+      const tw = f.widthOfTextAtSize(l, size); const x = o.align === 'center' ? x0 + (w - tw) / 2 : o.align === 'right' ? x0 + w - tw : x0;
+      page.drawText(l, { x, y, size, font: f, color: o.color ?? ink });
+    }
     y -= o.gap ?? 6;
   };
-  write(spec.title, { f: bold, size: 22, color: blue, gap: 4 });
-  if (spec.subtitle) write(spec.subtitle, { size: 12, color: rgb(0.36, 0.39, 0.46) });
-  y -= 8;
+  if (kind === 'letter') {
+    if (st?.author) write(st.author, { f: bold, gap: 2 });
+    if (st?.date) write(st.date, { align: 'right', gap: 14 });
+    if (spec.subtitle) write(spec.subtitle, { gap: 12 });
+    write(`Subject: ${spec.title}`, { f: bold, gap: 12 });
+  } else if (kind === 'resume') {
+    write(spec.title, { f: bold, size: 22, color: blue, gap: 2, align: 'center' });
+    if (spec.subtitle) write(spec.subtitle, { size: 10, color: grey, align: 'center' });
+    y -= 6;
+  } else {
+    write(spec.title, { f: bold, size: 22, color: blue, gap: 4 });
+    if (spec.subtitle) write(spec.subtitle, { size: 12, color: grey });
+    if (st?.author || st?.date) write([st.author, st.date].filter(Boolean).join(' · '), { size: 10, color: grey });
+    y -= 8;
+  }
   for (const b of spec.blocks) {
-    if (b.type === 'heading') { y -= 6; write(b.text, { f: bold, size: [16, 13.5, 12][b.level - 1], color: b.level === 1 ? blue : ink }); }
+    if (b.type === 'heading') {
+      y -= 6; if (y - 60 < M) newPage();
+      write(b.text, { f: bold, size: [16, 13.5, 12][b.level - 1], color: b.level === 1 ? blue : ink, gap: kind === 'resume' && b.level === 1 ? 3 : 6 });
+      if (kind === 'resume' && b.level === 1) { page.drawLine({ start: { x: M, y: y + 1 }, end: { x: W - M, y: y + 1 }, thickness: 0.8, color: blue }); y -= 6; }
+    }
     else if (b.type === 'paragraph') write(b.text);
     else if (b.type === 'bullets') b.items.forEach((it, i) => write(`${b.ordered ? `${i + 1}.` : '-'} ${it}`, { indent: 12, gap: 2 }));
     else if (b.type === 'break') newPage();
@@ -175,7 +238,7 @@ async function pdf(spec: DocSpec): Promise<Buffer> {
         const cells = Array.from({ length: cols }, (_, c) => wrap(r[c] ?? '', hdr ? bold : font, size, cw - 6));
         const rh = Math.max(...cells.map((c) => c.length)) * size * 1.3 + 6;
         if (y - rh < M) newPage();
-        if (hdr) page.drawRectangle({ x: M, y: y - rh, width: maxW, height: rh, color: rgb(0.89, 0.92, 0.98) });
+        if (hdr) page.drawRectangle({ x: M, y: y - rh, width: maxW, height: rh, color: blue, opacity: 0.14 });
         cells.forEach((lines, c) => lines.forEach((l, k) => page.drawText(l, { x: M + c * cw + 3, y: y - 4 - (k + 1) * size * 1.3 + 2, size, font: hdr ? bold : font, color: ink })));
         page.drawLine({ start: { x: M, y: y - rh }, end: { x: M + maxW, y: y - rh }, thickness: 0.5, color: rgb(0.8, 0.82, 0.86) });
         y -= rh;
@@ -183,5 +246,12 @@ async function pdf(spec: DocSpec): Promise<Buffer> {
       y -= 10;
     }
   }
+  // running header, footer and page numbers on every page
+  const pages = doc.getPages(); const sz = 8.5;
+  pages.forEach((pg, i) => {
+    if (st?.header) { const t = wrap(st.header, font, sz)[0] ?? ''; pg.drawText(t, { x: W - M - font.widthOfTextAtSize(t, sz), y: H - M / 2 - 4, size: sz, font, color: grey }); }
+    if (st?.footer) pg.drawText(wrap(st.footer, font, sz, maxW * 0.7)[0] ?? '', { x: M, y: M / 2, size: sz, font, color: grey });
+    if (st?.pageNumbers) { const t = `Page ${i + 1} of ${pages.length}`; const tw = font.widthOfTextAtSize(t, sz); pg.drawText(t, { x: st.footer ? W - M - tw : (W - tw) / 2, y: M / 2, size: sz, font, color: grey }); }
+  });
   return Buffer.from(await doc.save());
 }

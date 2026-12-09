@@ -26,6 +26,7 @@ import { SetupWizard } from './SetupWizard';
 import { Link, PATHS, navigate, useTitle } from '../router';
 import { isChatBuildRequest } from '../holobuild/intent';
 import { isPresentationRequest } from '../../shared/deck';
+import { isDocumentRequest } from '../../shared/docDraft';
 import { Logo } from '../site/Site';
 import { PRODUCT_NAME } from '../../shared/identity';
 import { ModeSwitch } from '../modes/ModeSwitch';
@@ -75,7 +76,12 @@ export default function App() {
     companion.intercept = (t) => {
       if (isPresentationRequest(t)) {
         companion.announce('Opening the Creation Studio to make that presentation…', { speak: false });
-        navigate(PATHS.create); void import('../create/deckController').then(({ deckCtl }) => deckCtl.command(t));
+        navigate(`${PATHS.create}?tab=presentations`); void import('../create/deckController').then(({ deckCtl }) => deckCtl.command(t));
+        return true;
+      }
+      if (isDocumentRequest(t)) {
+        companion.announce('Opening the Creation Studio to write that…', { speak: false });
+        navigate(`${PATHS.create}?tab=documents`); void import('../create/docController').then(({ docCtl }) => docCtl.command(t));
         return true;
       }
       if (!isChatBuildRequest(t)) return false;

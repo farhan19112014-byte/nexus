@@ -9,6 +9,8 @@ import { DeckSchema, deckFileName, tidyDeck, type Deck, type DeckBrief } from '.
 import { saveBlob } from '../studios/api';
 import { creations, KIND_LABEL, type Creation, type CreationKind } from './store';
 import { deckCtl, deckFile } from './deckController';
+import { docCtl, docFile, type DocData } from './docController';
+import { DocDraftSchema, docFileName, DOC_KIND_LABEL } from '../../shared/docDraft';
 import { SlideView } from './SlideView';
 
 type DeckData = { deck: Deck; brief?: DeckBrief };
@@ -20,8 +22,18 @@ function Preview({ c }: { c: Creation }) {
     if (!p.success) return <div className="cs-file-ph">Cannot preview</div>;
     return <SlideView slide={p.data.slides[0]} deck={p.data} index={0} label={`First slide of ${c.name}`} />;
   }
+  if (c.kind === 'document') {
+    const p = DocDraftSchema.safeParse((c.data as DocData).doc);
+    if (!p.success) return <div className="cs-file-ph">Cannot preview</div>;
+    const first = p.data.sections[0];
+    const text = first?.blocks.map((b) => (b.type === 'paragraph' ? b.text : b.type === 'bullets' ? b.items.join(' · ') : b.type === 'heading' ? b.text : '')).join(' ').slice(0, 260);
+    return <div className="cs-file-doc" style={{ ['--doc-accent' as string]: `#${p.data.style.accent}` }}><strong>{p.data.title}</strong>{first?.heading && <em>{first.heading}</em>}<span>{text}</span></div>;
+  }
   return <div className="cs-file-ph">{KIND_LABEL[c.kind]}</div>;
 }
+type Fmt = 'pptx' | 'pdf' | 'docx';
+const FORMATS: Partial<Record<CreationKind, Fmt[]>> = { deck: ['pptx', 'pdf'], document: ['docx', 'pdf'] };
+const FMT_LABEL: Record<Fmt, string> = { pptx: 'PPTX', pdf: 'PDF', docx: 'Word' };
 
 export function FilesPanel({ open }: { open: (kind: CreationKind) => void }) {
   const v = useStore(creations);
@@ -33,28 +45,41 @@ export function FilesPanel({ open }: { open: (kind: CreationKind) => void }) {
   const shown = useMemo(() => (items ?? []).filter((c) => (kind === 'all' || c.kind === kind) && `${c.name} ${c.project}`.toLowerCase().includes(q.trim().toLowerCase())), [items, q, kind]);
   const act = async (label: string, f: () => Promise<void>) => { setBusy(label); setErr(null); try { await f(); } catch (e) { setErr((e as Error).message); } finally { setBusy(null); } };
 
-  const openIt = (c: Creation) => { if (c.kind === 'deck') { deckCtl.load(c.id, c.data as DeckData); open('deck'); } };
-  const download = (c: Creation, format: 'pptx' | 'pdf') => act(`Creating ${c.name}.${format}`, async () => {
-    const p = DeckSchema.safeParse(tidyDeck((c.data as DeckData).deck)); if (!p.success) throw new Error('That saved presentation is damaged and cannot be exported.');
-    saveBlob(await deckFile(p.data, format), deckFileName(p.data.title, format));
+  const openIt = (c: Creation) => {
+    if (c.kind === 'deck') { deckCtl.load(c.id, c.data as DeckData); open('deck'); }
+    else if (c.kind === 'document') { docCtl.load(c.id, c.data as DocData); open('document'); }
+  };
+  const download = (c: Creation, format: Fmt) => act(`Creating ${c.name}.${format}`, async () => {
+    if (c.kind === 'deck' && format !== 'docx') {
+      const p = DeckSchema.safeParse(tidyDeck((c.data as DeckData).deck)); if (!p.success) throw new Error('That saved presentation is damaged and cannot be exported.');
+      saveBlob(await deckFile(p.data, format), deckFileName(p.data.title, format));
+    } else if (c.kind === 'document' && format !== 'pptx') {
+      const p = DocDraftSchema.safeParse((c.data as DocData).doc); if (!p.success) throw new Error('That saved document is damaged and cannot be exported.');
+      saveBlob(await docFile(p.data, format), docFileName(p.data.title, format));
+    }
   });
   const rename = (c: Creation) => act('Renaming', async () => {
     const n = name.trim().slice(0, 140); setEditing(null); if (!n || n === c.name) return;
     if (c.kind === 'deck') {
       const d = c.data as DeckData; await creations.put({ ...c, name: n, updatedAt: Date.now(), data: { ...d, deck: { ...d.deck, title: n } } });
       if (deckCtl.s.artifactId === c.id) deckCtl.setMeta({ title: n });
+    } else if (c.kind === 'document') {
+      const d = c.data as DocData; await creations.put({ ...c, name: n, updatedAt: Date.now(), data: { ...d, doc: { ...d.doc, title: n } } });
+      if (docCtl.s.artifactId === c.id) docCtl.setMeta({ title: n });
     } else await creations.rename(c.id, n);
   });
   const remove = (c: Creation) => act('Deleting', async () => {
     if (!confirm(`Delete “${c.name}” from this device? This cannot be undone.`)) return;
     if (deckCtl.s.artifactId === c.id) deckCtl.reset();
+    if (docCtl.s.artifactId === c.id) docCtl.reset();
     await creations.remove(c.id);
   });
   const rebuild = (c: Creation) => {
-    const d = c.data as DeckData; if (!d.brief) return;
-    if (!confirm(`Write a new presentation from the original request for “${c.name}”? The current one stays in My files.`)) return;
-    deckCtl.reset(); deckCtl.setBrief({ ...d.brief }); open('deck'); void deckCtl.makeOutline();
+    if (!confirm(`Write a new ${KIND_LABEL[c.kind].toLowerCase()} from the original request for “${c.name}”? The current one stays in My files.`)) return;
+    if (c.kind === 'deck') { const d = c.data as DeckData; if (!d.brief) return; deckCtl.reset(); deckCtl.setBrief({ ...d.brief }); open('deck'); void deckCtl.makeOutline(); }
+    else if (c.kind === 'document') { const d = c.data as DocData; if (!d.brief) return; docCtl.reset(); docCtl.setBrief({ ...d.brief }); open('document'); void docCtl.makePlan(); }
   };
+  const hasBrief = (c: Creation) => !!(c.data as { brief?: unknown }).brief;
 
   const kinds = [...new Set((items ?? []).map((c) => c.kind))];
   return (
@@ -69,7 +94,7 @@ export function FilesPanel({ open }: { open: (kind: CreationKind) => void }) {
       </div>
       {busy && <p className="st-busy" role="status"><span className="spinner" aria-hidden /> {busy}…</p>}
       {err && <p className="st-err" role="alert">{err}</p>}
-      {items === null ? <p className="muted">Loading…</p> : shown.length === 0 ? <p className="muted">{items.length ? 'Nothing matches.' : 'Nothing yet — make a presentation and it appears here.'}</p> : (
+      {items === null ? <p className="muted">Loading…</p> : shown.length === 0 ? <p className="muted">{items.length ? 'Nothing matches.' : 'Nothing yet — anything you make in the Creation Studio appears here.'}</p> : (
         <ul className="cs-file-grid">
           {shown.map((c) => (
             <li key={c.id} className="cs-file">
@@ -78,14 +103,14 @@ export function FilesPanel({ open }: { open: (kind: CreationKind) => void }) {
                 {editing === c.id
                   ? <form onSubmit={(e) => { e.preventDefault(); void rename(c); }}><input autoFocus value={name} maxLength={140} onChange={(e) => setName(e.target.value)} onBlur={() => void rename(c)} aria-label="New name" /></form>
                   : <strong className="cs-file-name" title={c.name}>{c.name}</strong>}
-                <span className="small muted">{KIND_LABEL[c.kind]}{c.kind === 'deck' ? ` · ${(c.data as DeckData).deck?.slides?.length ?? 0} slides` : ''}{c.project ? ` · ${c.project}` : ''}</span>
+                <span className="small muted">{c.kind === 'document' ? DOC_KIND_LABEL[(c.data as DocData).doc?.style?.kind ?? 'general'] : KIND_LABEL[c.kind]}{c.kind === 'deck' ? ` · ${(c.data as DeckData).deck?.slides?.length ?? 0} slides` : c.kind === 'document' ? ` · ${(c.data as DocData).doc?.sections?.length ?? 0} sections` : ''}{c.project ? ` · ${c.project}` : ''}</span>
                 <span className="small muted">Created {when(c.createdAt)}{c.updatedAt - c.createdAt > 60_000 ? ` · edited ${when(c.updatedAt)}` : ''}</span>
               </div>
               <div className="cs-file-actions">
                 <button className="btn btn-sm" onClick={() => openIt(c)}><Icon name="pen" size={14} /> Edit</button>
-                {c.kind === 'deck' && <><button className="btn btn-sm" disabled={!!busy} onClick={() => void download(c, 'pptx')}><Icon name="download" size={14} /> PPTX</button><button className="btn btn-sm" disabled={!!busy} onClick={() => void download(c, 'pdf')}><Icon name="download" size={14} /> PDF</button></>}
+                {(FORMATS[c.kind] ?? []).map((f) => <button key={f} className="btn btn-sm" disabled={!!busy} onClick={() => void download(c, f)}><Icon name="download" size={14} /> {FMT_LABEL[f]}</button>)}
                 <button className="icon-btn" aria-label={`Rename ${c.name}`} onClick={() => { setEditing(c.id); setName(c.name); }}><Icon name="pen" size={14} /></button>
-                {c.kind === 'deck' && (c.data as DeckData).brief && <button className="icon-btn" aria-label={`Rebuild ${c.name} from its original request`} title="Rebuild from the original request" onClick={() => rebuild(c)}><Icon name="retry" size={14} /></button>}
+                {hasBrief(c) && <button className="icon-btn" aria-label={`Rebuild ${c.name} from its original request`} title="Rebuild from the original request" onClick={() => rebuild(c)}><Icon name="retry" size={14} /></button>}
                 <button className="icon-btn" aria-label={`Delete ${c.name}`} onClick={() => void remove(c)}><Icon name="trash" size={14} /></button>
               </div>
             </li>

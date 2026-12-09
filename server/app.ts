@@ -38,7 +38,8 @@ import { designModel, editModel, HoloDesignRequestSchema, HoloEditRequestSchema 
 import { extractFile, FILE_LIMITS } from './files/extract';
 import { createFile } from './files/create';
 import { CreateFileRequestSchema, DOC_MIME, fileNameFor } from '../shared/docSpec';
-import { DeckSlidesRequestSchema, SlideRegenRequestSchema, deckOutline, deckSlides, regenerateSlide } from './creation';
+import { DeckSlidesRequestSchema, DocSectionRegenRequestSchema, DocSectionsRequestSchema, SlideRegenRequestSchema, deckOutline, deckSlides, docPlan, docSections, regenerateSection, regenerateSlide } from './creation';
+import { DocBriefSchema } from '../shared/docDraft';
 import { deckToPdf, deckToPptx } from './files/deckRender';
 import { DeckBriefSchema, DeckSchema, deckFileName, exportIssues } from '../shared/deck';
 import { CodeRequestSchema, DocumentRequestSchema, ImageRequestSchema, InsightsRequestSchema, QuizRequestSchema, ReportRequestSchema, ScaffoldRequestSchema, codeTask, dataInsights, generateImage, imageStatus, makeDocument, makeQuiz, makePaper, PaperRequestSchema, makeReport, readImageConfig, reportToDoc, scaffold } from './studio';
@@ -384,6 +385,9 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   app.post('/api/create/deck/outline', limit, aiTask(DeckBriefSchema, (b, signal) => deckOutline(taskProvider, b, signal), 60_000));
   app.post('/api/create/deck/slides', limit, aiTask(DeckSlidesRequestSchema, (b, signal) => deckSlides(taskProvider, b, signal), 120_000));
   app.post('/api/create/deck/slide', limit, aiTask(SlideRegenRequestSchema, (b, signal) => regenerateSlide(taskProvider, b, signal), 60_000));
+  app.post('/api/create/doc/plan', limit, aiTask(DocBriefSchema, (b, signal) => docPlan(taskProvider, b, signal), 60_000));
+  app.post('/api/create/doc/sections', limit, aiTask(DocSectionsRequestSchema, (b, signal) => docSections(taskProvider, b, signal), 120_000));
+  app.post('/api/create/doc/section', limit, aiTask(DocSectionRegenRequestSchema, (b, signal) => regenerateSection(taskProvider, b, signal), 60_000));
   // a deck → a real .pptx or .pdf download (no AI call; built in memory, never stored)
   app.post('/api/files/deck', fileLimit, async (req, res) => {
     const p = DeckFileRequestSchema.safeParse(req.body);
