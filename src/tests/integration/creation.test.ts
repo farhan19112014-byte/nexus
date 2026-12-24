@@ -81,7 +81,7 @@ describe('Creation Studio — presentations through the server', () => {
     expect((await post('/api/create/deck/slides', { brief, outline: ol, from: 3, to: 9 })).status).toBe(400);
   });
   it('one slide is regenerated with the instruction, keeping the user\'s picture', async () => {
-    const pic = { data: 'data:image/png;base64,iVBORw0KGgo=', alt: 'mine' };
+    const pic = { data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4z8DwnwGM/zMwAAAf7gP9NRsAMwAAAABJRU5ErkJggg==', alt: 'mine' };
     const r = await post('/api/create/deck/slide', { brief, deckTitle: 'AI in schools', titles: ['A', 'B', 'C'], index: 1, slide: { layout: 'bullets', title: 'B', bullets: ['x'], image: pic }, instruction: 'Make it more professional' });
     expect(r.status).toBe(200); const j = await r.json();
     expect(j.slide.title).toBe('A more professional slide'); expect(j.slide.image).toEqual({ ...pic });
@@ -172,6 +172,10 @@ describe('Creation Studio — spreadsheets through the server', () => {
     expect(r.status).toBe(200); expect(r.headers.get('content-type')).toMatch(/spreadsheetml/);
     const z = unzipSync(new Uint8Array(await r.arrayBuffer())); expect(Object.keys(z)).toContain('xl/charts/chart1.xml');
     expect((await post('/api/files/sheet', { book: { ...book, sheets: [{ ...sheet, name: 'Bad:name' }] } })).status).toBe(400);
+    // valid shape but pointing at columns that do not exist: refused, never a corrupt file
+    const broken = await post('/api/files/sheet', { book: { ...book, sheets: [{ ...sheet, chart: { type: 'column', title: '', label: 'Nope', values: ['Revenue'] } }] } });
+    expect(broken.status).toBe(422); expect((await broken.json()).error).toMatch(/missing column "Nope"/);
+    expect((await post('/api/files/sheet', { book: { ...book, sheets: [{ ...sheet, columns: [...sheet.columns, { name: 'Loop', type: 'number', formula: '[Loop] + 1' }] }] } })).status).toBe(422);
   });
 });
 
@@ -188,7 +192,7 @@ describe('Creation Studio — designs through the server', () => {
     designFact = '';
   });
   it('rewrite: keeps the user\'s picture, colours and id', async () => {
-    const design = { kind: 'poster', id: 'p1', title: 'Fair', theme: 'forest', accent: '22AA55', headline: 'Old', image: { data: 'data:image/png;base64,iVBORw0KGgo=', alt: 'mine' } };
+    const design = { kind: 'poster', id: 'p1', title: 'Fair', theme: 'forest', accent: '22AA55', headline: 'Old', image: { data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4z8DwnwGM/zMwAAAf7gP9NRsAMwAAAABJRU5ErkJggg==', alt: 'mine' } };
     const r = await post('/api/create/design/rewrite', { brief: { kind: 'poster', prompt: 'Science fair', details: 'On 15 January' }, design, instruction: 'shorter headline' });
     expect(r.status).toBe(200); const out = (await r.json()).design;
     expect(out).toMatchObject({ id: 'p1', theme: 'forest', accent: '22AA55', image: { alt: 'mine' }, headline: 'Science Fair' });
@@ -209,7 +213,7 @@ describe('Creation Studio — media through the server', () => {
     mediaWrongTime = false;
   });
   it('scene: rewritten with the instruction, keeping its id and the user\'s frame', async () => {
-    const scene = { id: 'k', heading: 'Hook', seconds: 8, frame: { data: 'data:image/png;base64,iVBORw0KGgo=', alt: 'mine' } };
+    const scene = { id: 'k', heading: 'Hook', seconds: 8, frame: { data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4z8DwnwGM/zMwAAAf7gP9NRsAMwAAAABJRU5ErkJggg==', alt: 'mine' } };
     const r = await post('/api/create/media/scene', { brief: mb, title: 'Solar', headings: ['Hook', 'Body'], index: 0, scene, instruction: 'punchier' });
     expect(r.status).toBe(200); expect((await r.json()).scene).toMatchObject({ id: 'k', heading: 'Better hook', frame: { alt: 'mine' } });
   });
@@ -231,5 +235,28 @@ describe('Creation Studio — media through the server', () => {
       const bad = await fetch(`${b2}/api/create/transcribe`, { method: 'POST', headers: { 'content-type': 'text/html', origin: b2 }, body: Buffer.alloc(4000, 1) });
       expect([400, 415]).toContain(bad.status);
     } finally { s2.close(); }
+  });
+});
+
+describe('safety layers on the real app', () => {
+  it('DISABLED_FEATURES turns the Creation Studio off without touching the rest', async () => {
+    process.env.DISABLED_FEATURES = 'create';
+    const cfg = readConfig({ LLM_PROVIDER: 'openai', OPENAI_BASE_URL: `http://127.0.0.1:${(mockSrv.address() as AddressInfo).port}/v1`, OPENAI_API_KEY: 'k', OPENAI_MODEL: 'mock', RATE_LIMIT_PER_MIN: '0', RUNTIME_CONFIG_PATH: '/tmp/nexus-creation-test3.json' });
+    const s3: Server = await new Promise((r) => { const s = createApp(cfg, { persistRuntime: false }).listen(0, '127.0.0.1', () => r(s)); });
+    delete process.env.DISABLED_FEATURES;
+    const b3 = `http://127.0.0.1:${(s3.address() as AddressInfo).port}`;
+    const p3 = (path: string, body: unknown) => fetch(`${b3}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: b3 }, body: JSON.stringify(body) });
+    try {
+      const r = await p3('/api/create/deck/outline', { prompt: 'Solar power', slides: 5 }); expect(r.status).toBe(503); expect((await r.json()).code).toBe('feature_disabled');
+      expect((await p3('/api/files/deck', { format: 'pdf', deck: {} })).status).toBe(503);
+      expect((await p3('/api/files/create', { format: 'pdf', doc: { title: 't', blocks: [{ type: 'paragraph', text: 'x' }] } })).status).toBe(200);
+      expect((await fetch(`${b3}/api/health`)).status).toBe(200);
+    } finally { s3.close(); }
+  });
+  it('a deck carrying a picture bomb is refused before anything is decoded', async () => {
+    const b = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(50000, 16); b.writeUInt32BE(50000, 20);
+    const deck = { title: 'x', slides: [{ layout: 'image', title: 'Bomb', image: { data: `data:image/png;base64,${b.toString('base64')}`, alt: '' } }] };
+    const r = await post('/api/files/deck', { format: 'pdf', deck });
+    expect(r.status).toBe(400); expect(JSON.stringify(await r.json())).toMatch(/at most 8000/);
   });
 });

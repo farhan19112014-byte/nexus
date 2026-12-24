@@ -6,6 +6,7 @@
  * "verified" needs at least two supporting sources from different domains and no contradiction; one source → "pending";
  * contradicted → "conflicting". The model never decides a claim is verified.
  */
+import { fence } from './guards';
 import { z } from 'zod';
 import type { Source } from '../shared/schema';
 import { CATEGORIES, LEARN_LIMITS, orgOf, ReflectionSchema, SkillBodySchema, terms, type Verification } from '../shared/learning';
@@ -13,7 +14,6 @@ import { aiJSON } from './aiTasks';
 import { ProviderError, type LLMProvider } from './providers/types';
 import { researchQuery, type ResearchProvider } from './research';
 
-const fence = (tag: string, text: string) => `<${tag}>\n${text.replace(new RegExp(`</?${tag}>`, 'gi'), '')}\n</${tag}>`;
 
 /* ------------------------------------------------------------------ credibility (rules, not AI) */
 const HIGH = /(\.gov|\.gov\.[a-z]{2}|\.edu|\.ac\.[a-z]{2}|\.mil)$|(^|\.)(who\.int|nih\.gov|nasa\.gov|nature\.com|science\.org|britannica\.com|ieee\.org|nist\.gov|europa\.eu|un\.org|oecd\.org|cdc\.gov|nhs\.uk|esa\.int|cern\.ch)$/i;

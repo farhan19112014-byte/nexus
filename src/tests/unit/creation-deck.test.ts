@@ -182,4 +182,17 @@ describe('editing leftovers', () => {
     expect((t.slides[1] as Extract<Slide, { layout: 'bullets' }>).bullets).toEqual(['Empty']);
     expect((t.slides[3] as Extract<Slide, { layout: 'table' }>).rows).toEqual([['1', '2']]);
   });
+  it('tidyDeck fills fields left blank in numbers, timelines, steps, quotes and charts so the deck reopens and exports', () => {
+    const raw = { id: 'x', title: 'T', subtitle: '', project: '', audience: '', purpose: '', theme: 'midnight', slides: [
+      { id: 'a', title: '', notes: '', layout: 'stats', stats: [{ value: '', label: 'Users' }, { value: '', label: '' }], source: '' },
+      { id: 'b', title: '', notes: '', layout: 'timeline', items: [{ label: '', text: 'x' }, { label: '2026', text: '' }] },
+      { id: 'c', title: '', notes: '', layout: 'process', steps: [{ title: ' ', text: '' }, { title: 'Go', text: '' }] },
+      { id: 'd', title: '', notes: '', layout: 'quote', quote: '', attribution: '' },
+      { id: 'e', title: '', notes: '', layout: 'chart', chart: { type: 'column', labels: ['', 'B'], series: [{ name: '', values: [1, 2] }], unit: '' }, takeaway: '', source: '', needsData: false },
+    ] } as unknown as Deck;
+    expect(DeckSchema.safeParse(raw).success).toBe(false);
+    const t = tidyDeck(raw); expect(DeckSchema.safeParse(t).success).toBe(true);
+    expect((t.slides[0] as Extract<Slide, { layout: 'stats' }>).stats).toEqual([{ value: '—', label: 'Users' }]);
+    expect((t.slides[2] as Extract<Slide, { layout: 'process' }>).steps[0].title).toBe('Step 1');
+  });
 });

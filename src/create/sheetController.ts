@@ -8,7 +8,7 @@ import { BookSchema, bookFileName, bookIssues, parseDelimited, parseSheetCommand
 import { newId } from '../../shared/deck';
 import { saveBlob, studioPost, StudioError, type Extracted } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
-import { creations } from './store';
+import { creations, debouncedSave } from './store';
 
 export type SheetPhase = 'brief' | 'book';
 export interface SheetState { phase: SheetPhase; brief: SheetBrief; book: Book | null; selected: number; busy: string | null; error: string | null; note: string | null; artifactId: string | null; tables: { name: string; rows: string[][] }[] }
@@ -30,6 +30,7 @@ const uniqueName = (names: string[], base: string, max = 40) => { let n = base.s
 
 export class SheetController {
   version = 0;
+  private saver = debouncedSave(() => this.save());
   s: SheetState = { phase: 'brief', brief: emptyBrief(), book: null, selected: 0, busy: null, error: null, note: null, artifactId: null, tables: [] };
   onAnnounce: ((text: string) => void) | null = null;
   private subs = new Set<() => void>();
@@ -92,7 +93,7 @@ export class SheetController {
     if (!this.s.book) return;
     const book = f(this.s.book);
     this.set({ book, ...(selected !== undefined ? { selected: Math.max(0, Math.min(book.sheets.length - 1, selected)) } : {}) });
-    void this.save();
+    this.saver.soon();
   }
   editSheet(i: number, f: (s: Sheet) => Sheet) { this.edit((b) => ({ ...b, sheets: b.sheets.map((s, k) => (k === i ? f(s) : s)) })); }
   select(i: number) { this.set({ selected: i }); }

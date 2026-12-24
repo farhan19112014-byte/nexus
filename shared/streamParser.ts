@@ -38,10 +38,13 @@ export class StreamParser {
         const end = headEnd(trimmed);
         if (end < 0) {
           const nl = trimmed.indexOf('\n');
-          if (nl < 0 && trimmed.length < 800) return { delta: '', headParsed };   // not complete yet
+          // not complete yet — some models spread the object over several lines, so keep waiting while they look like JSON
+          if (trimmed.length < 800 && (nl < 0 || trimmed.slice(nl + 1).split('\n').every(jsonLine))) return { delta: '', headParsed };
           // never closes: an unusable head line is dropped (reported), the rest is the reply
           this.headError = 'the HEAD line is not a complete JSON object';
-          this.buf = nl < 0 ? '' : trimmed.slice(nl + 1).replace(/^\s*\n?/, '');
+          const rest = nl < 0 ? [] : trimmed.slice(nl + 1).split('\n');
+          while (rest.length && jsonLine(rest[0])) rest.shift();   // the broken head's own lines are never shown
+          this.buf = rest.join('\n').replace(/^\s*\n?/, '');
         } else {
           try { this.head = JSON.parse(trimmed.slice(trimmed.indexOf('{'), end)); headParsed = true; }
           catch (e) { this.headError = (e as Error).message; }
@@ -77,6 +80,9 @@ export class StreamParser {
     return { head: this.head, headError: this.headError, text: this.text.trim(), metaRaw: this.state === 'meta' ? this.meta.trim() : null };
   }
 }
+
+/** Could this (possibly partial) line belong to a JSON object spread over several lines? A key, a bracket, or blank. */
+const jsonLine = (l: string) => { const t = l.trim(); return !t || /^[{}[\],]/.test(t) || /^"\w*(?:"\s*(?::.*)?)?$/.test(t); };
 
 /** Index just after the HEAD line's JSON object (strings and nesting respected), or -1 while it is not complete. */
 export function headEnd(s: string): number {

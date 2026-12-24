@@ -8,7 +8,7 @@ import { DocSpecSchema, type DocStyle } from '../../shared/docSpec';
 import { newId } from '../../shared/deck';
 import { saveBlob, studioPost, StudioError } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
-import { creations } from './store';
+import { creations, debouncedSave } from './store';
 
 export type DocPhase = 'brief' | 'plan' | 'doc';
 export interface DocState {
@@ -35,6 +35,7 @@ export async function docFile(d: DocDraft, format: 'docx' | 'pdf'): Promise<Blob
 
 export class DocController {
   version = 0;
+  private saver = debouncedSave(() => this.save());
   s: DocState = { phase: 'brief', brief: emptyBrief(), plan: null, doc: null, selected: 0, busy: null, progress: null, error: null, note: null, artifactId: null, rev: 0 };
   onAnnounce: ((text: string) => void) | null = null;
   private subs = new Set<() => void>();
@@ -99,6 +100,7 @@ export class DocController {
   }
   async rewriteAll(instruction: string) {
     const d = this.s.doc; if (!d) return;
+    this.set({ error: null });
     for (let i = 0; i < d.sections.length; i++) { if (this.s.error) return; this.set({ progress: { done: i, total: d.sections.length } }); await this.rewrite(i, instruction); }
     this.say('Every section is rewritten.');
   }
@@ -108,7 +110,7 @@ export class DocController {
     if (!this.s.doc) return;
     const doc = f(this.s.doc);
     this.set({ doc, ...(selected !== undefined ? { selected: Math.max(0, Math.min(doc.sections.length - 1, selected)) } : {}) });
-    void this.save();
+    this.saver.soon();
   }
   select(i: number) { this.set({ selected: i }); }
   patchSection(i: number, p: Partial<DocSection>) { this.edit((d) => ({ ...d, sections: d.sections.map((s, k) => (k === i ? { ...s, ...p } : s)) })); }

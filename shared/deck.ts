@@ -49,8 +49,39 @@ export const ChartSchema = z.object({
   unit: S(16).default(''),
 }).strict().refine((c) => c.series.every((s) => s.values.length === c.labels.length), 'every series needs one value per label')
   .refine((c) => !['pie', 'doughnut'].includes(c.type) || c.series.length === 1, 'a pie chart has one series');
+export const MAX_IMAGE_SIDE = 8000;
+export const MAX_IMAGE_PIXELS = 40_000_000;
+/** Width and height from a PNG or JPEG data URL's header (without decoding the picture); null when it is not one. */
+export function imageSize(dataUrl: string): { width: number; height: number } | null {
+  const m = /^data:image\/(png|jpeg);base64,/.exec(dataUrl); if (!m) return null;
+  let bin: string; try { bin = atob(dataUrl.slice(m[0].length, m[0].length + 349_528).replace(/=+$/, '').slice(0, 349_524)); } catch { return null; }
+  const b = (i: number) => bin.charCodeAt(i);
+  const u16 = (i: number) => (b(i) << 8) | b(i + 1);
+  const u32 = (i: number) => ((b(i) << 24) >>> 0) + (b(i + 1) << 16) + (b(i + 2) << 8) + b(i + 3);
+  if (m[1] === 'png') {
+    if (bin.length < 24 || bin.slice(0, 8) !== '\x89PNG\r\n\x1a\n' || bin.slice(12, 16) !== 'IHDR') return null;
+    return { width: u32(16), height: u32(20) };
+  }
+  if (b(0) !== 0xff || b(1) !== 0xd8) return null;
+  // walk the JPEG markers to the frame header (SOF0–SOF15, except DHT C4, JPG C8 and DAC CC)
+  for (let i = 2; i + 9 < bin.length;) {
+    if (b(i) !== 0xff) { i++; continue; }
+    const mk = b(i + 1);
+    if (mk === 0xff) { i++; continue; }
+    if (mk === 0xd8 || mk === 0x01 || (mk >= 0xd0 && mk <= 0xd7)) { i += 2; continue; }
+    if (mk >= 0xc0 && mk <= 0xcf && mk !== 0xc4 && mk !== 0xc8 && mk !== 0xcc) return { height: u16(i + 5), width: u16(i + 7) };
+    if (mk === 0xd9 || mk === 0xda) return null;
+    i += 2 + u16(i + 2);
+  }
+  return null;
+}
 /** a picture inside the deck, kept as a data URL (PNG or JPEG) */
-export const ImageSchema = z.object({ data: z.string().max(4_000_000).regex(/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/), alt: S(200).default('') }).strict();
+export const ImageSchema = z.object({
+  data: z.string().max(4_000_000).regex(/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/)
+    // a small file can declare an enormous picture (a "decompression bomb") that would exhaust memory when decoded
+    .refine((d) => { const s = imageSize(d); return !!s && s.width <= MAX_IMAGE_SIDE && s.height <= MAX_IMAGE_SIDE && s.width * s.height <= MAX_IMAGE_PIXELS; }, `the picture must be a real PNG or JPEG of at most ${MAX_IMAGE_SIDE} × ${MAX_IMAGE_SIDE} pixels`),
+  alt: S(200).default(''),
+}).strict();
 
 const base = { id: S(40).default(''), title: S(140).default(''), notes: S(2000).default(''), image: ImageSchema.optional() };
 export const SlideSchema = z.discriminatedUnion('layout', [
@@ -121,6 +152,12 @@ export function tidyDeck(d: Deck): Deck {
         case 'closing': return { ...s, bullets: pts(s.bullets) };
         case 'two-column': case 'comparison': return { ...s, left: col(s.left), right: col(s.right) };
         case 'table': { const rows = s.rows.filter((r) => r.some((c) => c.trim())); return { ...s, rows: rows.length ? rows : [s.header.map(() => '')] }; }
+        // fields left blank while editing are shown as "—" rather than making the deck unreadable or unexportable
+        case 'stats': { const st = s.stats.filter((x) => x.value.trim() || x.label.trim()).map((x) => ({ value: x.value.trim() || '—', label: x.label.trim() || '—' })); return { ...s, stats: st.length ? st : [{ value: '—', label: '—' }] }; }
+        case 'timeline': return { ...s, items: s.items.map((x) => ({ ...x, label: x.label.trim() || '—' })) };
+        case 'process': return { ...s, steps: s.steps.map((x, i) => ({ ...x, title: x.title.trim() || `Step ${i + 1}` })) };
+        case 'quote': return { ...s, quote: s.quote.trim() || '—' };
+        case 'chart': return { ...s, chart: { ...s.chart, labels: s.chart.labels.map((l, i) => l.trim() || `Item ${i + 1}`), series: s.chart.series.map((x, k) => ({ ...x, name: x.name.trim() || `Series ${k + 1}` })) } };
         default: return s;
       }
     }),

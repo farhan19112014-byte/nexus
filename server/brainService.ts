@@ -169,7 +169,7 @@ export class BrainService {
           const permitted = permit(out);
           emit({ type: 'head', head: BrainHeadSchema.parse(permitted) });
           if (!useStream) emit({ type: 'delta', text: permitted.reply });
-          meta.latencyMs = Date.now() - t0; meta.model = this.provider.model;   // the model that actually answered (may be a fallback)
+          meta.latencyMs = Date.now() - t0; meta.model = this.provider.model; meta.provider = this.provider.lastServedBy ?? this.provider.id;   // what actually answered (may be a fallback)
           return { response: permitted, meta };
         } catch (e) {
           const pe = e instanceof ProviderError ? e : new ProviderError((e as Error).message, 'internal', 500);

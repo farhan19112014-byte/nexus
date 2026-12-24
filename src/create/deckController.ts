@@ -7,7 +7,7 @@ import { convertSlide, DeckSchema, tidyDeck, deckFileName, exportIssues, isPrese
   type Deck, type DeckBrief, type Layout, type Outline, type OutlineSlide, type Slide } from '../../shared/deck';
 import { saveBlob, studioPost, StudioError } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
-import { creations } from './store';
+import { creations, debouncedSave } from './store';
 
 export type Phase = 'brief' | 'outline' | 'deck';
 export interface DeckState {
@@ -31,6 +31,7 @@ export async function deckFile(deck: Deck, format: 'pptx' | 'pdf'): Promise<Blob
 
 export class DeckController {
   version = 0;
+  private saver = debouncedSave(() => this.save());
   s: DeckState = { phase: 'brief', brief: emptyBrief(), outline: null, deck: null, selected: 0, busy: null, progress: null, error: null, note: null, artifactId: null };
   /** told about finished work (the page speaks it through the robot) */
   onAnnounce: ((text: string) => void) | null = null;
@@ -103,7 +104,7 @@ export class DeckController {
     if (!this.s.deck) return;
     const deck = f(this.s.deck);
     this.set({ deck, ...(selected !== undefined ? { selected: Math.max(0, Math.min(deck.slides.length - 1, selected)) } : {}) });
-    void this.save();
+    this.saver.soon();
   }
   select(i: number) { this.set({ selected: i }); }
   updateSlide(i: number, s: Slide) { this.edit((d) => ({ ...d, slides: d.slides.map((x, k) => (k === i ? s : x)) })); }

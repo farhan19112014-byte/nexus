@@ -547,6 +547,9 @@ export class Companion {
     };
   }
   /** A short on-device line (not AI-generated) added to the conversation and spoken if voice is on. */
+  /** speak a short status aloud (when voice output is on) without adding it to the conversation */
+  speakOnly(text: string) { if (this.settings.voiceOutput && this.tts.supported && !this.snap.busy) this.tts.enqueue(text, 'warm'); }
+
   announce(text: string, o: { speak?: boolean } = {}) {
     this.push({ role: 'assistant', text, status: 'complete', meta: ON_DEVICE_META, notes: ['Written by NEXUS on this device (not an AI reply).'] });
     if ((o.speak ?? true) && this.settings.voiceOutput && this.tts.supported && !this.snap.busy) this.tts.enqueue(text, 'warm');

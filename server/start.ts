@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { persona } from './prompts/persona';
 import { applyRuntime, configWarnings, loadDotEnv, loadRuntime, readConfig } from './config';
 import { createApp } from './app';
+import { hardenHttpServer } from './guards';
 
 export interface StartOptions {
   /** Port to try first; 0 = any free port. Defaults to PORT or 8787. */
@@ -50,7 +51,7 @@ export async function startServer(o: StartOptions = {}): Promise<Started | Reuse
   for (let i = 0; i < attempts; i++) {
     const port = first === 0 ? 0 : first + i;
     try {
-      const server = await listen(app, port, cfg.publicMode ? '0.0.0.0' : '127.0.0.1');
+      const server = hardenHttpServer(await listen(app, port, cfg.publicMode ? '0.0.0.0' : '127.0.0.1'), { publicMode: cfg.publicMode });
       const actual = (server.address() as AddressInfo).port;
       return { url: `http://localhost:${actual}`, port: actual, server, publicMode: cfg.publicMode, warnings: [...configWarnings(cfg.allowRuntimeConfig ? applyRuntime(cfg, loadRuntime(cfg.runtimeConfigPath)) : cfg), ...(persona().note ? [persona().note!] : [])], close: () => new Promise((r) => server.close(() => r())) };
     } catch (e) {

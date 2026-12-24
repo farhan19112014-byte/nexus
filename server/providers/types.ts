@@ -8,6 +8,8 @@ export interface CompletionRequest { system: string; messages: ChatMessage[]; ma
 export interface LLMProvider {
   readonly id: string;
   readonly model: string | null;
+  /** set by the router: the provider that answered the latest request (a fallback's id when one was used) */
+  readonly lastServedBy?: string | null;
   readonly supportsStreaming: boolean;
   /** accepts images in a request (Live Vision); a provider without it is never sent one */
   readonly supportsVision: boolean;
@@ -60,5 +62,8 @@ export async function* sseLines(res: Response, signal: AbortSignal): AsyncGenera
         if (line.startsWith('data:')) yield line.slice(5).trim();
       }
     }
+    // a stream may end without a final line break: its last line still counts
+    buf += dec.decode();
+    if (buf.startsWith('data:')) yield buf.slice(5).trim();
   } finally { try { reader.releaseLock(); } catch { /* ignore */ } }
 }

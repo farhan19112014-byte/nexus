@@ -218,7 +218,9 @@ export const fmtCell = (v: Cell, c: Column): string => {
 export const bookFileName = (title: string, ext: 'xlsx' | 'csv') => `${(title.normalize('NFKD').replace(/[^\p{L}\p{N} _-]/gu, '').trim().replace(/\s+/g, ' ').slice(0, 60) || 'NEXUS spreadsheet')}.${ext}`;
 /** one sheet as CSV (computed values; formulas cannot live in a CSV) */
 export function sheetCsv(sh: Sheet): string {
-  const q = (v: Cell) => { const s = v === null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  // text that starts like a formula (= + - @, tab, CR) is prefixed with ' so a spreadsheet opening the CSV shows it
+  // instead of running it ("CSV injection"); real numbers are written as numbers
+  const q = (v: Cell) => { let s = v === null ? '' : String(v); if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`; return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return [sh.columns.map((c) => q(c.name)).join(','), ...computeSheet(sh).map((r) => r.map(q).join(','))].join('\r\n');
 }
 /** pasted or uploaded rows (first row = header) → a sheet with guessed column types; values are kept, not changed */

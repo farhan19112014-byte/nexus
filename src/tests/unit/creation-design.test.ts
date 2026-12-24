@@ -5,7 +5,7 @@ import { isPresentationRequest } from '../../../shared/deck';
 
 const SAMPLES: unknown[] = [
   { kind: 'poster', headline: 'Science Fair <2027> & more', subhead: 'Build it', body: 'Models and robots.', details: ['15 January', 'School ground'], cta: 'Register', footer: 'GMS Imamganj' },
-  { kind: 'poster', size: 'square', headline: 'Square poster', image: { data: 'data:image/png;base64,iVBORw0KGgo=', alt: 'x' } },
+  { kind: 'poster', size: 'square', headline: 'Square poster', image: { data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4z8DwnwGM/zMwAAAf7gP9NRsAMwAAAABJRU5ErkJggg==', alt: 'x' } },
   { kind: 'banner', size: 'header', headline: 'Learn AI', subhead: 'Weekend classes', cta: 'Join' },
   { kind: 'infographic', headline: 'Save water', stats: [{ value: '5', label: 'habits' }], points: [{ heading: 'Close taps', text: 'Always.' }, { heading: 'Report leaks', text: '' }], source: 'School survey' },
   { kind: 'flowchart', title: 'Leave', nodes: [{ id: 'a', label: 'Apply', shape: 'start' }, { id: 'b', label: 'Over 2 days?', shape: 'decision' }, { id: 'c', label: 'Principal' }, { id: 'd', label: 'Teacher' }, { id: 'e', label: 'Done', shape: 'end' }], edges: [{ from: 'a', to: 'b' }, { from: 'b', to: 'c', label: 'Yes' }, { from: 'b', to: 'd', label: 'No' }, { from: 'c', to: 'e' }, { from: 'd', to: 'e' }, { from: 'c', to: 'a', label: 'Fix' }] },
@@ -56,7 +56,7 @@ describe('SVG layout', () => {
   });
   it('pictures are embedded as the validated data URL with their description', () => {
     const { svg } = designToSvg(DesignSchema.parse(SAMPLES[1]));
-    expect(svg).toContain('href="data:image/png;base64,iVBORw0KGgo="'); expect(svg).toContain('<title>x</title>');
+    expect(svg).toContain('href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4z8DwnwGM/zMwAAAf7gP9NRsAMwAAAABJRU5ErkJggg=="'); expect(svg).toContain('<title>x</title>');
   });
 });
 
