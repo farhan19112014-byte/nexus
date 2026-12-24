@@ -7,7 +7,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { companion, memory } from '../core/runtime';
 import { useSnapshot, useStore } from '../components/hooks';
-import { Link, PATHS, useLocation, useTitle } from '../router';
+import { Link, PATHS, navigate, useLocation, useTitle } from '../router';
 import { Logo } from '../site/Site';
 import { PRODUCT_NAME } from '../../shared/identity';
 import { DECK_THEMES, LAYOUT_LABEL, LAYOUTS, exportIssues, themeFor, type Deck, type Layout, type Slide, type SlideOf } from '../../shared/deck';
@@ -21,7 +21,7 @@ import { DesignStudio } from './DesignStudio';
 import { mediaCtl } from './mediaController';
 import { MediaStudio } from './MediaStudio';
 import { SlideView } from './SlideView';
-import { CommandBar, Field, imageToDataUrl, SourcePick, Status, Txt } from './ui';
+import { CommandBar, Field, imageToDataUrl, SourcePick, Status, Txt, voiceTurn } from './ui';
 import { FilesPanel } from './FilesPanel';
 import { CREATE_TABS, type CreateTab } from './tabs';
 
@@ -323,22 +323,25 @@ export default function CreatePage() {
   useEffect(() => { void companion.init(); }, []);
   // spoken commands go to the open maker; finished work is announced (and spoken if voice is on)
   useEffect(() => {
-    const say = (t: string) => companion.announce(t, { speak: true });
+    // status lines stay in the studio (not the conversation); they are spoken only after a spoken command
+    const say = (t: string) => { if (Date.now() - voiceTurn.at < 10 * 60_000) companion.speakOnly(t); };
     deckCtl.onAnnounce = say; docCtl.onAnnounce = say; sheetCtl.onAnnounce = say; designCtl.onAnnounce = say; mediaCtl.onAnnounce = say;
     companion.transcriptHandler = (t) => {
+      voiceTurn.at = Date.now();
       if (tab === 'presentations') { void deckCtl.command(t); return true; }
       if (tab === 'documents') { void docCtl.command(t); return true; }
       if (tab === 'spreadsheets') { void sheetCtl.command(t); return true; }
       if (tab === 'designs') { void designCtl.command(t); return true; }
-      if (tab === 'media' && mediaCtl.s.mode === 'video') { void mediaCtl.command(t); return true; }
-      return false;
+      if (tab === 'media') { void mediaCtl.command(t); return true; }
+      // My files has no command line: keep the words here rather than starting a hidden chat
+      return true;
     };
     return () => { deckCtl.onAnnounce = null; docCtl.onAnnounce = null; sheetCtl.onAnnounce = null; designCtl.onAnnounce = null; mediaCtl.onAnnounce = null; companion.transcriptHandler = null; };
   }, [tab]);
   // the chat hand-off opens a tab with ?tab=…; follow it when the page is already open
   const loc = useLocation();
   useEffect(() => { const t = new URLSearchParams(loc.split('?')[1] ?? '').get('tab'); if (t && CREATE_TABS.some(([x]) => x === t)) setTab(t as CreateTab); }, [loc]);
-  const go = (t: CreateTab) => { setTab(t); history.replaceState(null, '', `?tab=${t}`); };
+  const go = (t: CreateTab) => { setTab(t); navigate(`${PATHS.create}?tab=${t}`, { replace: true }); };
   const st = memory.settings; const ai = cs.caps ? cs.caps.isLLM : null;
   return (
     <div className={`app studios create ${st.highContrast ? 'hc' : ''} ${st.largeText ? 'lt' : ''} ${st.reducedMotion ? 'rm' : ''}`}>

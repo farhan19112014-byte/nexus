@@ -54,10 +54,13 @@ export const Txt = ({ value, onChange, max, rows, placeholder }: { value: string
   rows ? <textarea value={value} maxLength={max} rows={rows} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} /> : <input value={value} maxLength={max} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
 
 
+/** when the last Creation Studio command was spoken (0 = typed): replies are spoken only after a spoken command */
+export const voiceTurn = { at: 0 };
+
 /** One line for typed or spoken instructions ("make section 2 shorter"); the mic feeds the same handler. */
 export function CommandBar({ placeholder, onCommand, busy }: { placeholder: string; onCommand: (text: string) => Promise<unknown>; busy: boolean }) {
   const cs = useSnapshot(); const [text, setText] = useState('');
-  const send = async () => { const t = text.trim(); if (!t) return; setText(''); await onCommand(t); };
+  const send = async () => { const t = text.trim(); if (!t) return; setText(''); voiceTurn.at = 0; await onCommand(t); };
   return (
     <form className="cs-command" onSubmit={(e) => { e.preventDefault(); void send(); }}>
       <Icon name="spark" />

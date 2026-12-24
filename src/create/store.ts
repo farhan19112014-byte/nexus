@@ -47,3 +47,11 @@ class CreationStore {
 }
 export const creations = new CreationStore();
 export const KIND_LABEL: Record<CreationKind, string> = { deck: 'Presentation', document: 'Document', sheet: 'Spreadsheet', design: 'Design', media: 'Media script' };
+
+/** Saves at most every 600 ms while the user types (a deck with pictures is megabytes), and once more when the page is hidden. */
+export function debouncedSave(save: () => Promise<void>, ms = 600) {
+  let t: ReturnType<typeof setTimeout> | null = null;
+  const flush = () => { if (t) { clearTimeout(t); t = null; void save(); } };
+  if (typeof window !== 'undefined') { window.addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); }); }
+  return { soon: () => { if (t) clearTimeout(t); t = setTimeout(() => { t = null; void save(); }, ms); }, flush };
+}

@@ -121,6 +121,12 @@ export function tidyDeck(d: Deck): Deck {
         case 'closing': return { ...s, bullets: pts(s.bullets) };
         case 'two-column': case 'comparison': return { ...s, left: col(s.left), right: col(s.right) };
         case 'table': { const rows = s.rows.filter((r) => r.some((c) => c.trim())); return { ...s, rows: rows.length ? rows : [s.header.map(() => '')] }; }
+        // fields left blank while editing are shown as "—" rather than making the deck unreadable or unexportable
+        case 'stats': { const st = s.stats.filter((x) => x.value.trim() || x.label.trim()).map((x) => ({ value: x.value.trim() || '—', label: x.label.trim() || '—' })); return { ...s, stats: st.length ? st : [{ value: '—', label: '—' }] }; }
+        case 'timeline': return { ...s, items: s.items.map((x) => ({ ...x, label: x.label.trim() || '—' })) };
+        case 'process': return { ...s, steps: s.steps.map((x, i) => ({ ...x, title: x.title.trim() || `Step ${i + 1}` })) };
+        case 'quote': return { ...s, quote: s.quote.trim() || '—' };
+        case 'chart': return { ...s, chart: { ...s.chart, labels: s.chart.labels.map((l, i) => l.trim() || `Item ${i + 1}`), series: s.chart.series.map((x, k) => ({ ...x, name: x.name.trim() || `Series ${k + 1}` })) } };
         default: return s;
       }
     }),

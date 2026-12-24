@@ -5,7 +5,7 @@
 import { DesignSchema, designFileName, designToSvg, isDesignRequest, kindFromRequest, parseDesignCommand, type Design, type DesignBrief, type DesignKind } from '../../shared/design';
 import { newId } from '../../shared/deck';
 import { saveBlob, studioPost } from '../studios/api';
-import { creations } from './store';
+import { creations, debouncedSave } from './store';
 import { imageToDataUrl } from './ui';
 
 export interface DesignState { phase: 'brief' | 'design'; brief: DesignBrief; design: Design | null; busy: string | null; error: string | null; note: string | null; artifactId: string | null }
@@ -27,6 +27,7 @@ export async function svgToPng(svg: string, width: number, height: number, scale
 
 export class DesignController {
   version = 0;
+  private saver = debouncedSave(() => this.save());
   s: DesignState = { phase: 'brief', brief: emptyBrief(), design: null, busy: null, error: null, note: null, artifactId: null };
   onAnnounce: ((text: string) => void) | null = null;
   private subs = new Set<() => void>();
@@ -60,7 +61,7 @@ export class DesignController {
     const d = this.s.design; if (!d) return;
     const n = f(d); const p = DesignSchema.safeParse(n);
     // keep what the user typed even while it is incomplete; the export checks it
-    this.set({ design: p.success ? p.data : n, error: null }); void this.save();
+    this.set({ design: p.success ? p.data : n, error: null }); this.saver.soon();
   }
   patch(p: Partial<Design>) { this.update((d) => ({ ...d, ...p } as Design)); }
   async setImageFile(f: File) { try { const data = await imageToDataUrl(f); this.patch({ image: { data, alt: this.s.design?.image?.alt || f.name.replace(/\.[^.]+$/, '') } }); } catch (e) { this.set({ error: (e as Error).message }); } }
@@ -94,6 +95,8 @@ export class DesignController {
   }
   async save() {
     const d = this.s.design; if (!d) return;
+    // only a complete design is saved, so a half-typed field never makes the saved copy unopenable
+    if (!DesignSchema.safeParse(d).success) return;
     const id = this.s.artifactId ?? (d.id || newId()); const now = Date.now();
     const old = await creations.get(id).catch(() => undefined);
     const name = d.title || ('headline' in d ? d.headline : d.kind === 'mindmap' ? d.center : 'Design');

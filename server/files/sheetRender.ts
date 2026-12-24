@@ -4,7 +4,7 @@
  * DrawingML parts, since the spreadsheet library has no chart support). Built in memory; nothing is stored.
  */
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { colLetter, computeSheet, isNumericType, parseFormula, toExcel, totalMode, type Book, type Cell, type Column, type Rule, type Sheet } from '../../shared/sheetBook';
+import { checkFormula, colLetter, computeSheet, isNumericType, parseFormula, toExcel, totalMode, type Book, type Cell, type Column, type Rule, type Sheet } from '../../shared/sheetBook';
 
 const BLUE = '1E40AF', HEAD = '0B1530', MISSING = 'FFF7D6';
 const RULE_STYLE: Record<Rule['color'], { fill: string; font: string }> = { red: { fill: 'FDE2E1', font: 'B42318' }, green: { fill: 'DCFCE7', font: '166534' }, amber: { fill: 'FEF3C7', font: '92400E' }, blue: { fill: 'DBEAFE', font: '1E40AF' } };
@@ -35,7 +35,7 @@ export async function bookToXlsx(book: Book): Promise<Buffer> {
     const ws = wb.addWorksheet(sh.name, { views: [{ state: 'frozen', ySplit: 1 }] });
     const values = computeSheet(sh); const n = sh.rows.length; const last = n + 1;
     const colOf = (name: string) => sh.columns.findIndex((c) => c.name.toLowerCase() === name.toLowerCase());
-    const trees = sh.columns.map((c) => { if (!c.formula) return null; try { return parseFormula(c.formula); } catch { return null; } });
+    const trees = sh.columns.map((c, k) => { if (!c.formula || checkFormula(sh, k, c.formula)) return null; try { return parseFormula(c.formula); } catch { return null; } });
     const head = ws.addRow(sh.columns.map((c) => c.name));
     head.font = { bold: true, color: { argb: 'FFFFFFFF' } }; head.alignment = { vertical: 'middle' }; head.height = 20;
     head.eachCell((cell) => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${HEAD}` } }; });
@@ -89,7 +89,7 @@ export async function bookToXlsx(book: Book): Promise<Buffer> {
     const noteRow = last + (sh.totals !== 'none' && n > 0 ? 3 : 2);
     const notes = [sh.note, missing ? `${missing} highlighted cell${missing > 1 ? 's need' : ' needs'} data — NEXUS leaves numbers it was not given empty instead of guessing.` : ''].filter(Boolean);
     notes.forEach((t, j) => { const c = ws.getCell(noteRow + j, 1); c.value = t; c.font = { italic: true, color: { argb: 'FF5B6475' } }; });
-    if (sh.chart && n > 0) charts.push({ sheetNo: sheetIdx + 1, sheet: sh, values });
+    if (sh.chart && n > 0 && [sh.chart.label, ...sh.chart.values].every((c) => sh.columns.some((x) => x.name === c))) charts.push({ sheetNo: sheetIdx + 1, sheet: sh, values });
   });
   if (book.summary) summarySheet(wb, book);
   const raw = new Uint8Array(await wb.xlsx.writeBuffer() as ArrayBuffer);

@@ -42,7 +42,7 @@ import { DeckSlidesRequestSchema, DocSectionRegenRequestSchema, DocSectionsReque
 import { MediaBriefSchema } from '../shared/media';
 import { DesignBriefSchema } from '../shared/design';
 import { DocBriefSchema } from '../shared/docDraft';
-import { BookSchema, SheetBriefSchema, bookFileName } from '../shared/sheetBook';
+import { BookSchema, SheetBriefSchema, bookFileName, bookIssues } from '../shared/sheetBook';
 import { bookToXlsx } from './files/sheetRender';
 import { deckToPdf, deckToPptx } from './files/deckRender';
 import { DeckBriefSchema, DeckSchema, deckFileName, exportIssues } from '../shared/deck';
@@ -424,6 +424,9 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   app.post('/api/files/sheet', fileLimit, async (req, res) => {
     const p = z.object({ book: BookSchema }).strict().safeParse(req.body);
     if (!p.success) { res.status(400).json({ error: 'That spreadsheet is not valid.', code: 'bad_request', issues: p.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`) }); return; }
+    // formulas, highlights and charts must point at real columns (else Excel would get broken formulas or a corrupt chart)
+    const problems = bookIssues(p.data.book);
+    if (problems.length) { res.status(422).json({ error: problems[0], code: 'invalid_request', issues: problems.slice(0, 5) }); return; }
     try {
       const buf = await bookToXlsx(p.data.book); const name = bookFileName(p.data.book.title, 'xlsx');
       res.setHeader('content-type', DOC_MIME.xlsx);

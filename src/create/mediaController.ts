@@ -7,7 +7,7 @@ import { MediaPlanSchema, audioToDoc, formatFromText, isMediaRequest, mediaFileN
 import { newId } from '../../shared/deck';
 import { saveBlob, studioPost, StudioError } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
-import { creations } from './store';
+import { creations, debouncedSave } from './store';
 import { deckFile } from './deckController';
 import { sheetFile } from './sheetController';
 import { DocSpecSchema } from '../../shared/docSpec';
@@ -35,6 +35,8 @@ async function specFile(spec: unknown, format: 'docx' | 'pdf'): Promise<Blob> {
 
 export class MediaController {
   version = 0;
+  private saver = debouncedSave(() => this.save());
+  private audioSaver = debouncedSave(() => this.saveAudio());
   s: MediaState = { mode: 'video', brief: emptyBrief(), plan: null, selected: 0, audio: null, busy: null, error: null, note: null, artifactId: null, audioId: null };
   onAnnounce: ((text: string) => void) | null = null;
   private subs = new Set<() => void>();
@@ -61,7 +63,7 @@ export class MediaController {
   }
   private edit(f: (p: MediaPlan) => MediaPlan, selected?: number) {
     if (!this.s.plan) return; const plan = f(this.s.plan);
-    this.set({ plan, ...(selected !== undefined ? { selected: Math.max(0, Math.min(plan.scenes.length - 1, selected)) } : {}) }); void this.save();
+    this.set({ plan, ...(selected !== undefined ? { selected: Math.max(0, Math.min(plan.scenes.length - 1, selected)) } : {}) }); this.saver.soon();
   }
   select(i: number) { this.set({ selected: i }); }
   setPlan(p: Partial<Pick<MediaPlan, 'title' | 'logline' | 'targetSeconds' | 'view' | 'format' | 'audience'>>) { this.edit((x) => ({ ...x, ...p })); }
@@ -120,7 +122,7 @@ export class MediaController {
   }
   /** a transcript the user already has (pasted) */
   useTranscript(name: string, text: string) { this.set({ mode: 'audio', audio: { name: name.slice(0, 120), transcript: text.slice(0, 100_000), focus: 'general', summary: null, createdAt: Date.now() }, audioId: null, error: null }); void this.saveAudio(); }
-  setTranscript(t: string) { if (this.s.audio) { this.set({ audio: { ...this.s.audio, transcript: t.slice(0, 100_000) } }); void this.saveAudio(); } }
+  setTranscript(t: string) { if (this.s.audio) { this.set({ audio: { ...this.s.audio, transcript: t.slice(0, 100_000) } }); this.audioSaver.soon(); } }
   setFocus(f: AudioFocus) { if (this.s.audio) this.set({ audio: { ...this.s.audio, focus: f } }); }
   async summarise() {
     const a = this.s.audio; if (!a || a.transcript.trim().length < 20) { this.set({ error: 'The transcript is too short to summarise.' }); return; }
@@ -138,6 +140,8 @@ export class MediaController {
   /* -------------------------------------------------------------- saving */
   async save() {
     const p = this.s.plan; if (!p) return;
+    // only a complete plan is saved, so a half-typed field never makes the saved copy unopenable
+    if (!MediaPlanSchema.safeParse(p).success) return;
     const id = this.s.artifactId ?? p.id; const now = Date.now(); const old = await creations.get(id).catch(() => undefined);
     await creations.put({ id, kind: 'media', name: p.title, project: '', createdAt: old?.createdAt ?? now, updatedAt: now, data: { type: 'plan', plan: p, brief: this.s.brief } satisfies MediaData, prompt: this.s.brief.prompt }).catch(() => this.set({ note: 'This browser could not save the plan; download it to keep it.' }));
     if (!this.s.artifactId) this.set({ artifactId: id });

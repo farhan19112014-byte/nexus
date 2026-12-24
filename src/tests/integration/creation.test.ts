@@ -172,6 +172,10 @@ describe('Creation Studio — spreadsheets through the server', () => {
     expect(r.status).toBe(200); expect(r.headers.get('content-type')).toMatch(/spreadsheetml/);
     const z = unzipSync(new Uint8Array(await r.arrayBuffer())); expect(Object.keys(z)).toContain('xl/charts/chart1.xml');
     expect((await post('/api/files/sheet', { book: { ...book, sheets: [{ ...sheet, name: 'Bad:name' }] } })).status).toBe(400);
+    // valid shape but pointing at columns that do not exist: refused, never a corrupt file
+    const broken = await post('/api/files/sheet', { book: { ...book, sheets: [{ ...sheet, chart: { type: 'column', title: '', label: 'Nope', values: ['Revenue'] } }] } });
+    expect(broken.status).toBe(422); expect((await broken.json()).error).toMatch(/missing column "Nope"/);
+    expect((await post('/api/files/sheet', { book: { ...book, sheets: [{ ...sheet, columns: [...sheet.columns, { name: 'Loop', type: 'number', formula: '[Loop] + 1' }] }] } })).status).toBe(422);
   });
 });
 
