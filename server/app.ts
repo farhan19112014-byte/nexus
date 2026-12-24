@@ -42,6 +42,7 @@ import { DeckSlidesRequestSchema, DocSectionRegenRequestSchema, DocSectionsReque
 import { MediaBriefSchema } from '../shared/media';
 import { DesignBriefSchema } from '../shared/design';
 import { DocBriefSchema } from '../shared/docDraft';
+import { disabledFeatures, featureSwitch, sharedShedder, workGate } from './guards';
 import { BookSchema, SheetBriefSchema, bookFileName, bookIssues } from '../shared/sheetBook';
 import { bookToXlsx } from './files/sheetRender';
 import { deckToPdf, deckToPptx } from './files/deckRender';
@@ -202,6 +203,22 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   const budget = new DailyBudget(base.budget, counterStore);
   /** reserve or answer with the refusal; null = refused (already answered) */
   const take = async (res: Response, m: MeterName, ip: string | undefined, n: number) => { const r = await budget.reserve(m, ip, n); if (!r.ok) { deny(res, r); return null; } return r; };
+  // ---- safety layers for heavy work (server/guards.ts); they run before the request body is read, so a refused
+  // request never buffers its upload. Limits: FILES_CONCURRENCY, TRANSCRIBE_CONCURRENCY, AI_TASK_CONCURRENCY (overall).
+  const off = disabledFeatures();
+  if (off.size) opts.log?.(`features turned off: ${[...off].join(', ')}`);
+  const envInt = (k: string, d: number) => { const n = Number(process.env[k]); return Number.isInteger(n) && n > 0 ? n : d; };
+  const shedder = sharedShedder();
+  const filesGate = workGate({ global: envInt('FILES_CONCURRENCY', base.publicMode ? 3 : 6), perVisitor: 2, shedder });
+  const sttGate = workGate({ global: envInt('TRANSCRIBE_CONCURRENCY', 2), perVisitor: 1, shedder });
+  const aiGate = workGate({ global: envInt('AI_TASK_CONCURRENCY', base.publicMode ? 8 : 16), perVisitor: 3, shedder });
+  app.use('/api/create/transcribe', featureSwitch(off, 'transcribe'), sttGate);
+  app.use('/api/create', featureSwitch(off, 'create'), (req, res, next) => (req.path === '/transcribe' ? next() : aiGate(req, res, next)));
+  app.use(['/api/files/deck', '/api/files/sheet'], featureSwitch(off, 'create'));
+  app.use('/api/files', featureSwitch(off, 'files'), filesGate);
+  app.use('/api/studio', featureSwitch(off, 'studio'));
+  app.use('/api/studio/image', featureSwitch(off, 'images'));
+  app.use('/api/vision', featureSwitch(off, 'vision'));
   // a camera frame (Live Vision) is larger than a text request: these two routes accept up to 1 MB, everything else 128 KB
   app.use(['/api/vision/analyze', '/api/chat', '/api/studio'], express.json({ limit: '1mb' }));
   app.use('/api/files/create', express.json({ limit: '2mb' }));

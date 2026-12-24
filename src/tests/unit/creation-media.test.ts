@@ -12,7 +12,7 @@ import { isDocumentRequest } from '../../../shared/docDraft';
 
 const plan = (): MediaPlan => MediaPlanSchema.parse({ id: 'm', title: 'How solar panels work', logline: 'A short explainer', format: 'youtube', targetSeconds: 60, scenes: [
   { id: 'a', heading: 'Hook', seconds: 8, visual: 'Sun over a rooftop', narration: 'What if your roof paid your bills?', onScreenText: 'Free power?', shots: [{ type: 'aerial', move: 'dolly', description: 'Drone over the roof', seconds: 4 }, { type: 'close-up', move: 'static', description: 'Panel surface', seconds: 4 }] },
-  { id: 'b', heading: 'How it works', seconds: 30, visual: 'Diagram of a cell', narration: 'Light knocks electrons loose and they flow as current.', frame: { data: 'data:image/png;base64,iVBORw0KGgo=', alt: 'sketch' } },
+  { id: 'b', heading: 'How it works', seconds: 30, visual: 'Diagram of a cell', narration: 'Light knocks electrons loose and they flow as current.', frame: { data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR4nGP4z8DwnwGM/zMwAAAf7gP9NRsAMwAAAABJRU5ErkJggg==', alt: 'sketch' } },
   { id: 'c', heading: 'Outro', seconds: 22, narration: 'Subscribe for more.' },
 ] });
 

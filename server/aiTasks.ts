@@ -5,6 +5,7 @@
  *  - asks for one JSON object, extracts it, validates it with zod / coercion, retries once with the validation error,
  *  - never passes unvalidated model output to the browser.
  */
+import { fence } from './guards';
 import { z } from 'zod';
 import { HOLO_LIMITS, HoloOpSchema, MATERIAL_IDS, coerceModel, type HoloModel, type HoloOp } from '../shared/holo';
 import { extractJSON } from './prompts/system';
@@ -24,7 +25,6 @@ export async function aiJSON<T>(provider: LLMProvider, system: string, user: str
   throw new ProviderError(`The AI model's answer could not be used (${(r.error ?? 'invalid output').slice(0, 160)}).`, 'malformed', 502);
 }
 
-const fence = (tag: string, text: string) => `<${tag}>\n${text.replace(new RegExp(`</?${tag}>`, 'gi'), '')}\n</${tag}>`;
 
 /* ------------------------------------------------------------------ HOLOBUILD design */
 

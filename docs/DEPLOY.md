@@ -32,6 +32,23 @@ Because anyone with the link can use your server, **public mode** protects your 
 | settings changes from the browser | off (model, keys and voice are set only in Render) |
 | key hints | hidden (not even the last 4 characters) |
 
+**Heavy work at once** (`server/guards.ts`): building files, transcribing and Creation Studio AI tasks run a bounded
+number at a time — overall and per visitor — and are refused with "busy, retry" (HTTP 503/429 + `Retry-After`) rather
+than queued, so a burst of large exports cannot exhaust the free plan's 512 MB. While the server is overloaded (event-loop
+delay above `LOAD_SHED_LAG_MS`, default 750 ms) those routes shed load; health and status keep answering.
+
+| Setting | Default (public / own computer) |
+|---|---|
+| `FILES_CONCURRENCY` — file builds and uploads at once | 3 / 6 (2 per visitor) |
+| `TRANSCRIBE_CONCURRENCY` — recordings transcribed at once | 2 (1 per visitor) |
+| `AI_TASK_CONCURRENCY` — Creation Studio AI tasks at once | 8 / 16 (3 per visitor) |
+| `DISABLED_FEATURES` — switch route groups off: `create`, `transcribe`, `files`, `studio`, `vision`, `images` | none |
+
+Also: user and file text sent to a model is fenced as data with tag look-alikes and invisible steering characters
+removed; pictures are checked from their header (≤ 8000 px a side, ≤ 40 MP) before anything decodes them; CSV exports
+neutralise cells that would run as formulas; the HTTP server drops slow clients (headers within 20 s) and finishes requests
+in flight on SIGTERM; a stray promise rejection is logged instead of stopping the server.
+
 How the limits work (`server/budget.ts`):
 
 - **Whole-server vs per-visitor.** "Whole server" means every visitor together, counted in one place — the counter store
