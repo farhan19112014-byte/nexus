@@ -17,6 +17,11 @@ import { loadVision } from '../core/runtime';
 import type { LiveVision } from '../vision/liveVision';
 const VisionPanel = lazy(() => import('../vision/VisionPanel'));
 import { engine } from '../core/runtime';
+import { staging } from '../character3d/staging';
+
+/** long enough to need the room beside the robot: about eight lines, or code or a table */
+export const isLong = (t: string) => t.length > 520 || t.split('\n').length > 9 || /```|^\s*\|.+\|/m.test(t);
+const showsCard = (c?: { state: string }) => !!c && c.state !== 'cancelled';
 
 export const COMPOSE_EVENT = 'nexus:compose';
 
@@ -46,6 +51,22 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   const lastUser = [...snap.messages].reverse().find((m) => m.role === 'user');
   const lastAsst = [...snap.messages].reverse().find((m) => m.role === 'assistant' || m.role === 'system');
   const showAsst = lastAsst && (!lastUser || lastAsst.at >= lastUser.at) ? lastAsst : null;
+  // something big to look at (a creation, a picture, a long answer): NEXUS walks aside and the chat takes the room
+  const big = !!showAsst && (showsCard(showAsst.creation) || isLong(showAsst.text)) || snap.visual?.status === 'ready';
+  const [aside, setAside] = useState(big);
+  useEffect(() => { if (big) { setAside(true); return; } const t = setTimeout(() => setAside(false), 900); return () => clearTimeout(t); }, [big]);   // no step back between two messages
+  const talk = useRef<HTMLDivElement>(null); const visual = !!snap.visual;
+  useEffect(() => {
+    const el = view.current, box = talk.current; if (!el || !box || typeof ResizeObserver !== 'function') return;
+    const measure = () => {
+      const wide = matchMedia('(min-width: 1100px)').matches; const side = aside && wide;
+      const panel = visual && !wide ? document.querySelector('.robot-layout .visual-panel') : null; const at = el.getBoundingClientRect();
+      const step = (v: number) => Math.round(v / 16) * 16;   // a line more or less does not move the camera
+      staging.set({ x: side ? (visionOn ? 0.34 : 0.23) : 0.5, top: panel ? Math.max(0, step(panel.getBoundingClientRect().bottom - at.top)) : 0, bottom: side ? 16 : step(box.offsetHeight) });
+    };
+    const ro = new ResizeObserver(measure); ro.observe(el); ro.observe(box); const p = document.querySelector('.robot-layout .visual-panel'); if (p) ro.observe(p); measure();
+    return () => ro.disconnect();
+  }, [aside, visual, visionOn]);
   const submit = () => { const t = text.trim(); if (!t && !snap.attachment) return; setText(''); setSent((n) => n + 1); void companion.send(t); };
   const writing = !!text.trim() || !!snap.attachment;   // the microphone makes way for Send
   const micUnavailable = !companion.stt.supported || snap.mic === 'unsupported';
@@ -56,9 +77,10 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   const toggleVoice = () => void memory.updateSettings({ voiceOutput: !s.voiceOutput }).then(() => { companion.applySettings(); if (s.voiceOutput) companion.stopSpeaking(); companion.acknowledgeVoice(!s.voiceOutput); });
 
   return (
-    <div className="robot-view" data-testid="robot-view" ref={view}>
+    <div className={`robot-view${aside ? ' aside' : ''}`} data-testid="robot-view" ref={view}>
       <Stage compact />
       {lv && <Suspense fallback={null}><VisionPanel vision={lv} toggle={vToggle} /></Suspense>}
+      <div className="talk" ref={talk}>
       <p className="maker-plate" data-testid="maker-plate"><span aria-hidden>◆</span> Made by Farhan</p>
       <div className="captions" aria-live="polite" data-testid="captions">
         {snap.messages.length > 2 && <button className="link small" onClick={onOpenConversation}>Earlier messages</button>}
@@ -90,6 +112,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
         {sent > 0 && <span className="send-flash" key={sent} aria-hidden />}
       </form>
       <p className="ai-note">{s.robotName} can make mistakes. Check important facts.</p>
+      </div>
     </div>
   );
 }

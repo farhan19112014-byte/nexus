@@ -2,6 +2,7 @@
  * One animation loop for the whole app (Asset 99): engine + expression controller → rig(s).
  * Pauses when the tab is hidden; `step()` gives deterministic stepping for tests.
  */
+import { staging } from '../character3d/staging';
 import { AnimationEngine } from '../animation/engine';
 import { ExpressionController } from '../expressions/expressionController';
 import type { RigHandle, Indicator } from '../character/Robot';
@@ -92,10 +93,12 @@ export class CharacterRuntime {
   private loadPresence() {
     this.presenceLoad ??= import('../character3d/body/presence').then((m) => {
       this.presence = new m.Presence();
+      const s = staging.spot(); if (s) this.presence.setHome(s.x, s.face);
       if (this.is3d) { this.body.presence = this.presence; this.kick(); }
     }).catch((e) => { this.presenceLoad = null; console.warn('[presence] could not load', e); });
     return this.presenceLoad;
   }
+  readonly offSpot = staging.onSpot((s) => { this.presence?.setHome(s.x, s.face, this.engine.reducedMotion || (typeof document !== 'undefined' && document.hidden)); this.kick(); });
   private walkId: number | null = null;
   constructor(readonly engine: AnimationEngine, readonly expressions: ExpressionController) {
     engine.setFaceSource(expressions);
