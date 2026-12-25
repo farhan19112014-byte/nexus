@@ -132,9 +132,12 @@ export function totalMode(c: Column, sheetMode: 'none' | 'sum' | 'average'): 'su
   if (c.total !== 'auto') return c.total;
   return c.type === 'percent' ? 'average' : sheetMode;
 }
+/** a plain sum of columns ("[Rent] + [Food] + [Travel]"): an empty cell counts as nothing, so the total shows as soon as one is filled in */
+const plainSum = (n: Node): boolean => n.t === 'bin' && n.op === '+' && [n.a, n.b].every((x) => x.t === 'ref' || plainSum(x));
 /** Excel's text for a formula on one row ("C2*D2"); blank while any input is blank, like the preview. */
 export function toExcel(n: Node, colOf: (name: string) => number, row: number): string {
   const ins = [...new Set(refs(n).map((r) => `${colLetter(colOf(r))}${row}`))];
+  if (plainSum(n)) return `IF(COUNT(${ins.join(',')})=0,"",SUM(${refs(n).map((r) => `${colLetter(colOf(r))}${row}`).join(',')}))`;
   const body = toExcelExpr(n, colOf, row);
   return ins.length ? `IF(COUNT(${ins.join(',')})<${ins.length},"",${body})` : body;
 }
@@ -152,6 +155,7 @@ function toExcelExpr(n: Node, colOf: (name: string) => number, row: number): str
 }
 /** The value a formula gives on one row (null when an input is missing or the maths is undefined, like Excel's #DIV/0!). */
 export function evaluate(n: Node, get: (name: string) => number | null): number | null {
+  if (plainSum(n)) { const v = refs(n).map(get).filter((x): x is number => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) : null; }
   const go = (x: Node): number | null => {
     switch (x.t) {
       case 'num': return x.v;

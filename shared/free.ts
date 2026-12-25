@@ -97,6 +97,30 @@ export function repair(f: Free, th: LookTheme, ratio = 1): Free {
   const g = { ...f, els };
   return { ...g, els: els.map((e, i) => { if (e.t !== 'text') return e; const b = under(g, i, th); return contrast(colourOf(e.color, th), b) < 2.6 ? { ...e, color: inkOn(b) } : e; }) };
 }
+/**
+ * A big text whose box is too low for it would be drawn smaller than asked ("make the title bigger" with the old box).
+ * It gets the height it needs; what stands below moves down when there is room, else it takes the space that is free.
+ */
+export function makeRoom(f: Free, th: LookTheme, ratio: number): Free {
+  const els = f.els.map((e) => ({ ...e })); const W = ratio, H = 1, S = Math.min(W, H); const bottom = (e: FreeEl) => (e.t === 'line' ? Math.max(e.y, e.y + e.h) : e.y + e.h);
+  for (const [i, e] of els.entries()) {
+    if (e.t !== 'text' || e.size < 5 || e.valign !== 'top' || !e.text.trim()) continue;
+    const info = fontInfo(e.font === 'head' ? th.headFont : e.font === 'body' ? th.bodyFont : e.font); const size = (e.size / 100) * S; const per = Math.max(3, Math.floor(((e.w / 100) * W) / (size * (e.bold ? 0.58 : 0.52) * info.wide)));
+    let n = 0; for (const p of e.text.split('\n')) { let len = 0; n++; for (const w of p.split(/\s+/).filter(Boolean)) { if (len && len + w.length > per) { n++; len = 0; } len += w.length + 1; } }
+    const old = e.y + e.h; let need = e.y + ((n * size * 1.18) / H) * 100 + 0.5; if (need <= old + 0.3) continue;
+    // inside a panel it stays inside it
+    for (const b of els.slice(0, i)) if (b.t === 'rect' && b.h < 95 && b.x <= e.x + 1 && b.x + b.w >= e.x + e.w - 1 && b.y <= e.y + 0.5 && bottom(b) >= old - 0.5) need = Math.min(need, bottom(b) - 0.5);
+    const below = els.filter((o) => o !== e && o.y >= old - 1.5 && bottom(o) <= 99.5 && !(o.t === 'rect' && o.w > 95 && o.h > 30)).sort((a, b) => a.y - b.y);
+    const moves = new Map<FreeEl, number>(); let edge = need;
+    for (let k = 0; k < below.length;) {
+      const group = [below[k]]; let end = bottom(below[k]); let q = k + 1; while (q < below.length && below[q].y < end - 0.2) { group.push(below[q]); end = Math.max(end, bottom(below[q])); q++; }   // a button and its label move together
+      const d = edge + 0.5 - below[k].y; if (d <= 0) break; group.forEach((o) => moves.set(o, d)); edge = end + d; k = q;
+    }
+    if (edge <= 98.5) { moves.forEach((d, o) => { o.y += d; }); e.h = need - e.y; }
+    else { const free = Math.min(98, need, below.length ? below[0].y - 0.3 : 98); if (free > old) e.h = free - e.y; }
+  }
+  return { ...f, els };
+}
 /** pairs of texts lying on top of each other (the AI is asked to try again) */
 export function clashes(f: Free): string | null {
   const t = f.els.filter((e): e is Extract<FreeEl, { t: 'text' }> => (e.t === 'text' && !!e.text.trim()));
@@ -123,7 +147,8 @@ export function freeToSvg(f: Free, th: LookTheme, W: number, H: number, image?: 
     else if (e.t === 'text' && e.text.trim()) {
       const name = e.font === 'head' ? th.headFont : e.font === 'body' ? th.bodyFont : e.font; const info = fontInfo(name); const k = (e.bold ? 0.58 : 0.52) * info.wide;
       const wrap = (size: number) => e.text.split('\n').flatMap((p, li) => { const mark = e.list === 'dot' ? '• ' : e.list === 'check' ? '✓ ' : e.list === 'num' ? `${li + 1}. ` : ''; const per = Math.max(3, Math.floor(w / (size * k))); const L: string[] = []; let line = mark; for (const word of p.split(/\s+/).filter(Boolean)) { if (line && line !== mark && (line + word).length > per) { L.push(line.trimEnd()); line = ''; } line += `${word} `; } L.push(line.trimEnd()); return L; });
-      let size = (e.size / 100) * S, lines = wrap(size); while (lines.length * size * 1.18 > h + 1 && size > S * 0.008) { size *= 0.95; lines = wrap(size); }
+      let size = (e.size / 100) * S, lines = wrap(size); const wide = () => Math.max(...lines.map((l) => l.length)) * size * k > w * 1.05;   // one long word is not cut off by the edge
+      while ((lines.length * size * 1.18 > h + 1 || wide()) && size > S * 0.008) { size *= 0.95; lines = wrap(size); }
       const th0 = lines.length * size * 1.18, ty = e.valign === 'middle' ? y + (h - th0) / 2 : e.valign === 'bottom' ? y + h - th0 : y; const tx = e.align === 'center' ? x + w / 2 : e.align === 'right' ? x + w : x;
       out.push(`<text font-family="${esc(info.css)}" font-size="${n(size)}" fill="${c(e.color)}"${e.bold ? ' font-weight="700"' : ''}${e.italic ? ' font-style="italic"' : ''}${e.align !== 'left' ? ` text-anchor="${e.align === 'center' ? 'middle' : 'end'}"` : ''}>${lines.map((l, j) => `<tspan x="${n(tx)}" y="${n(ty + size * 0.92 + j * size * 1.18)}">${esc(l)}</tspan>`).join('')}</text>`);
     }
