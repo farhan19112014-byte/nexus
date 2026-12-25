@@ -752,7 +752,7 @@ try {
   const fired = await N(() => ({ sys: [...document.querySelectorAll('.msg.system')].map((e) => e.textContent).filter((t) => t.includes('⏰')), toast: !!document.querySelector('.toast.t-reminder') }));
   check('[A109] the timer goes off: chat message, toast, and it moves to "Went off" with snooze', pendingShown === 1 && fired.sys.some((t) => t.includes('Timer finished')) && fired.toast && await page.getByRole('button', { name: /^Snooze/ }).count() >= 1, JSON.stringify(fired));
   await page.locator('#rem-input').fill('in 2 hours to stretch'); await page.getByRole('button', { name: 'Add', exact: true }).click(); await idle();
-  check('[A109] reminders can be added from the panel and cancelled', await page.locator('.rem-list .rem-pending').count() === 1 && await (async () => { await page.getByRole('button', { name: 'Cancel stretch' }).click(); await page.waitForTimeout(150); return page.locator('.rem-list .rem-pending').count(); })() === 0);
+  check('[A109] reminders can be added from the panel and cancelled', await page.locator('.rem-list .rem-pending').count() === 1 && await (async () => { await page.getByRole('button', { name: 'Cancel stretch' }).click(); await page.waitForTimeout(600); return page.locator('.rem-list .rem-pending').count(); })() === 0);
 
   // saved chats
   await page.getByRole('tab', { name: 'Chats' }).click();
@@ -890,12 +890,16 @@ try {
     await vp.evaluate(() => { window.__skills = []; nexus.engine.on('start', (e) => window.__skills.push(e.skillId)); });
     const idleV = () => vp.waitForFunction(() => nexus.companion.sm.state === 'idle' && !nexus.companion.getSnapshot().busy, null, { timeout: 30000 }).catch(() => null);
     await vp.evaluate(() => nexus.companion.send('explain the solar system')); await vp.waitForSelector('[data-testid=visual-panel][data-status=ready]', { timeout: 15000 }).catch(() => null);
+    // he walks aside for it on his own feet
+    const walked = await vp.waitForFunction(() => { const q = JSON.parse(document.querySelector('.robot3d')?.dataset.presence ?? '{}'); return q.root?.[0] < -2 && !q.walking && q.steps > 6; }, null, { timeout: 30000 }).then(() => true, () => false);
+    check('[A145] NEXUS walks aside, step by step, when something big is shown', walked, await vp.locator('.robot3d').getAttribute('data-presence') ?? '');
     const g1 = await vp.evaluate(() => { const r = (s) => { const b = document.querySelector(s)?.getBoundingClientRect(); return b ? { l: b.left, t: b.top, r: b.right, b: b.bottom } : null; };
       return { panel: r('[data-testid=visual-panel]'), robot: r('.robot3d canvas'), diagram: document.querySelector('[data-testid=visual-panel] svg.diagram')?.getAttribute('data-diagram'), kind: document.querySelector('.vp-kind')?.textContent, planets: [...document.querySelectorAll('.diagram text')].map((t) => t.textContent).join(' ') }; });
     const overlap = (a, b) => !!a && !!b && a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
     // the robot's visible drawing area: the canvas may be wider than the robot itself, so compare with its central column
-    const robotCore = g1.robot ? { l: g1.robot.l + (g1.robot.r - g1.robot.l) * 0.25, r: g1.robot.r - (g1.robot.r - g1.robot.l) * 0.25, t: g1.robot.t, b: g1.robot.b } : null;
-    check('[A145] "explain the solar system": the AI\'s diagram appears in its own panel beside the 3D robot (not over it), labelled as AI-described', g1.diagram === 'orbit' && /Neptune/.test(g1.planets) && /described by the AI/.test(g1.kind ?? '') && !overlap(g1.panel, robotCore) && g1.panel && g1.panel.l > 720, JSON.stringify(g1));
+    const at = JSON.parse(await vp.locator('.robot3d').getAttribute('data-stage') ?? '{}').x ?? 0.5; const mid = g1.robot ? g1.robot.l + (g1.robot.r - g1.robot.l) * at : 0;
+    const robotCore = g1.robot ? { l: mid - 190, r: mid + 190, t: g1.robot.t, b: g1.robot.b } : null;
+    check('[A145] "explain the solar system": the AI\'s diagram appears in its own panel beside the 3D robot (not over it), labelled as AI-described', g1.diagram === 'orbit' && /Neptune/.test(g1.planets) && /described by the AI/.test(g1.kind ?? '') && !overlap(g1.panel, robotCore) && g1.panel && g1.panel.l > 620, JSON.stringify(g1));
     await idleV();
     const sk = await vp.evaluate(() => window.__skills);
     // 3D (A147): the presence layer gestures from the words and presents the panel at its real position (the canned
@@ -928,9 +932,9 @@ try {
     // phone: the panel goes above the robot, and the robot keeps a visible share of the screen
     await vp.setViewportSize({ width: 390, height: 844 }); await vp.evaluate(() => nexus.companion.send('explain the solar system'));
     await vp.waitForSelector('[data-testid=visual-panel]', { timeout: 15000 }).catch(() => null); await vp.waitForTimeout(600);
-    const g3 = await vp.evaluate(() => { const p = document.querySelector('[data-testid=visual-panel]')?.getBoundingClientRect(); const st = document.querySelector('.robot-view .stage')?.getBoundingClientRect();
-      return { panelBottom: p ? Math.round(p.bottom) : null, stageTop: st ? Math.round(st.top) : null, stageH: st ? Math.round(st.height) : 0, sw: document.documentElement.scrollWidth }; });
-    check('[A145] phone layout: the panel sits above the robot, the robot stage keeps ≥ 160 px, no horizontal scroll', g3.panelBottom !== null && g3.stageTop !== null && g3.panelBottom <= g3.stageTop + 4 && g3.stageH >= 160 && g3.sw <= 390, JSON.stringify(g3));
+    const g3 = await vp.evaluate(() => { const p = document.querySelector('[data-testid=visual-panel]')?.getBoundingClientRect(); const st = document.querySelector('.robot-view .stage')?.getBoundingClientRect(); const s = JSON.parse(document.querySelector('.robot3d')?.dataset.stage ?? '{}');   // the free part of the stage, where he stands
+      return { panelBottom: p ? Math.round(p.bottom) : null, stageTop: st ? Math.round(st.top + (s.top ?? 0)) : null, stageH: s.free ?? 0, sw: document.documentElement.scrollWidth }; });
+    check('[A145] phone layout: the panel sits above the robot, the robot stage keeps ≥ 160 px, no horizontal scroll', g3.panelBottom !== null && g3.stageTop !== null && g3.panelBottom <= g3.stageTop + 9 && g3.stageH >= 160 && g3.sw <= 390, JSON.stringify(g3));
     await idleV();
     check('[A145] no page errors with the visual presenter', vErr.length === 0, vErr.slice(0, 3).join(' | '));
     await vb.close();

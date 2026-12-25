@@ -17,6 +17,7 @@ import { attention } from './attention';
 import type { BodyOutput } from './body/controller';
 import { usePalette } from '../theme/usePalette';
 import { applyMotion, gesturingFrom, Motion3D, type MotionState } from './motion3d';
+import { framing, staging } from './staging';
 import { softwareRenderer, webglAvailable } from './webgl';
 
 type Three = typeof import('three');
@@ -27,7 +28,7 @@ interface Ctx {
   thumbs: Partial<Record<'L' | 'R', { node: ThumbNode; rest: ThumbRest }>>; frame: number;
 }
 
-export interface Robot3DProps extends RobotProps { onFail?: (reason: string) => void; onReady?: () => void; /** viewing angle around the robot, radians (0 = front) */ orbit?: number }
+export interface Robot3DProps extends RobotProps { onFail?: (reason: string) => void; onReady?: () => void; /** the robot page: he stands where the page has room (staging.ts) */ staged?: boolean; /** viewing angle around the robot, radians (0 = front) */ orbit?: number }
 
 /**
  * The model file is downloaded ONCE per page (shared by every 3D robot on it), with real byte progress for the loading
@@ -69,7 +70,7 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
   const palRef = useRef(pal); palRef.current = pal;
   const env = props.environment ?? 'lab';
   const effects = props.effects ?? true;
-  const { onFail, onReady } = props;
+  const { onFail, onReady, staged } = props; const ring = useRef({ x: 0, k: 1 });
   const orbitRef = useRef(props.orbit ?? 0); orbitRef.current = props.orbit ?? 0;
 
   const request = () => { const c = ctx.current; if (!c || c.raf) return; c.raf = requestAnimationFrame(() => { c.raf = 0; c.renderer.render(c.scene, c.camera); }); };
@@ -157,6 +158,13 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
         const fl = P.feet.L, fr = P.feet.R;
         host.current.dataset.presence = JSON.stringify({ gesture: P.info.gesture, attention: P.info.attention, reaction: P.info.reaction, walking: P.info.walking, steps: P.info.steps, root: P.root.pos.map((x) => +x.toFixed(3)), yaw: +P.root.yaw.toFixed(3), feet: [+fl.x.toFixed(3), +fl.z.toFixed(3), +fr.x.toFixed(3), +fr.z.toFixed(3)], lift: +Math.max(fl.lift, fr.lift).toFixed(3), armW: +Math.max(P.arms.L.w, P.arms.R.w).toFixed(2), breath: +P.info.breath.toFixed(2), gaze: [+P.gaze.x.toFixed(2), +P.gaze.y.toFixed(2)] });
       }
+      if (P && staged) {
+        // his shadow goes with him; the ring of light fades out where he left and comes up where he stops
+        const rx = P.root.pos[0], rz = P.root.pos[2]; c.env[0].position.x = rx; c.env[0].position.z = rz;
+        const g = ring.current; const away = Math.abs(rx - g.x) > 0.5; g.k += ((away ? 0 : 1) - g.k) * Math.min(1, dt * 5);
+        if (away && g.k < 0.04 && !P.info.walking) g.x = rx;
+        for (const o of c.env.slice(1)) { const m = (o as import('three').Mesh).material as import('three').Material; o.userData.full ??= m.opacity; o.position.x = g.x; m.opacity = (o.userData.full as number) * g.k; }
+      }
       clipLids(); request();
       // live measurements of the real scene for tests and the motion lab: palm distance, root rotation, lowest sole
       if (bodyOn && host.current && (B.out!.layers.length || c.frame % 6 === 0)) {
@@ -229,12 +237,36 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
       const placeCamera = () => { const y = c.yaw, d = c.dist; camera.position.set(Math.sin(y) * d, 2.25 + d * 0.05, Math.cos(y) * d); camera.lookAt(0, 2.2, 0); };
       c.place = placeCamera;
       ctx.current = c;
+      // the robot page: the canvas is the whole stage and never changes with the chat — the camera eases instead
+      const cam = { visible: 0, shift: 0 }; let easing = 0; let lastEase = 0;
+      const show = () => {
+        const w = el.clientWidth || 300, h = el.clientHeight || 360;
+        c.dist = cam.visible / 2 / Math.tan((camera.fov * Math.PI) / 360); camera.aspect = w / h; placeCamera(); camera.setViewOffset(w, h, 0, cam.shift, w, h); request();
+      };
+      const frameTo = (ease: boolean) => {
+        const w = el.clientWidth || 300, h = el.clientHeight || 360; const s = staging.get(); const to = framing(w, h, s);
+        const wx = (s.x - 0.5) * to.visible * (w / h); const d = to.visible / 2 / Math.tan((camera.fov * Math.PI) / 360);
+        el.dataset.stage = JSON.stringify({ x: s.x, top: s.top, free: Math.round(h - s.top - s.bottom) });   // for tests
+        staging.stand({ x: wx, face: Math.atan2(-wx, d) * 0.8 });
+        cancelAnimationFrame(easing);
+        if (!ease || !cam.visible || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) { Object.assign(cam, to); show(); return; }
+        lastEase = performance.now();
+        const step = (t: number) => {
+          const k = 1 - Math.exp(-Math.min(0.1, (t - lastEase) / 1000) * 2.6); lastEase = t;
+          cam.visible += (to.visible - cam.visible) * k; cam.shift += (to.shift - cam.shift) * k;
+          const done = Math.abs(to.visible - cam.visible) < 0.004 && Math.abs(to.shift - cam.shift) < 0.4; if (done) Object.assign(cam, to);
+          show(); if (!done) easing = requestAnimationFrame(step);
+        };
+        easing = requestAnimationFrame(step);
+      };
+      const offStage = staged ? staging.onChange(() => frameTo(true)) : () => {};
       const fit = () => {
         const w = el.clientWidth || 300, h = el.clientHeight || 360;
         renderer.setSize(w, h, false); renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%';
         camera.aspect = w / h;
         // keep the whole robot (antenna to boots, arms raised) in view at any aspect ratio
         // antenna to boots (~4.4) with room for a raised arm
+        if (staged) { frameTo(false); return; }
         const tall = 4.9, wide = 3.5; const fov = (camera.fov * Math.PI) / 180;
         const dist = Math.max(tall / 2 / Math.tan(fov / 2), wide / 2 / (Math.tan(fov / 2) * camera.aspect)) * 1.05;
         c.dist = dist; placeCamera(); camera.updateProjectionMatrix();
@@ -246,7 +278,7 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
       const onLost = (e: Event) => { e.preventDefault(); if (!dead) onFail?.('The 3D view failed to start again after the graphics context was lost'); };
       renderer.domElement.addEventListener('webglcontextlost', onLost);
       c.dispose = () => {
-        c.ro?.disconnect(); cancelAnimationFrame(c.raf); cancelAnimationFrame(c.orbitRaf);
+        offStage(); cancelAnimationFrame(easing); c.ro?.disconnect(); cancelAnimationFrame(c.raf); cancelAnimationFrame(c.orbitRaf);
         renderer.domElement.removeEventListener('webglcontextlost', onLost);
         const seen = new Set<unknown>();
         scene.traverse((o) => {

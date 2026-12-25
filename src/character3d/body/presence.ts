@@ -126,7 +126,7 @@ export class Presence {
   private userActiveAt = -10; private lastNod = -10; private userPending = false; /** after an interruption NEXUS keeps its eyes on the user */ private userHold = -10; private presentPending: TargetId | null = null; private presentAt = -10;
   private prevState: BodyState = 'IDLE';
   /* walking */
-  private route: { x: number; z: number; face?: number; pause?: number }[] = []; private routePause = 0; private walkSkill = false; private home = { x: 0, z: 0 }; private idleSince = 0;
+  private route: { x: number; z: number; face?: number; pause?: number }[] = []; private routePause = 0; private walkSkill = false; private home = { x: 0, z: 0, face: 0 }; private placed = false; private idleSince = 0;
   log: string[] = [];
   private mem = clearMem();
 
@@ -198,8 +198,14 @@ export class Presence {
   walkTo(x: number, z: number, face?: number) { this.route = [{ x, z, face }]; this.routePause = 0; }
   walkRoute(r: { x: number; z: number; face?: number; pause?: number }[]) { this.route = [...r]; this.routePause = 0; }
   turnTo(yaw: number) { this.loco.turnTo(yaw); }
+  /** his place on the stage has changed: he walks over and faces the viewer again (the first time, and under reduced motion, he is simply there) */
+  setHome(x: number, face: number, still = false) {
+    this.home = { x, z: 0, face }; this.walkSkill = false; this.idleSince = 0;
+    if (!this.placed || still) { this.placed = true; this.route = []; this.loco.place(x, 0, face); return; }
+    if (Math.hypot(this.loco.x - x, this.loco.z) > 0.05) { this.route = []; this.loco.walkTo(x, 0, face); }   // also in the middle of another walk: he turns round on the spot
+  }
   /** the engine's 2D "walk across" became a real walk: over to the side and back */
-  startWalkSkill() { this.walkSkill = true; this.walkRoute([{ x: -0.75, z: 0.15, pause: 0.3 }, { x: 0, z: 0, face: 0 }]); }
+  startWalkSkill() { this.walkSkill = true; const h = this.home; this.walkRoute([{ x: h.x + (h.x < -0.5 ? 0.75 : -0.75), z: 0.15, pause: 0.3 }, { x: h.x, z: h.z, face: h.face }]); }
   endWalkSkill(completed: boolean) { this.walkSkill = false; if (!completed) { this.route = []; this.loco.stop(); } }
   busy() { return this.loco.busy() || this.route.length > 0 || this.reactions.length > 0 || (['L', 'R'] as const).some((s) => this.arm[s].phase !== 'rest' || this.arm[s].w.x > 0.01); }
   stageRoot() { return { x: this.loco.x, z: this.loco.z, yaw: this.loco.yaw }; }
@@ -339,8 +345,9 @@ export class Presence {
     }
     const idleish = st === 'IDLE' || st === 'LISTENING';
     this.idleSince = idleish && !this.loco.busy() && !this.route.length ? this.idleSince + dt : 0;
-    if (this.idleSince > 2 && Math.hypot(this.loco.x - this.home.x, this.loco.z - this.home.z) > 0.08) { this.walkTo(this.home.x, this.home.z, 0); this.idleSince = 0; }
-    else if (this.idleSince > 2 && !this.loco.busy() && Math.abs(this.loco.yaw) > deg(8) && this.focus === 'user') { this.loco.turnTo(0); this.idleSince = 0; }
+    if (this.idleSince > 2 && Math.hypot(this.loco.x - this.home.x, this.loco.z - this.home.z) > 0.08) { this.walkTo(this.home.x, this.home.z, this.home.face); this.idleSince = 0; }
+    else if (this.idleSince > 2 && !this.loco.busy() && Math.abs(this.loco.yaw - this.home.face) > deg(8) && this.focus === 'user') { this.loco.turnTo(this.home.face); this.idleSince = 0; }
+    this.loco.pace = Math.hypot(this.loco.x - this.home.x, this.loco.z - this.home.z) > 1 ? 2 : this.loco.busy() ? this.loco.pace : 1;   // a long way: brisker
     const lo = amp ? this.loco.update(dt) : this.loco.update(0);
 
     // ---------- breathing: rate drifts, an inhale after speech pauses, smaller while talking

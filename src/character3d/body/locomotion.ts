@@ -42,10 +42,17 @@ export class Locomotion {
   /** total distance each foot slid while planted (tests: must stay 0) */
   slip = 0;
   steps = 0;
+  /** 1 = the calm walk; more = brisker, for a longer way */
+  pace = 1;
   constructor() { this.feet = { L: { x: STANCE, z: 0, yaw: 0, swing: null, rest: 1 }, R: { x: -STANCE, z: 0, yaw: 0, swing: null, rest: 1 } }; }
 
   /** walk to a point on the stage, then face `yaw` (radians; default: keep the walking direction) */
   walkTo(x: number, z: number, faceYaw?: number) { this.goal = { x, z }; if (faceYaw !== undefined) this.face = faceYaw; else this.face = NaN; }
+  /** stands there from the start (first appearance, reduced motion): nothing is walked */
+  place(x: number, z: number, yaw: number) {
+    this.x = x; this.z = z; this.yaw = yaw; this.face = yaw; this.v = 0; this.goal = null;
+    for (const s of ['L', 'R'] as const) this.feet[s] = { ...this.desired(s, 0), swing: null, rest: 1 };
+  }
   /** turn on the spot to face `yaw` */
   turnTo(yaw: number) { this.face = wrap(yaw); if (this.goal && Math.hypot(this.goal.x - this.x, this.goal.z - this.z) < 0.02) this.goal = null; }
   stop() { this.goal = null; this.face = this.yaw; }
@@ -71,16 +78,16 @@ export class Locomotion {
         heading = Math.atan2(dx, dz);
         const off = Math.abs(wrap(heading - this.yaw));
         // facing well away from the path: turn first (on the spot), walk once roughly aligned
-        targetV = off > 50 * D2R ? 0 : Math.min(V_MAX, Math.sqrt(2 * ACC * 0.8 * Math.max(0, dist - 0.01))) * (1 - off / (Math.PI / 2));
+        targetV = off > 50 * D2R ? 0 : Math.min(V_MAX * this.pace, Math.sqrt(2 * ACC * clamp(this.pace, 1, 2) * 0.8 * Math.max(0, dist - 0.01))) * (1 - off / (Math.PI / 2));
       }
     }
     const faceYaw = this.goal ? heading : Number.isNaN(this.face) ? this.yaw : this.face;
     // the body cannot outrun its feet: with a foot in the air the pelvis may not get far ahead of the planted one
     const sw = this.feet.L.swing ? 'L' : this.feet.R.swing ? 'R' : null;
-    if (sw) { const p = this.feet[sw === 'L' ? 'R' : 'L']; const ahead = (this.x - p.x) * Math.sin(this.yaw) + (this.z - p.z) * Math.cos(this.yaw); if (ahead > 0.3) targetV = Math.min(targetV, this.v * 0.6); }
-    const dv = clamp(targetV - this.v, -ACC * 1.4 * d, ACC * d); this.v = Math.max(0, this.v + dv);
+    if (sw) { const p = this.feet[sw === 'L' ? 'R' : 'L']; const ahead = (this.x - p.x) * Math.sin(this.yaw) + (this.z - p.z) * Math.cos(this.yaw); if (ahead > (this.pace > 1.2 ? 0.42 : 0.3)) targetV = Math.min(targetV, this.v * 0.6); }
+    const quick = clamp(this.pace, 1, 2); const dv = clamp(targetV - this.v, -ACC * 1.4 * quick * d, ACC * quick * d); this.v = Math.max(0, this.v + dv);
     // heading: rate-limited, eased near the target (no instant rotation)
-    const yerr = wrap(faceYaw - this.yaw); let rate = Math.min(TURN_RATE, Math.abs(yerr) * 3.2 + 0.05);
+    const yerr = wrap(faceYaw - this.yaw); let rate = Math.min(TURN_RATE * quick, Math.abs(yerr) * 3.2 * quick + 0.05);
     // the hips may not twist far ahead of the feet: past ~28° the turn waits for the next step to catch up
     const feetYaw = this.feet.L.yaw + wrap(this.feet.R.yaw - this.feet.L.yaw) / 2; const twist = wrap(this.yaw - feetYaw);
     if (Math.abs(twist) > 28 * D2R && Math.sign(twist) === Math.sign(yerr)) rate *= clamp(1 - (Math.abs(twist) - 28 * D2R) / (10 * D2R), 0.08, 1);
@@ -95,7 +102,7 @@ export class Locomotion {
       if (u >= 1) { f.swing = null; f.rest = 0; this.steps++; }
     }
     for (const s of ['L', 'R'] as const) this.feet[s].rest += d;
-    const T = clamp(0.47 - this.v * 0.12, 0.38, 0.48);
+    const T = clamp(0.47 - this.v * 0.12, 0.33, 0.48) * (this.pace > 1.2 ? 0.78 : 1);
     const lead = this.v * T * 0.9;                       // land ahead of the hips by about half a stride
     if (!this.feet.L.swing && !this.feet.R.swing) {
       const moving = this.v > 0.02 || Math.abs(yerr) > 0.05 || !!this.goal;
@@ -112,7 +119,7 @@ export class Locomotion {
         const o = this.feet[s === 'L' ? 'R' : 'L']; const sep = Math.hypot(tgt.x - o.x, tgt.z - o.z);
         if (sep < MIN_FEET) { const k = MIN_FEET / Math.max(1e-6, sep); tgt.x = o.x + (tgt.x - o.x) * k; tgt.z = o.z + (tgt.z - o.z) * k; }
         const len = Math.hypot(tgt.x - f.x, tgt.z - f.z);
-        f.swing = { fx: f.x, fz: f.z, fyaw: f.yaw, tx: tgt.x, tz: tgt.z, tyaw: tgt.yaw, t: 0, T: len < 0.12 ? Math.max(0.3, T * 0.85) : T, len };
+        f.swing = { fx: f.x, fz: f.z, fyaw: f.yaw, tx: tgt.x, tz: tgt.z, tyaw: tgt.yaw, t: 0, T: len < 0.12 ? Math.max(this.pace > 1.2 ? 0.22 : 0.3, T * 0.85) : T, len };
         this.lastStep = s;
       }
     }

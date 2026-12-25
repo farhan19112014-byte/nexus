@@ -50,19 +50,46 @@
 .type-bar .send-flash { border-radius: 28px; }
 .ai-note { margin: 6px 0 0; font-size: .74rem; color: var(--c-muted); text-align: center; }
 
-/* nothing beside the chat: it stands in the middle. A picture or the camera brings the two columns back. */
+/* the stage is the whole page and the chat stands in front of it. NEXUS walks aside for something big (RobotView →
+   staging.ts) while the chat slides over to the other side. */
+.robot-layout > div > .robot-view { position: relative; width: 100%; margin: 0; padding: 0; display: block; overflow: hidden; --sx: 50%; }
+.robot-layout.has-visual .robot-view { padding: 0; }
+.robot-view > .stage { position: absolute; inset: 0; height: auto; border: 0; min-height: 0 !important; }
+.robot-view .stage-status { bottom: auto; top: 12px; }
+.talk { position: absolute; z-index: 2; left: 50%; bottom: 12px; width: min(720px, calc(100% - 24px)); max-height: calc(100% - 12px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; min-height: 0; pointer-events: none; transition: left 1.3s cubic-bezier(.45, .05, .2, 1); }
+.talk > * { pointer-events: auto; } .talk .type-bar, .talk .ai-note { flex: none; }
+.robot-view .captions, .robot-view .captions:has(.cc-card) { flex: 0 1 auto; min-height: 0; max-height: min(34vh, 330px); }
+@media (max-width: 1099px) { .robot-view .captions:has(.cc-card) { max-height: 58vh; } .robot-view .captions:has(.cc-card) :is(.cc-list, .cc-paper) { max-height: 26vh; } }
+.app:not(.hc) .robot-layout .robot-view .stage-box::before { inset: 6% auto 10%; left: calc(var(--sx) - 32%); width: 64%; transition: left 2.6s ease-in-out; }
 @media (min-width: 1100px) {
-  .robot-layout:not(.has-visual):not(:has(.vision-panel)) > div > .robot-view { width: 100%; }
-  .app:not(.hc) main.robot-layout:not(.has-visual):not(:has(.vision-panel)) { background: radial-gradient(ellipse 40% 50% at 50% 40%, rgb(var(--k-1268f5) / .13), transparent 70%), rgb(var(--k-05080d)); }
-  :root[data-theme="light"] .app:not(.hc) main.robot-layout:not(.has-visual):not(:has(.vision-panel)) { background: radial-gradient(ellipse 40% 50% at 50% 40%, #FFFFFF, transparent 72%), rgb(var(--k-f4f8ff)); }
+  .robot-layout > div > .robot-view.aside { --sx: 23%; }
+  .robot-view.aside .talk { left: calc(97% - min(720px, 54%) / 2); width: min(720px, 54%); }
+  .robot-view.aside .captions, .robot-view.aside .captions:has(.cc-card) { max-height: none; }
+  .robot-view.aside .captions:has(.cc-card) :is(.cc-list, .cc-paper) { max-height: max(160px, calc(100vh - 420px)); }
+  .robot-view.aside .captions:has(.cc-card) .cc-deck { max-width: min(100%, max(320px, calc((100vh - 440px) * 1.7))); }
+  .robot-view.aside .captions:has(.cc-card) .cc-design img { max-height: max(180px, calc(100vh - 440px)); }
+  /* what he makes room for comes up as he leaves the middle, not across his face */
+  .robot-view.aside .captions:has(.cc-card) { animation: make-room .6s ease 1.5s both; }
+  .robot-layout .visual-panel { top: 16px; right: 3%; width: min(720px, 54%); max-height: 52%; }
+  .robot-layout :is(.diagram, .vp-img, .vp-img-wrap) { max-height: calc((100vh - 60px) * .52 - 130px); }
+  .robot-layout.has-visual .robot-view .captions { max-height: 28vh; }
+  .app:not(.hc) main.robot-layout { background: radial-gradient(ellipse 60% 60% at 50% 42%, rgb(var(--k-1268f5) / .1), transparent 70%), rgb(var(--k-05080d)); }
+  :root[data-theme="light"] .app:not(.hc) main.robot-layout { background: radial-gradient(ellipse 60% 60% at 50% 42%, #FFFFFF, transparent 72%), rgb(var(--k-f4f8ff)); }
 }
+.robot-layout:has(.robot-view .cc-card) .visual-panel { display: none; }   /* one big thing at a time */
+@media (prefers-reduced-motion: reduce) { .talk, .app:not(.hc) .robot-layout .robot-view .stage-box::before { transition: none; } }
+.app.rm .talk, .app.rm:not(.hc) .robot-layout .robot-view .stage-box::before { transition: none; }
 .robot-layout > .robot-space { opacity: .35; }
 .robot-layout:has(.cap-user) > .robot-space { opacity: 0; transition: opacity .6s ease; }
 
+@keyframes make-room { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .robot-view.aside .captions { animation: none !important; } }
+.app.rm .robot-view.aside .captions { animation: none !important; }
+
 /* ---- status: a dot and a word until it is opened ---- */
-.system-panel:not(.open) { top: auto; width: auto; bottom: 14px; right: 16px; border-color: transparent; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; opacity: .8; }
+.system-panel:not(.open) { top: auto; width: auto; bottom: 14px; left: 16px; right: auto; border-color: transparent; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; opacity: .8; }
 .system-panel:not(.open) .sp-head { padding: 0 4px; } .system-panel:not(.open) .sp-title { display: none; }
-@media (max-width: 1099px) { .system-panel:not(.open) { top: 8px; right: 8px; bottom: auto; } }
+@media (max-width: 1099px) { .system-panel:not(.open) { top: 8px; right: 8px; left: auto; bottom: auto; } }
 
 /* ---- the whole conversation ---- */
 .chat .composer { gap: 4px; padding: 8px; border-radius: 22px; border: 1px solid rgb(var(--k-778394) / .3); }
