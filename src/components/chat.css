@@ -1,0 +1,106 @@
+/**
+ * The chat, kept plain: the words, one input bar, small icons. Everything technical is one press away. High-contrast
+ * mode keeps its own strong borders (.hc), so the quiet surfaces here are for the ordinary look only.
+ */
+
+/* ---- messages ---- */
+.msg-meta { align-items: center; gap: 4px 10px; min-height: 28px; }
+.msg-acts { display: inline-flex; align-items: center; gap: 2px; margin-left: -7px; }
+.msg-acts .feedback-btns { gap: 2px; }
+.msg-meta .msg-acts button.link { display: inline-grid; place-items: center; width: 30px; height: 28px; min-height: 0; padding: 0; border-radius: 8px; color: var(--c-muted); opacity: .75; text-decoration: none; }
+.msg-meta .msg-acts button.link:hover, .msg-meta .msg-acts button.link:focus-visible, .msg-meta .msg-acts button.link[aria-expanded="true"] { opacity: 1; color: var(--c-text); background: rgb(var(--k-778394) / .16); text-decoration: none; }
+.msg-acts .icon { width: 15px; height: 15px; }
+.msg-details { display: flex; flex-wrap: wrap; gap: 4px 10px; flex-basis: 100%; }
+.msg-details[hidden] { display: none; }
+.disclosure { font-size: .85em; color: var(--c-muted); } .disclosure b { font-weight: 600; }
+/* earlier messages show their icons when pointed at; touch screens always do */
+@media (hover: hover) {
+  .messages .msg:not(:last-child) .msg-acts { opacity: 0; transition: opacity .15s ease; }
+  .messages .msg:hover .msg-acts, .messages .msg:focus-within .msg-acts { opacity: 1; }
+}
+.app:not(.hc) .msg.assistant .bubble, :root[data-theme="light"] .app:not(.hc) .msg.assistant .bubble { background: none; border: 0; box-shadow: none; border-radius: 0; padding: 2px 0; line-height: 1.6; }
+.app:not(.hc) .msg.assistant .bubble::before, .app:not(.hc) .msg.assistant::before { display: none; }
+.app:not(.hc) .msg.assistant { padding-left: 0; margin-left: 0; max-width: 100%; }
+.app:not(.hc) .msg.user .bubble, :root[data-theme="light"] .app:not(.hc) .msg.user .bubble { background: rgb(var(--k-778394) / .18); color: var(--c-text); border: 0; box-shadow: none; border-radius: 18px; padding: 8px 14px; }
+.messages .msg.user .msg-meta { justify-content: flex-end; }
+
+/* ---- the main view ---- */
+.robot-view .captions { gap: 10px; padding: 10px 0; }
+.app:not(.hc) .cap-user { align-self: flex-end; max-width: 85%; padding: 8px 14px; border-radius: 18px; background: rgb(var(--k-778394) / .18); color: var(--c-text); text-align: left; }
+.app:not(.hc) .robot-view .cc-card { border: 0; background: none; box-shadow: none; padding-inline: 0; margin-inline: 0; max-width: none; }
+.robot-view .captions > .link.small { color: var(--c-muted); text-decoration: none; } .robot-view .captions > .link.small:hover { color: var(--c-text); }
+/* "Made by Farhan" greets on an empty chat and leaves once there is something to read */
+.app:not(.hc) .maker-plate { border: 0; background: none; color: var(--c-muted); }
+.robot-view:has(.cap-user) .maker-plate { display: none; }
+/* the state is written out only while something happens; screen readers still hear "Ready" */
+.robot-view .stage-status:has(.st-idle, .st-ready, .st-resting):not(:has([data-testid="previewing"])) { opacity: 0; }
+
+.type-bar { align-items: center; gap: 4px; width: min(720px, 100%); margin: 6px 0 0; padding: 6px; border-radius: 28px; border: 1px solid rgb(var(--k-778394) / .3); background: rgb(var(--k-0d1828) / .7); transition: border-color .15s ease; }
+:root[data-theme="light"] .type-bar { background: #FFFFFF; }
+.type-bar:focus-within { border-color: rgb(var(--k-778394) / .65); }
+.type-bar input#composer, .app:not(.hc) .type-bar input#composer { flex: 1 1 0; min-width: 0; width: 0; height: 42px; padding: 0 6px; border: 0; background: none; box-shadow: none; outline: none; font-size: 1rem; }
+.type-bar .dock, .app:not(.hc) .type-bar .dock, :root[data-gpu="software"] .app:not(.hc) .type-bar .dock { gap: 2px; padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.type-bar .attach-btn, .type-bar .dock-btn, .app:not(.hc) .type-bar .dock-btn { width: 40px; height: 40px; min-width: 40px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--c-muted); transform: none; }
+.type-bar .attach-btn:hover, .app:not(.hc) .type-bar .dock-btn:hover:not(:disabled) { background: rgb(var(--k-778394) / .16); color: var(--c-text); }
+.app:not(.hc) .type-bar .dock-btn.on { color: var(--sky-text); }
+.type-bar .mic-btn, .type-bar .send-btn { width: 42px; height: 42px; min-height: 0; flex: none; display: grid; place-items: center; padding: 0; margin-left: 4px; border-radius: 50%; border: 0; color: #fff; background: rgb(var(--k-1268f5)) !important; box-shadow: none !important; }
+.type-bar .mic-btn.listening { background: #0F8A5F !important; }
+.type-bar .mic-btn:hover, .type-bar .send-btn:hover { filter: brightness(1.1); }
+.type-bar .attach-chip { order: -1; margin: 2px 4px; } .type-bar:has(.attach-chip)::before { content: ""; order: -1; flex-basis: 100%; height: 0; }
+.type-bar .send-flash { border-radius: 28px; }
+.ai-note { margin: 6px 0 0; font-size: .74rem; color: var(--c-muted); text-align: center; }
+
+/* nothing beside the chat: it stands in the middle. A picture or the camera brings the two columns back. */
+@media (min-width: 1100px) {
+  .robot-layout:not(.has-visual):not(:has(.vision-panel)) > div > .robot-view { width: 100%; }
+  .app:not(.hc) main.robot-layout:not(.has-visual):not(:has(.vision-panel)) { background: radial-gradient(ellipse 40% 50% at 50% 40%, rgb(var(--k-1268f5) / .13), transparent 70%), rgb(var(--k-05080d)); }
+  :root[data-theme="light"] .app:not(.hc) main.robot-layout:not(.has-visual):not(:has(.vision-panel)) { background: radial-gradient(ellipse 40% 50% at 50% 40%, #FFFFFF, transparent 72%), rgb(var(--k-f4f8ff)); }
+}
+.robot-layout > .robot-space { opacity: .35; }
+.robot-layout:has(.cap-user) > .robot-space { opacity: 0; transition: opacity .6s ease; }
+
+/* ---- status: a dot and a word until it is opened ---- */
+.system-panel:not(.open) { top: auto; width: auto; bottom: 14px; right: 16px; border-color: transparent; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; opacity: .8; }
+.system-panel:not(.open) .sp-head { padding: 0 4px; } .system-panel:not(.open) .sp-title { display: none; }
+@media (max-width: 1099px) { .system-panel:not(.open) { top: 8px; right: 8px; bottom: auto; } }
+
+/* ---- the whole conversation ---- */
+.chat .composer { gap: 4px; padding: 8px; border-radius: 22px; border: 1px solid rgb(var(--k-778394) / .3); }
+.chat .composer:focus-within { border-color: rgb(var(--k-778394) / .65); }
+.app:not(.hc) .chat .composer textarea { border: 0; background: none; box-shadow: none; outline: none; padding: 6px 8px; resize: none; }
+.composer-row { align-items: center; gap: 2px; }
+.app:not(.hc) .composer-row > button:not(.primary):not(.danger) { min-width: 36px; min-height: 36px; padding: 0 9px; border: 0; background: none; box-shadow: none; color: var(--c-muted); border-radius: 18px; }
+.app:not(.hc) .composer-row > button:not(.primary):not(.danger):hover, .app:not(.hc) .composer-row > button[aria-expanded="true"] { background: rgb(var(--k-778394) / .16); color: var(--c-text); }
+.composer-row .primary { border-radius: 18px; min-height: 36px; padding: 0 16px; }
+.composer-more { display: grid; gap: 8px; padding: 8px 6px 4px; border-top: 1px solid rgb(var(--k-778394) / .2); }
+.chat .composer .ai-note { margin: 2px 0 0; }
+
+/* ---- top bar ---- */
+.app:has(.robot-layout) .chips-row [data-testid="ai-chip"]:not(.cap-unavailable) { display: none; }   /* shown by the status dot */
+.look-btns { display: inline-flex; gap: inherit; align-items: center; }
+.side-links { display: none; }
+@media (max-width: 760px) {
+  .app:has(.robot-layout) .top { flex-wrap: nowrap; gap: 8px; }
+  .app:has(.robot-layout) .top :is(.app-links, .robot-id) { display: none; }
+  .app:has(.robot-layout) .top .chips-row { min-width: 0; overflow: hidden; flex-wrap: nowrap; }
+  .app:has(.robot-layout) .top .look-btns .studio-link { display: none; }
+  .side-links { display: flex; gap: 6px; overflow-x: auto; padding: 10px 10px 0; scrollbar-width: none; }
+  .side-links .btn { flex: none; min-height: 34px; padding: 0 10px; font-size: .85rem; gap: 6px; }
+}
+
+/* flat controls: none of the raised shading the other buttons have */
+.app:not(.hc) :is(.type-bar, .composer-row) :is(.attach-btn, .dock-btn, .mic-btn, .send-btn), .app:not(.hc) .composer-row > button, .app:not(.hc) .msg-acts button, .app:not(.hc) .system-panel:not(.open) .sp-toggle { background-image: none !important; box-shadow: none !important; }
+.app:not(.hc) .system-panel:not(.open) .sp-toggle { background: none; border: 0; }
+button[aria-label="Details"] .icon, button[aria-label="More options"] .icon { stroke-width: 3; }
+.messages .msg:not(:last-child) .msg-meta { min-height: 0; }
+/* the menu is a sheet of its own: the chat never shows through it */
+.app:not(.hc) .side.drawer { background: rgb(var(--k-07111f)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root[data-theme="light"] .app:not(.hc) .side.drawer { background: #FFFFFF; }
+.type-bar input#composer:focus, .type-bar input#composer:focus-visible, .chat .composer textarea:focus, .chat .composer textarea:focus-visible { outline: none !important; box-shadow: none !important; border: 0 !important; }   /* the bar around it shows the focus */
+.app.hc .type-bar:focus-within, .app.hc .chat .composer:focus-within { border-color: currentColor; outline: 2px solid currentColor; }
+.type-bar:focus-within, .chat .composer:focus-within { box-shadow: 0 0 0 1px rgb(var(--k-778394) / .5); }
+@media (max-width: 760px) { .side.drawer { height: auto; border-top: 0; } }
+:root[data-gpu="software"][data-theme="light"] .app:not(.hc) .top { background: rgb(var(--k-f4f8ff)); }
+.robot-view .captions > * { flex: none; }
+/* opened, it hangs from the top corner, clear of the input bar */
+.system-panel.open { top: 14px; right: 16px; bottom: auto; }

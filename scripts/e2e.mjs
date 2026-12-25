@@ -139,7 +139,7 @@ try {
   await page.route('**/api/chat', async (route) => { await new Promise((r) => setTimeout(r, 2500)); try { await route.continue(); } catch { /* aborted */ } });
   await page.locator('#composer').fill('hello there'); await page.locator('#composer').press('Enter');
   await page.waitForSelector('.msg.assistant.ms-sending');
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'Stop', exact: true }).click();
   await page.waitForTimeout(300);
   check('[A46] [A98] journey: interrupt a response — marked cancelled, never complete', await lastAssistant().evaluate((e) => e.classList.contains('ms-cancelled')));
   await page.unroute('**/api/chat');
@@ -180,7 +180,7 @@ try {
     check('[A118] deleting a skill asks in the app (no browser pop-up); "Keep it" leaves the skill in place', asked && await N((id) => !!nexus.registry.get(id), pid));
     await row.locator('button.name').click();
     const ttsOk = await N(() => nexus.companion.tts.supported);
-    const readBtn = await lastAssistant().getByRole('button', { name: 'read aloud', exact: true }).count();
+    const readBtn = await lastAssistant().getByRole('button', { name: 'Read this reply aloud', exact: true }).count();
     check('[A118] each finished reply has a "read aloud" control when speech voices exist (hidden when they do not)', ttsOk ? readBtn === 1 : readBtn === 0, `tts ${ttsOk}, button ${readBtn}`);
   }
 
@@ -531,7 +531,7 @@ try {
   check('[A72] [A73] research sources shown with title, provider and retrieval time; cited source marked', src.includes('Photosynthesis') && src.includes('wikipedia') && src.includes('retrieved') && src.includes('cited'));
   check('[A74] freshness label says the answer uses retrieved sources', (await llm.locator('.msg.assistant').last().locator('.fresh').textContent()).includes('source(s) retrieved'));
   check('[A53] model-suggested memory waits for consent in the UI', await llm.getByRole('group', { name: 'Memory suggestion' }).count() === 1 && await llm.evaluate(() => nexus.memory.active().length === 0));
-  check('[A80] "What changed?" disclosure available on the reply', await llm.locator('.msg.assistant').last().getByRole('button', { name: /What changed/ }).count() === 1);
+  check('[A80] the details (what changed) are available on the reply', await llm.locator('.msg.assistant').last().getByRole('button', { name: 'Details' }).count() === 1);
   const exprNow = await llm.evaluate(() => ({ cur: nexus.expressions.current(), req: nexus.expressions.requests.map((r) => `${r.source}:${r.id}:${r.priority}`) }));
   check('[A14] expression from the model head applied (curious), not thinking, after reply', exprNow.cur === 'curious', JSON.stringify(exprNow));
   check('[A42] the provider key never reaches the browser', !(await llm.evaluate(() => document.documentElement.outerHTML + JSON.stringify(nexus.companion.getSnapshot()))).includes('sk-e2e-mock-key'));
@@ -760,7 +760,7 @@ try {
   const found = await page.locator('.chat-list li').count();
   await page.getByLabel('Search chats').fill('');
   const userMsgs = await page.locator('.msg.user').count();
-  await page.locator('.quick-actions').getByRole('button', { name: /New chat/ }).click(); await page.waitForTimeout(300);
+  await page.getByTestId('new-chat-top').click(); await page.waitForTimeout(300);
   const cleared = await page.locator('.msg.user').count() === 0;
   await page.locator('.chat-list li').filter({ hasText: 'messages' }).first().locator('.chat-open').click(); await page.waitForTimeout(300);
   check('[A107] Chats: search finds a chat, "New chat" starts fresh, and an old chat reopens', found >= 1 && cleared && await page.locator('.msg.user').count() === userMsgs, `found ${found}, users ${userMsgs}`);
@@ -790,7 +790,7 @@ try {
     check('[A119] robot view is the default: the whole robot area is visible, voice controls only, no chat feed or side panel', f1.layout === 'robot' && f1.top >= 0 && f1.bottom <= f1.vh && f1.overflow <= 1 && !f1.feed && f1.mic && !(await rv.locator('aside.side').count()), JSON.stringify(f1));
     check('[A119] with a speech service configured, replies use the server voice and voice input uses server transcription', f1.voice === 'server' && f1.input === 'server', `${f1.voice} / ${f1.input}`);
     // spoken reply: real audio from the (mock) speech API; the mouth follows the audio level, including the silent gap
-    const samples = [];
+    const samples = []; if (!(await rv.locator('.system-panel.open').count())) await rv.locator('.sp-toggle').click();   // it starts folded to a dot
     await rv.keyboard.press('/'); await rv.waitForTimeout(250); await rv.keyboard.type('Please introduce yourself'); await rv.keyboard.press('Enter');
     for (let i = 0; i < 120; i++) { const v = await R(() => ({ st: nexus.companion.sm.state, mouth: nexus.engine.values['mouth.open'], lvl: nexus.engine.speech.levelMode, scope: document.querySelector('[data-testid=voice-scope-voice]')?.getAttribute('data-live') ?? null, panel: document.querySelector('[data-key=voice] .sp-status')?.textContent ?? '' })); samples.push(v); if (i > 10 && v.st === 'idle' && samples.some((x) => x.st === 'speaking')) break; await rv.waitForTimeout(40); }
     const sp = samples.filter((x) => x.st === 'speaking' && x.lvl);
@@ -856,6 +856,7 @@ try {
     await sp.goto(`${ORIGIN}/app`, { waitUntil: 'networkidle' }); await noBoot(sp);
     await sp.evaluate(async () => { await nexus.memory.updateSettings({ setupDone: true, layout: 'robot', reducedMotion: false }); nexus.companion.applySettings(); }); await sp.keyboard.press('Escape');
     await sp.waitForSelector('[data-testid=space-field]', { timeout: 8000 }).catch(() => {});
+    if (!(await sp.locator('.system-panel.open').count())) await sp.locator('.sp-toggle').click();   // it starts folded to a dot
     const geo = await sp.evaluate(() => { const c = document.querySelector('[data-testid=space-field]'); const r = c?.getBoundingClientRect(); const mic = document.querySelector('.mic-btn'); const m = mic?.getBoundingClientRect();
       return { has: !!c, pe: c && getComputedStyle(c).pointerEvents, hidden: c?.getAttribute('aria-hidden'), w: r?.width, vw: innerWidth, top: m ? document.elementFromPoint(m.x + m.width / 2, m.y + m.height / 2)?.closest('.mic-btn') === mic : false, hud: document.querySelector('[data-testid=system-panel]')?.textContent ?? '' }; });
     check('[A141] the space environment fills the robot page behind the robot, is decorative (aria-hidden, no pointer events) and never covers a control', geo.has && geo.pe === 'none' && geo.hidden === 'true' && geo.w >= geo.vw * 0.95 && geo.top, JSON.stringify({ ...geo, hud: undefined }));
