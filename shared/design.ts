@@ -4,7 +4,8 @@
  * every word stays editable and nothing depends on a drawing service. Text is escaped; pictures are PNG/JPEG data URLs.
  */
 import { z } from 'zod';
-import { inkOn, LookSchema } from './look';
+import { FreeSchema, freeFonts, freeToSvg, type Free, type FreeEl } from './free';
+import { fontInfo, inkOn, LookSchema } from './look';
 import { DECK_THEMES, ImageSchema, THEME_IDS, themeFor } from './deck';
 
 export const DESIGN_KINDS = ['poster', 'banner', 'infographic', 'flowchart', 'mindmap', 'process'] as const;
@@ -16,7 +17,7 @@ export const DESIGN_SIZES = {
 } as const;
 
 const S = (n: number) => z.string().max(n);
-const base = { id: S(40).default(''), title: S(120).default(''), theme: z.enum(THEME_IDS).default('midnight'), accent: z.string().regex(/^[0-9A-Fa-f]{6}$/).optional(), look: LookSchema.optional(), image: ImageSchema.optional() };
+const base = { id: S(40).default(''), title: S(120).default(''), theme: z.enum(THEME_IDS).default('midnight'), accent: z.string().regex(/^[0-9A-Fa-f]{6}$/).optional(), look: LookSchema.optional(), /** arranged freely instead of by the ready-made layout */ free: FreeSchema.optional(), image: ImageSchema.optional() };
 const FLOW_SHAPES = ['start', 'process', 'decision', 'io', 'end'] as const;
 export const DesignSchema = z.discriminatedUnion('kind', [
   z.object({ ...base, kind: z.literal('poster'), size: z.enum(['a4', 'square']).default('a4'), headline: S(80).min(1), subhead: S(140).default(''), body: S(400).default(''), details: z.array(S(80).min(1)).max(4).default([]), cta: S(40).default(''), footer: S(80).default('') }).strict(),
@@ -55,7 +56,11 @@ export function fit(text: string, width: number, height: number, max: number, mi
   const l = wrap(text, width, min, bold); const n = Math.max(1, Math.floor(height / (min * lh)));
   return { size: min, lines: l.length > n ? [...l.slice(0, n - 1), `${l[n - 1].slice(0, Math.max(1, l[n - 1].length - 1))}…`] : l };
 }
-const FONT = "Inter, 'Segoe UI', Arial, Helvetica, sans-serif";
+const PLAIN = "Inter, 'Segoe UI', Arial, Helvetica, sans-serif";
+/** the font of the design being drawn (set by designToSvg) */
+let FONT = PLAIN;
+const designFont = (d: Design) => { const f = d.look?.headFont ?? d.look?.bodyFont; return f ? fontInfo(f).css : PLAIN; };
+export const designFonts = (d: Design) => [...new Set([d.look?.headFont, d.look?.bodyFont, ...(d.free ? freeFonts(d.free) : [])].filter((f): f is string => !!f && !fontInfo(f).pdf))];
 type TextOpt = { size: number; color: string; bold?: boolean; anchor?: 'start' | 'middle' | 'end'; lh?: number; weight?: number; italic?: boolean; spacing?: number; upper?: boolean };
 function text(x: number, y: number, lines: string[], o: TextOpt): string {
   const lh = o.size * (o.lh ?? 1.18);
@@ -268,11 +273,27 @@ function flowchart(d: DesignOf<'flowchart'>): string {
 }
 
 /** The whole design as a standalone SVG document. */
-export function designToSvg(d: Design): { svg: string; width: number; height: number } {
+/** `fontCss`: @font-face rules with the fonts inside, so the picture keeps them wherever it is opened */
+export function designToSvg(d: Design, fontCss = ''): { svg: string; width: number; height: number } {
   const [width, height] = designSize(d);
-  const body = d.kind === 'poster' ? poster(d) : d.kind === 'banner' ? banner(d) : d.kind === 'infographic' ? infographic(d) : d.kind === 'process' ? processDiagram(d) : d.kind === 'mindmap' ? mindmap(d) : flowchart(d);
+  FONT = designFont(d);
+  const body = d.free ? freeToSvg(d.free, palette(d), width, height, d.image?.data) : d.kind === 'poster' ? poster(d) : d.kind === 'banner' ? banner(d) : d.kind === 'infographic' ? infographic(d) : d.kind === 'process' ? processDiagram(d) : d.kind === 'mindmap' ? mindmap(d) : flowchart(d);
   const label = esc(d.title || (d.kind === 'poster' || d.kind === 'banner' || d.kind === 'infographic' ? d.headline : d.kind === 'mindmap' ? d.center : DESIGN_KIND_LABEL[d.kind]));
-  return { width, height, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}"><title>${label}</title>${body}</svg>` };
+  return { width, height, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}"><title>${label}</title>${fontCss ? `<style>${fontCss}</style>` : ''}${body}</svg>` };
+}
+
+/** a poster or banner as free elements, to arrange by hand (null: the other kinds are rearranged by the AI first) */
+export function designToFree(d: Design): Free | null {
+  if (d.free) return d.free; if (d.kind !== 'poster' && d.kind !== 'banner') return null;
+  const wide = d.kind === 'banner', pic = !!d.image; const els: FreeEl[] = [];
+  const say = (y: number, h: number, text: string, size: number, color: string, bold = false) => { if (text) els.push({ t: 'text', x: 7, y, w: pic && wide ? 48 : 86, h, text, size, color, font: 'head', bold, italic: false, align: 'left', valign: 'top', list: 'none' }); };
+  if (pic) els.push({ t: 'image', ...(wide ? { x: 60, y: 10, w: 33, h: 80 } : { x: 7, y: 6, w: 86, h: 34 }), r: 2 });
+  const y0 = wide ? 19 : pic ? 47 : 16;
+  els.push({ t: 'rect', x: 7, y: y0 - 4, w: 9, h: wide ? 1.4 : 0.6, fill: 'accent', lineW: 0, r: 0.4, o: 1 });
+  say(y0, wide ? 36 : 20, d.headline, wide ? 13 : 9.5, 'onCover', true); say(y0 + (wide ? 38 : 21), wide ? 14 : 6, d.subhead, wide ? 5.5 : 3.8, 'onCover', true);
+  if (d.kind === 'poster') { if (!pic) say(y0 + 29, 14, d.body, 2.8, 'onCover'); say(pic ? 75 : 74, 9, d.details.join('\n'), 2.8, 'onCover', true); say(95, 3, d.footer, 1.9, 'onCover'); }
+  if (d.cta) { const b = { x: 7, y: wide ? 76 : 86, w: wide ? 24 : 34, h: wide ? 14 : 6 }; els.push({ t: 'rect', ...b, fill: 'accent', lineW: 0, r: 4, o: 1 }, { t: 'text', ...b, text: d.cta, size: wide ? 5 : 3, color: 'onAccent', font: 'head', bold: true, italic: false, align: 'center', valign: 'middle', list: 'none' }); }
+  return { bg: 'cover', els };
 }
 
 /* ------------------------------------------------------------------ AI brief, requests and commands */

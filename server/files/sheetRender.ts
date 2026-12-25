@@ -4,11 +4,11 @@
  * DrawingML parts, since the spreadsheet library has no chart support). Built in memory; nothing is stored.
  */
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { checkFormula, colLetter, computeSheet, isNumericType, parseFormula, toExcel, totalMode, type Book, type Cell, type Column, type Rule, type Sheet } from '../../shared/sheetBook';
+import { checkFormula, colLetter, computeSheet, isNumericType, sheetInks, parseFormula, toExcel, totalMode, type Book, type Cell, type Column, type Rule, type Sheet } from '../../shared/sheetBook';
 
-const BLUE = '1E40AF', HEAD = '0B1530', MISSING = 'FFF7D6';
+const MISSING = 'FFF7D6';
 const RULE_STYLE: Record<Rule['color'], { fill: string; font: string }> = { red: { fill: 'FDE2E1', font: 'B42318' }, green: { fill: 'DCFCE7', font: '166534' }, amber: { fill: 'FEF3C7', font: '92400E' }, blue: { fill: 'DBEAFE', font: '1E40AF' } };
-const CHART_COLOURS = ['2563EB', '0EA5E9', 'F59E0B', '10B981', '8B5CF6', 'EF4444', '64748B', 'EC4899', '14B8A6', 'A3A3A3', '6366F1', 'F97316'];
+const PALETTE = ['2563EB', '0EA5E9', 'F59E0B', '10B981', '8B5CF6', 'EF4444', '64748B', 'EC4899', '14B8A6', 'A3A3A3', '6366F1', 'F97316'];
 const quote = (name: string) => `'${name.replace(/'/g, "''")}'`;
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -30,6 +30,7 @@ const asDate = (v: Cell): Date | Cell => {
 export async function bookToXlsx(book: Book): Promise<Buffer> {
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook(); wb.creator = 'NEXUS'; wb.title = book.title; wb.created = new Date();
+  const k0 = sheetInks(book.style); const font = book.style?.font ? { name: book.style.font } : {}; const ink = { color: { argb: `FF${k0.ink}` } }; const styled = !!book.style; const solid = (h: string) => ({ type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: `FF${h}` } });
   const charts: { sheetNo: number; sheet: Sheet; values: Cell[][] }[] = [];
   book.sheets.forEach((sh, sheetIdx) => {
     const ws = wb.addWorksheet(sh.name, { views: [{ state: 'frozen', ySplit: 1 }] });
@@ -37,8 +38,8 @@ export async function bookToXlsx(book: Book): Promise<Buffer> {
     const colOf = (name: string) => sh.columns.findIndex((c) => c.name.toLowerCase() === name.toLowerCase());
     const trees = sh.columns.map((c, k) => { if (!c.formula || checkFormula(sh, k, c.formula)) return null; try { return parseFormula(c.formula); } catch { return null; } });
     const head = ws.addRow(sh.columns.map((c) => c.name));
-    head.font = { bold: true, color: { argb: 'FFFFFFFF' } }; head.alignment = { vertical: 'middle' }; head.height = 20;
-    head.eachCell((cell) => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${HEAD}` } }; });
+    head.font = { bold: true, ...font, color: { argb: `FF${k0.onHead}` } }; head.alignment = { vertical: 'middle' }; head.height = 20;
+    head.eachCell((cell) => { cell.fill = solid(k0.head); });
     values.forEach((r, ri) => {
       const row = ws.getRow(ri + 2);
       sh.columns.forEach((c, k) => {
@@ -47,7 +48,9 @@ export async function bookToXlsx(book: Book): Promise<Buffer> {
         else { const v = c.type === 'date' ? asDate(r[k]) : r[k]; cell.value = v === null || v === '' ? null : (v as never); }
         cell.numFmt = numFmt(c);
         if (isNumericType(c.type) && !trees[k] && (sh.rows[ri][k] === null || sh.rows[ri][k] === undefined || sh.rows[ri][k] === '')) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${MISSING}` } };
-        if (ri % 2 === 1 && !cell.fill) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF6F8FB' } };
+        const waiting = !!cell.fill;
+        if (!waiting && (ri % 2 === 1 || book.style?.paper)) cell.fill = solid(ri % 2 === 1 ? k0.band : k0.paper);
+        if (styled) cell.font = { ...font, ...(waiting ? {} : ink) };
       });
       row.commit();
     });
@@ -61,7 +64,7 @@ export async function bookToXlsx(book: Book): Promise<Buffer> {
         row.getCell(k + 1).value = { formula: mode === 'sum' ? `SUM(${L}2:${L}${last})` : `IFERROR(AVERAGE(${L}2:${L}${last}),"")`, result } as never;
         row.getCell(k + 1).numFmt = numFmt(c);
       });
-      row.font = { bold: true }; row.eachCell((cell) => { cell.border = { top: { style: 'thin', color: { argb: `FF${BLUE}` } } }; });
+      row.font = { bold: true, ...(styled ? { ...font, ...ink } : {}) }; row.eachCell((cell) => { cell.border = { top: { style: 'thin', color: { argb: `FF${k0.accent}` } } }; if (book.style?.paper) cell.fill = solid(k0.paper); });
       row.commit();
     }
     // conditional formatting on each rule's column (data rows only)
@@ -93,13 +96,14 @@ export async function bookToXlsx(book: Book): Promise<Buffer> {
   });
   if (book.summary) summarySheet(wb, book);
   const raw = new Uint8Array(await wb.xlsx.writeBuffer() as ArrayBuffer);
-  return Buffer.from(charts.length ? addCharts(raw, charts) : raw);
+  return Buffer.from(charts.length ? addCharts(raw, charts, book.style?.accent ?? book.style?.head) : raw);
 }
 
 function summarySheet(wb: import('exceljs').Workbook, book: Book) {
   const ws = wb.addWorksheet('Summary', { views: [{ state: 'frozen', ySplit: 1 }] });
   const head = ws.addRow(['Sheet', 'Column', 'Sum', 'Average', 'Minimum', 'Maximum', 'Count', 'Missing']);
-  head.font = { bold: true, color: { argb: 'FFFFFFFF' } }; head.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${BLUE}` } }; });
+  const k0 = sheetInks(book.style); const st = !!book.style;
+  head.font = { bold: true, ...(book.style?.font ? { name: book.style.font } : {}), color: { argb: `FF${st ? k0.onHead : 'FFFFFF'}` } }; head.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: `FF${st ? k0.head : '1E40AF'}` } }; });
   let any = false;
   for (const sh of book.sheets) {
     const values = computeSheet(sh); const n = sh.rows.length; if (!n) continue;
@@ -120,7 +124,8 @@ function summarySheet(wb: import('exceljs').Workbook, book: Book) {
 }
 
 /* ------------------------------------------------------------------ native charts (DrawingML) */
-function chartXml(sh: Sheet, values: Cell[][]): string {
+function chartXml(sh: Sheet, values: Cell[][], first?: string): string {
+  const CHART_COLOURS = first ? [first, ...PALETTE.filter((c) => c !== first)] : PALETTE;
   const ch = sh.chart!; const n = sh.rows.length; const ref = (k: number, a: number, b: number) => `${quote(sh.name)}!$${colLetter(k)}$${a}:$${colLetter(k)}$${b}`;
   const li = sh.columns.findIndex((c) => c.name === ch.label);
   const vi = ch.values.map((v) => sh.columns.findIndex((c) => c.name === v)).filter((k) => k >= 0).slice(0, ch.type === 'pie' ? 1 : 4);
@@ -145,20 +150,20 @@ function chartXml(sh: Sheet, values: Cell[][]): string {
   }
   const title = ch.title || (ch.type === 'pie' ? sh.columns[vi[0]]?.name : vi.map((k) => sh.columns[k].name).join(' and ')) || sh.name;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1300" b="1"><a:solidFill><a:srgbClr val="${HEAD}"/></a:solidFill></a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="1300" b="1"><a:solidFill><a:srgbClr val="${HEAD}"/></a:solidFill></a:rPr><a:t>${xml(title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>${plot}</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart><c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:chartSpace>`;
+<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1300" b="1"><a:solidFill><a:srgbClr val="0B1530"/></a:solidFill></a:defRPr></a:pPr><a:r><a:rPr lang="en-US" sz="1300" b="1"><a:solidFill><a:srgbClr val="0B1530"/></a:solidFill></a:rPr><a:t>${xml(title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>${plot}</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart><c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:chartSpace>`;
 }
 const drawingXml = (fromCol: number) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${fromCol}</xdr:col><xdr:colOff>152400</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${fromCol + 8}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>20</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Chart 1" descr="Chart of the table"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`;
 const AFTER_DRAWING = ['<legacyDrawing', '<legacyDrawingHF', '<drawingHF', '<picture', '<oleObjects', '<controls', '<webPublishItems', '<tableParts', '<extLst', '</worksheet>'];
 
 /** Adds a chart part, a drawing and their relationships for each sheet that asks for a chart. */
-function addCharts(raw: Uint8Array, list: { sheetNo: number; sheet: Sheet; values: Cell[][] }[]): Uint8Array {
+function addCharts(raw: Uint8Array, list: { sheetNo: number; sheet: Sheet; values: Cell[][] }[], first?: string): Uint8Array {
   const z = unzipSync(raw);
   let types = strFromU8(z['[Content_Types].xml']);
   list.forEach(({ sheetNo, sheet, values }, j) => {
     const no = j + 1; const sheetPath = `xl/worksheets/sheet${sheetNo}.xml`; const relsPath = `xl/worksheets/_rels/sheet${sheetNo}.xml.rels`;
     if (!z[sheetPath]) return;
-    z[`xl/charts/chart${no}.xml`] = strToU8(chartXml(sheet, values));
+    z[`xl/charts/chart${no}.xml`] = strToU8(chartXml(sheet, values, first));
     z[`xl/drawings/drawing${no}.xml`] = strToU8(drawingXml(sheet.columns.length + 1));
     z[`xl/drawings/_rels/drawing${no}.xml.rels`] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${no}.xml"/></Relationships>`);
     const rid = `rIdNexusDrawing${no}`;

@@ -3,6 +3,7 @@
  * a real .docx, .xlsx, .pptx or .pdf file. Validated at every boundary; nothing in it is executed.
  */
 import { z } from 'zod';
+import { FONT_NAME } from './look';
 
 export const DOC_FORMATS = ['docx', 'xlsx', 'pptx', 'pdf'] as const;
 export type DocFormat = (typeof DOC_FORMATS)[number];
@@ -33,6 +34,8 @@ export const DocStyleSchema = z.object({
   kind: z.enum(DOC_KINDS).default('general'),
   font: z.enum(['sans', 'serif']).default('sans'),
   accent: z.string().regex(/^[0-9A-Fa-f]{6}$/).default('1E40AF'),
+  /** any font by name, and the colours of the text and the paper */
+  face: z.string().regex(FONT_NAME).optional(), ink: z.string().regex(/^[0-9A-Fa-f]{6}$/).optional(), paper: z.string().regex(/^[0-9A-Fa-f]{6}$/).optional(),
   header: Text(120).default(''),
   footer: Text(120).default(''),
   pageNumbers: z.boolean().default(true),

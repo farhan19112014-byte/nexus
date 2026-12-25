@@ -5,6 +5,9 @@
  */
 import { convertSlide, DeckSchema, tidyDeck, deckFileName, exportIssues, isPresentationRequest, newId, parseDeckCommand, requestedSlideCount, slideRef, slideTexts, themeFor, THEME_IDS,
   type Deck, type DeckBrief, type Layout, type Outline, type OutlineSlide, type Slide } from '../../shared/deck';
+import { asksForDesign, type Free } from '../../shared/free';
+import { SLIDE_H, SLIDE_W, slideToFree } from '../../shared/deckLayout';
+import { needFont } from './fonts';
 import { COLOUR_PARTS, contrast, forSlide, lookForTopic, lookInRequest, nextLook, parseLook, type Look, type SlideLook } from '../../shared/look';
 import { saveBlob, studioPost, StudioError } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
@@ -30,6 +33,9 @@ export async function deckFile(deck: Deck, format: 'pptx' | 'pdf'): Promise<Blob
   if (!r.ok) { const j = await r.json().catch(() => ({})) as { error?: string; issues?: string[] }; throw new StudioError(`${j.error ?? 'The file could not be created.'}${j.issues?.length && !j.error?.includes(j.issues[0]) ? ` — ${j.issues[0]}` : ''}`); }
   return r.blob();
 }
+
+/** the first chosen font that cannot be loaded, if any */
+export const missingFont = async (l: { headFont?: string; bodyFont?: string }) => { for (const f of new Set([l.headFont, l.bodyFont])) if (f && !(await needFont(f))) return f; return null; };
 
 export class DeckController {
   /** a look chosen before there are any slides (while the outline is being agreed) */
@@ -102,6 +108,7 @@ export class DeckController {
 
   async regenerate(i: number, instruction = '', layout?: Layout, fresh = false) {
     const d = this.s.deck; if (!d) return;
+    if (d.slides[i]?.free && !fresh && !layout) return this.redesign(instruction || 'Improve this slide.', i);   // words and design change together
     const brief = { prompt: this.s.brief.prompt || d.title, audience: d.audience, purpose: d.purpose, source: this.s.brief.source, sourceName: this.s.brief.sourceName };
     const r = await this.run(fresh ? 'Writing the new slide' : `Rewriting slide ${i + 1}`, () => studioPost<{ slide: Slide }>('/api/create/deck/slide', { brief, deckTitle: d.title, titles: d.slides.map((s) => s.title || s.layout), index: i, slide: d.slides[i], instruction, ...(layout ? { layout } : {}), fresh }, 90_000));
     if (!r) return;
@@ -124,7 +131,7 @@ export class DeckController {
         const outline = part.length > 1 ? part : [...part, { title: 'End', layout: 'closing' as const, intent: '' }];
         const r = await studioPost<{ slides: Slide[] }>('/api/create/deck/slides', { brief, outline: { title: d.title, subtitle: d.subtitle, slides: outline }, from: from - base, to: to - base }, 150_000);
         all.push(...r.slides.map((s, k): Slide => {
-          const old = d.slides[from + k];
+          const old = d.slides[from + k]; if (old.free) return old;   // rewritten below, in its own design
           // figures the deck already holds are kept as they are; only the words around them change
           if (old.layout === 'chart' || old.layout === 'table' || old.layout === 'stats') return { ...old, title: s.title || old.title, notes: s.notes || old.notes };
           return { ...s, id: old.id, ...(old.image ? { image: old.image } : {}), ...(old.look ? { look: old.look } : {}) };
@@ -134,6 +141,7 @@ export class DeckController {
     });
     if (!ok) return;
     this.edit((x) => ({ ...x, slides: all }));
+    for (const [i, s] of all.entries()) if (s.free && !this.s.error) await this.redesign(`Keep the design. Change only the words: ${instruction}`, i);
     this.say('Every slide is rewritten.');
   }
 
@@ -168,10 +176,32 @@ export class DeckController {
       return { ...d, look: { ...kept, ...p }, slides };
     });
   }
+  /* ---- free design: anything anywhere, by describing it or by hand */
+  setFree(i: number, free: Free | null) { this.edit((d) => ({ ...d, slides: d.slides.map((s, k) => { if (k !== i) return s; const { free: _f, ...rest } = s; return (free ? { ...rest, free } : rest) as Slide; }) })); }
+  /** the AI rearranges one slide, or every slide in one visual language */
+  async redesign(instruction: string, slide: number | null) {
+    const d = this.s.deck; if (!d) return; const idx = slide === null ? d.slides.map((_, k) => k) : [slide]; const n = d.slides.length;
+    this.ctl = new AbortController(); const out = new Map<number, Free>(); let match: Free | null = null;
+    const ok = await this.run('Designing', async () => {
+      for (let k = 0; k < idx.length; k += 2) {
+        if (this.ctl?.signal.aborted) throw Object.assign(new Error('stopped'), { name: 'AbortError' });
+        const part = idx.slice(k, k + 2); this.set({ progress: { done: k, total: idx.length }, busy: `Designing slide${part.length > 1 ? `s ${part[0] + 1} and ${part[1] + 1}` : ` ${part[0] + 1}`}${idx.length > 1 ? ` of ${n}` : ''}` });
+        const r: { designs: Free[] } = await studioPost('/api/create/free', { what: 'slide', ratio: SLIDE_W / SLIDE_H, title: d.title, instruction: instruction.slice(0, 500), theme: d.theme, look: { ...(d.accent ? { accent: d.accent } : {}), ...d.look, ...(part.length === 1 ? d.slides[part[0]].look : {}) }, first: part[0] + 1, total: n, match,
+          items: part.map((i) => { const s = d.slides[i]; return { content: slideTexts(s).join('\n').slice(0, 5000), current: slideToFree(s, d, i + 1, n), image: !!s.image, data: s.layout === 'chart' ? 'chart' : s.layout === 'table' ? 'table' : null }; }) }, 120_000);
+        part.forEach((i, j) => out.set(i, r.designs[j])); match ??= r.designs.at(-1)!;
+      }
+      return true;
+    });
+    if (!ok) return;
+    this.edit((x) => ({ ...x, slides: x.slides.map((s, k) => (out.has(k) ? ({ ...s, free: out.get(k)! } as Slide) : s)) }), slide ?? undefined);
+    this.say(slide === null ? 'Every slide has a new design.' : `Slide ${slide + 1} has a new design.`);
+  }
   resetSlideLook(i: number) { this.edit((d) => ({ ...d, slides: d.slides.map((s, k) => (k === i ? plainSlide(s) : s)) })); }
   /** "black background with gold headings", "make slide 3 red", "a different colour": true when the words were about the look */
-  restyle(text: string): boolean {
+  async restyle(text: string): Promise<boolean> {
     const d = this.s.deck; const c = parseLook(text); if (!d || !c) return false;
+    const font = await missingFont(c.look); if (font) { this.set({ error: `I couldn't find a font called “${font}”. Try its exact name from fonts.google.com.` }); return true; }
+    if (c.grow) c.look.scale = Math.min(1.8, Math.max(0.5, (d.look?.scale ?? 1) * c.grow));
     if (c.shuffle) { const n = nextLook(themeFor(d.theme, d.accent, d.look).dark); this.setLook(n.look, { whole: true }); this.say(`Changed the colours to ${n.name}. Say “another colour” for the next one, or name the colours you want.`); return true; }
     const i = c.look.cover && !c.look.page ? null : slideRef(text, d);
     if (i !== null) { const l = forSlide(c); if (Object.keys(l).length) { this.setLook(l, { slide: i, whole: c.whole }); this.select(i); this.say(`Slide ${i + 1}: ${c.say.charAt(0).toLowerCase()}${c.say.slice(1)}`); return true; } }
@@ -218,7 +248,11 @@ export class DeckController {
       return '';
     }
     if (!c) return '';
-    if (this.restyle(t)) return '';
+    if (await this.restyle(t)) return '';
+    // where things go, and slides with a design of their own, are for the free design
+    const own = 'index' in c && !!d.slides[c.index]?.free;
+    if ((c.kind === 'unknown' || c.kind === 'regenerate') && (asksForDesign(t) || own)) { await this.redesign(t, slideRef(t, d)); return ''; }
+    if (c.kind === 'layout' && own) this.setFree(c.index, null);
     switch (c.kind) {
       case 'theme': this.setTheme(c.theme); this.say(`Switched to the ${c.theme} theme.`); return '';
       case 'accent': this.setAccent(c.accent); this.say('Changed the accent colour.'); return '';

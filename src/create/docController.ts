@@ -6,7 +6,8 @@ import { DOC_KIND_LABEL, DocDraftSchema, defaultStyle, docFileName, docPlacehold
   type DocBrief, type DocDraft, type DocKind, type DocPlan, type DocSection } from '../../shared/docDraft';
 import { DocSpecSchema, type DocStyle } from '../../shared/docSpec';
 import { newId } from '../../shared/deck';
-import { parseLook } from '../../shared/look';
+import { nextLook, parseLook } from '../../shared/look';
+import { missingFont } from './deckController';
 import { saveBlob, studioPost, StudioError } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
 import { creations, debouncedSave } from './store';
@@ -149,6 +150,17 @@ export class DocController {
     this.set({ doc: p.data, brief: data.brief ?? { ...emptyBrief(), prompt: p.data.title, kind: p.data.style.kind }, plan: null, phase: 'doc', selected: 0, artifactId: id, error: null, note: null, rev: this.s.rev + 1 });
   }
 
+  /** "blue headings", "cream paper", "use the Lora font": true when the words were about the look */
+  async restyle(text: string): Promise<boolean> {
+    const c = parseLook(text); const st = this.s.doc?.style; if (!st || !c) return false;
+    const font = await missingFont(c.look); if (font) { this.set({ error: `I couldn't find a font called “${font}”. Try its exact name from fonts.google.com.` }); return true; }
+    const l = c.shuffle ? nextLook(st.accent).look : c.look; const p: Partial<DocStyle> = {};
+    const main = l.head ?? l.accent ?? (c.whole || c.shuffle ? l.cover : undefined); if (main && main !== 'FFFFFF') p.accent = main;
+    if (!c.whole && !c.shuffle && l.page) p.paper = l.page; if (c.whole && c.colours !== 1 && l.page && l.page !== 'FFFFFF') p.paper = l.page;
+    if (l.text) p.ink = l.text; if (l.bodyFont ?? l.headFont) p.face = l.bodyFont ?? l.headFont;
+    if (!Object.keys(p).length) return false;
+    this.setStyle(p); this.say(c.shuffle ? 'Changed the colours.' : c.say); return true;
+  }
   /* -------------------------------------------------------------- voice / text */
   /** kind, length and tone as a request implies them */
   briefFrom(t: string) {
@@ -168,8 +180,7 @@ export class DocController {
       return '';
     }
     if (!c) return '';
-    const lk = parseLook(t); const colour = lk?.look.head ?? lk?.look.accent ?? lk?.look.cover ?? lk?.look.text;
-    if (colour && colour !== 'FFFFFF') { this.setStyle({ accent: colour }); this.say('Changed the heading colour.'); return ''; }
+    if (await this.restyle(t)) return '';
     switch (c.kind) {
       case 'export': await this.exportFile(c.format); return '';
       case 'font': this.setStyle({ font: c.font }); this.say(`Switched to ${c.font === 'serif' ? 'a serif' : 'a sans-serif'} font.`); return '';

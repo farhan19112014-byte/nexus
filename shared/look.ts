@@ -7,27 +7,28 @@ import { z } from 'zod';
 
 const HEX = /^[0-9A-Fa-f]{6}$/;
 const Hex = z.string().regex(HEX).transform((s) => s.toUpperCase());
-/** `pdf`: a font every PDF reader has; the others are files in server/assets/fonts, embedded in the PDF */
-export const LOOK_FONTS = [
+export interface FontInfo { id: string; label: string; css: string; /** how wide it runs compared with Arial */ wide: number; /** a font every PDF reader has; any other is loaded and embedded */ pdf?: 'sans' | 'serif' | 'mono' }
+const web = (id: string, label: string, wide = 1.05, fallback = 'Arial, sans-serif'): FontInfo => ({ id, label: `${id} — ${label}`, css: `'NX ${id}', ${fallback}`, wide });
+/** the first choices in menus. Any other Google Font can be used by its name. */
+export const LOOK_FONTS: FontInfo[] = [
   { id: 'Arial', label: 'Arial — plain', css: 'Arial, Helvetica, sans-serif', pdf: 'sans', wide: 1 },
-  { id: 'Poppins', label: 'Poppins — modern', css: '"NX Poppins", Arial, sans-serif', file: 'Poppins', wide: 1.12 },
-  { id: 'Montserrat', label: 'Montserrat — bold and clean', css: '"NX Montserrat", Arial, sans-serif', file: 'Montserrat', wide: 1.16 },
-  { id: 'Oswald', label: 'Oswald — tall and strong', css: '"NX Oswald", Arial, sans-serif', file: 'Oswald', wide: 0.9 },
-  { id: 'Times New Roman', label: 'Times — formal', css: '"Times New Roman", Times, serif', pdf: 'serif', wide: 0.95 },
-  { id: 'Playfair Display', label: 'Playfair — elegant', css: '"NX Playfair", Georgia, serif', file: 'PlayfairDisplay', wide: 1.04 },
-  { id: 'Lora', label: 'Lora — warm serif', css: '"NX Lora", Georgia, serif', file: 'Lora', wide: 1.05 },
-  { id: 'Courier New', label: 'Courier — typewriter', css: '"Courier New", Courier, monospace', pdf: 'mono', wide: 1.22 },
-  { id: 'Caveat', label: 'Caveat — handwritten', css: '"NX Caveat", "Comic Sans MS", cursive', file: 'Caveat', wide: 0.85 },
-] as const;
-export type LookFont = (typeof LOOK_FONTS)[number]['id'];
-const FONT_IDS = LOOK_FONTS.map((f) => f.id) as [LookFont, ...LookFont[]];
-export const fontInfo = (id: string) => LOOK_FONTS.find((f) => f.id === id);
+  web('Poppins', 'modern', 1.12), web('Montserrat', 'bold and clean', 1.16), web('Oswald', 'tall and strong', 0.9),
+  { id: 'Times New Roman', label: 'Times — formal', css: "'Times New Roman', Times, serif", pdf: 'serif', wide: 0.95 },
+  web('Playfair Display', 'elegant', 1.04, 'Georgia, serif'), web('Lora', 'warm serif', 1.05, 'Georgia, serif'),
+  { id: 'Courier New', label: 'Courier — typewriter', css: "'Courier New', Courier, monospace", pdf: 'mono', wide: 1.22 },
+  web('Caveat', 'handwritten', 0.85, 'cursive'),
+];
+/** suggestions while typing a font's name; the ones after "Hind" also have Hindi letters */
+export const MORE_FONTS = ['Roboto', 'Open Sans', 'Lato', 'Inter', 'Nunito', 'Raleway', 'Work Sans', 'DM Sans', 'Rubik', 'Quicksand', 'Comfortaa', 'Josefin Sans', 'Bebas Neue', 'Anton', 'Archivo Black', 'Righteous', 'Orbitron', 'Audiowide', 'Press Start 2P', 'Bangers', 'Fredoka', 'Lobster', 'Pacifico', 'Dancing Script', 'Great Vibes', 'Satisfy', 'Shadows Into Light', 'Patrick Hand', 'Indie Flower', 'Permanent Marker', 'Merriweather', 'EB Garamond', 'Cormorant Garamond', 'Libre Baskerville', 'DM Serif Display', 'Abril Fatface', 'Cinzel', 'Bitter', 'Roboto Slab', 'Space Grotesk', 'Space Mono', 'JetBrains Mono', 'Special Elite', 'Creepster', 'Monoton', 'Hind', 'Mukta', 'Baloo 2', 'Kalam', 'Khand', 'Rajdhani', 'Teko', 'Laila', 'Martel', 'Yatra One', 'Rozha One', 'Tiro Devanagari Hindi', 'Noto Sans Devanagari', 'Noto Serif Devanagari'];
+export const FONT_NAME = /^[A-Za-z][A-Za-z0-9 ]{1,39}$/;
+export type LookFont = string;
+export const fontInfo = (id: string): FontInfo => LOOK_FONTS.find((f) => f.id === id) ?? (id === 'Calibri' ? { ...LOOK_FONTS[0], id } : id === 'Cambria' ? { ...LOOK_FONTS[4], id } : FONT_NAME.test(id) ? web(id, 'Google Font', 1.08) : LOOK_FONTS[0]);
 
 export const COLOUR_PARTS = ['cover', 'page', 'head', 'text', 'accent', 'accent2'] as const;
 export type ColourPart = (typeof COLOUR_PARTS)[number];
 export const PART_LABEL: Record<ColourPart, string> = { cover: 'Cover', page: 'Background', head: 'Headings', text: 'Text', accent: 'Accent', accent2: 'Second accent' };
 const colours = { cover: Hex.optional(), page: Hex.optional(), head: Hex.optional(), text: Hex.optional(), accent: Hex.optional(), accent2: Hex.optional() };
-export const LookSchema = z.object({ ...colours, headFont: z.enum(FONT_IDS).optional(), bodyFont: z.enum(FONT_IDS).optional(), shapes: z.boolean().optional() }).strict();
+export const LookSchema = z.object({ ...colours, headFont: z.string().regex(FONT_NAME).optional(), bodyFont: z.string().regex(FONT_NAME).optional(), shapes: z.boolean().optional(), /** text size, 1 = as designed */ scale: z.number().min(0.5).max(1.8).optional() }).strict();
 export type Look = z.infer<typeof LookSchema>;
 /** one slide can have its own colours; fonts belong to the whole deck */
 export const SlideLookSchema = z.object(colours).strict();
@@ -109,7 +110,7 @@ function colourOf(shade: string | undefined, name: string | undefined, h: string
 const TARGETS: [ColourPart, RegExp][] = [
   ['cover', /\b(cover|title slide|first slide|title page|front page|front slide|cover slide)\b/], ['head', /\b(headings?|titles?|headers?|headlines?)\b/],
   ['accent2', /\b(second(?:ary)? (?:accent|colou?r))\b/], ['accent', /\b(accents?|highlights?|numbers?|circles?|lines?|icons?|shapes?|buttons?|bullets?)\b/],
-  ['page', /\b(back ?grounds?|bg|backdrop|pages?)\b/], ['text', /\b(texts?|words?|letters?|writing|body|fonts?)\b/],
+  ['page', /\b(back ?grounds?|bg|backdrop|pages?|papers?|cells?)\b/], ['text', /\b(texts?|words?|letters?|writing|body|fonts?)\b/],
 ];
 const FONT_WORDS: [RegExp, LookFont][] = [
   [/\bpoppins\b/, 'Poppins'], [/\bmontserrat\b/, 'Montserrat'], [/\boswald\b/, 'Oswald'], [/\bplayfair(?: display)?\b/, 'Playfair Display'], [/\blora\b/, 'Lora'], [/\bcaveat\b/, 'Caveat'], [/\btimes(?: new roman)?\b/, 'Times New Roman'], [/\bcourier(?: new)?\b/, 'Courier New'], [/\b(arial|helvetica|calibri)\b/, 'Arial'], [/\b(georgia|cambria|garamond)\b/, 'Lora'],
@@ -117,8 +118,8 @@ const FONT_WORDS: [RegExp, LookFont][] = [
 ];
 const FILLER = /\b(hey|ok|okay|nexus|please|can|could|would|you|i|want|need|like|to|be|the|this|that|it|its|a|an|all|of|my|every|each|everything|make|change|use|set|turn|switch|apply|put|give|have|has|keep|get|do|let'?s|is|should|just|now|also|instead|and|or|with|in|on|for|into|as|by|using|colou?r(?:ed|s)?|theme|themes|scheme|palette|look|style|slides?|presentation|deck|ppt|pptx|pdf|powerpoint|poster|banner|flyer|infographic|flow ?chart|mind ?map|diagram|design|whole|entire|full|complete(?:ly)?|new|yes|yeah|but|then|only|more|very|really|bit|little|here|me|main|base|number)\b|[^a-z]+/g;
 
-export interface LookChange { look: Look; /** the whole look was named, not one part of it */ whole: boolean; colours: number; say: string; shuffle?: boolean }
-const nameOf = (h: string) => Object.entries(NAMES).find(([, v]) => v === h)?.[0] ?? `#${h}`;
+export interface LookChange { look: Look; /** the whole look was named, not one part of it */ whole: boolean; colours: number; say: string; shuffle?: boolean; /** text bigger or smaller by this much */ grow?: number }
+const plainName = (h: string) => Object.entries(NAMES).find(([, v]) => v === h)?.[0] ?? `#${h}`;
 /**
  * Reads a look out of a message, or returns null. Strict: once colours, fonts and the words around them are taken
  * away nothing may be left, so "change slide 2 to Green Revolution" or "a slide about red blood cells" is not a look.
@@ -136,16 +137,26 @@ export function parseLook(message: string): LookChange | null {
   // decoration
   const shape = /\b(remove|hide|no|without|delete|drop|add|show|bring back)\b[^,]*?\b(circles?|rings?|shapes?|decorations?)\b/.exec(t);
   if (shape && !/#|\b(?:colou?r|red|blue|green)\b/.test(shape[0])) { look.shapes = /add|show|bring/.test(shape[1]); said.push(look.shapes ? 'put the shapes back' : 'removed the shapes'); t = t.replace(shape[0], ' ').replace(/\bback\b/g, ' '); }
+  // text size
+  let grow: number | undefined; const big = /\b(?:(much|a lot|a bit|slightly|a little) )?(bigger|larger|smaller|increase|decrease|enlarge|reduce)\b/.exec(t);
+  if (big && /\b(texts?|fonts?|letters?|words?|writing|font size|text size)\b/.test(t)) { const k = /much|a lot/.test(big[1] ?? '') ? 0.35 : /bit|slight|little/.test(big[1] ?? '') ? 0.08 : 0.18; grow = /smaller|decrease|reduce/.test(big[2]) ? 1 / (1 + k) : 1 + k; said.push(`made the text ${grow > 1 ? 'bigger' : 'smaller'}`); t = t.replace(big[0], ' ').replace(/\bsizes?\b/g, ' '); }
   // fonts: a font's own name, or a kind of font next to the word "font"
+  const known = MORE_FONTS.map((x) => [new RegExp(`\\b${x.toLowerCase()}\\b`), x] as const).filter(([r]) => r.test(t)).sort((a, b) => b[1].length - a[1].length)[0];
   const fontWord = /\b(font|typeface|typography|lettering|handwriting|handwritten)\b/.test(t);
-  const f = FONT_WORDS.slice(0, fontWord ? undefined : 9).find(([r]) => r.test(t));
+  let f: readonly [RegExp, LookFont] | undefined = known && (fontWord || known[1].includes(' ')) ? known : FONT_WORDS.slice(0, fontWord ? undefined : 9).find(([r]) => r.test(t));
+  // any other name: "use the Chewy font", "change the font to Bungee Shade" (looked up before it is used)
+  if (!f && fontWord && !grow) {
+    const m = /\b(?:font|typeface)s?\s+(?:to|called|named|as|is|:)\s*(?:the\s+)?([a-z][a-z0-9 ]{2,38})$/.exec(t.replace(/[.!?]+$/, '')) ?? /\b(?:use|in|with|to|try)\s+(?:the\s+|a\s+)?([a-z][a-z0-9 ]{2,38}?)\s+(?:font|typeface)\b/.exec(t);
+    const name = m?.[1].trim(); if (name && !new RegExp(`\\b(?:${NAME_RE}|different|other|another|better|new|nice|good|bold|italic|same|size|colou?r|heading|headings|title|body|text|my|own|any)\\b`).test(name)) f = [new RegExp(`\\b${name}\\b`), name.replace(/\b[a-z]/g, (x) => x.toUpperCase())];
+  }
   if (f) {
     const head = /\b(headings?|titles?|headers?|headlines?)\b/.test(t), body = /\b(body|texts?|bullets?|points?)\b/.test(t);
     if (head || !body) look.headFont = f[1]; if (body || !head) look.bodyFont = f[1];
     said.push(`set ${head && !body ? 'the headings' : body && !head ? 'the text' : 'the font'} in ${f[1]}`); t = t.replace(f[0], ' ').replace(/\b(font|typeface|typography|lettering)\b/g, ' ');
   }
   // colours, clause by clause: each belongs to the part named beside it
-  const found: string[] = []; t = t.replace(COLOUR_RE, (_m, _very, shade, name, h1, h2) => { found.push(colourOf(shade?.toLowerCase(), name, h1 ?? h2)); return ` §${found.length - 1}§ `; });
+  const said2 = new Map<string, string>(); const nameOf = (h: string) => said2.get(h) ?? plainName(h);
+  const found: string[] = []; t = t.replace(COLOUR_RE, (_m, _very, shade, name, h1, h2) => { const h = colourOf(shade?.toLowerCase(), name, h1 ?? h2); found.push(h); if (shade && name) said2.set(h, `${shade} ${name}`); return ` §${found.length - 1}§ `; });
   let whole = false; const loose: string[] = []; let waiting: ColourPart[] = [];
   for (const clause of t.split(/,|;|\band\b|\bwith\b|\bbut\b|\bon (?:an? )?(?=§)/)) {
     const cols = [...clause.matchAll(/§(\d+)§/g)].map((m) => found[Number(m[1])]); const part = TARGETS.find(([, r]) => r.test(clause))?.[0];
@@ -166,11 +177,12 @@ export function parseLook(message: string): LookChange | null {
   // what is left must say nothing
   let rest = t.replace(/§\d+§/g, ' ').replace(/\bslide\s*(?:number\s*)?#?\s*\d+\b|\b(?:last|closing)\s+slide\b/g, ' '); for (const [, r] of TARGETS) rest = rest.replace(new RegExp(r.source, 'g'), ' ');
   if (rest.replace(FILLER, '') !== '') return null;
-  const say = said.join(', '); return { look, whole, colours: found.length, say: `${say.charAt(0).toUpperCase()}${say.slice(1)}.` };
+  if (grow) look.scale = grow;
+  const say = said.join(', '); return { look, whole, colours: found.length, say: `${say.charAt(0).toUpperCase()}${say.slice(1)}.`, ...(grow ? { grow } : {}) };
 }
 /** the same change for a single slide: its background becomes the colour, not its accents */
 export function forSlide(c: LookChange): SlideLook {
-  const { headFont: _h, bodyFont: _b, shapes: _s, ...cols } = c.look;
+  const { headFont: _h, bodyFont: _b, shapes: _s, scale: _k, ...cols } = c.look;
   if (!c.whole || !cols.cover) return cols;
   if (c.colours === 0) return cols;
   return slidePalette(cols.cover, cols.accent2 && c.colours > 1 ? (cols.accent !== cols.cover ? cols.accent : cols.accent2) : undefined);

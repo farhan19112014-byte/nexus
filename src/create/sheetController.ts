@@ -4,8 +4,10 @@
  * cells stay empty. Every edit is saved to My files.
  */
 import { BookSchema, bookFileName, bookIssues, parseDelimited, parseSheetCommand, sheetCsv, sheetFromRows, isSheetRequest,
-  type Book, type Cell, type Column, type Rule, type Sheet, type SheetBrief, type SheetChart } from '../../shared/sheetBook';
+  type Book, type BookStyle, type Cell, type Column, type Rule, type Sheet, type SheetBrief, type SheetChart } from '../../shared/sheetBook';
 import { newId } from '../../shared/deck';
+import { nextLook, parseLook } from '../../shared/look';
+import { missingFont } from './deckController';
 import { saveBlob, studioPost, StudioError, type Extracted } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
 import { creations, debouncedSave } from './store';
@@ -171,6 +173,17 @@ export class SheetController {
     this.set({ book: p.data, brief: data.brief ?? { ...emptyBrief(), prompt: p.data.title }, phase: 'book', selected: 0, artifactId: id, error: null, note: null, tables: [] });
   }
 
+  setStyle(p: Partial<BookStyle>) { this.edit((b) => ({ ...b, style: { ...b.style, ...p } })); }
+  async restyle(text: string): Promise<boolean> {
+    const c = parseLook(text); const b = this.s.book; if (!b || !c) return false;
+    const font = await missingFont(c.look); if (font) { this.set({ error: `I couldn't find a font called “${font}”. Try its exact name from fonts.google.com.` }); return true; }
+    const l = c.shuffle ? nextLook(b.style?.head ?? '0B1433').look : c.look; const p: Partial<BookStyle> = {};
+    if (c.whole || c.shuffle) { p.head = l.cover; p.accent = l.accent; if (l.page && l.page !== 'FFFFFF') p.paper = l.page; else if (b.style?.paper) p.paper = 'FFFFFF'; }
+    else { if (l.head) p.head = l.head; if (l.accent) p.accent = l.accent; if (l.page) p.paper = l.page; if (l.text) p.ink = l.text; }
+    if (l.bodyFont ?? l.headFont) p.font = l.bodyFont ?? l.headFont;
+    if (!Object.keys(p).length) return false;
+    this.setStyle(p); this.say(c.shuffle ? 'Changed the colours.' : c.say); return true;
+  }
   /* -------------------------------------------------------------- voice / text */
   async command(text: string): Promise<string> {
     const t = text.trim(); if (!t) return '';
@@ -182,6 +195,7 @@ export class SheetController {
       await this.make(); return '';
     }
     const i = Math.min(this.s.selected, b.sheets.length - 1); const sh = b.sheets[i];
+    if (await this.restyle(t)) return '';
     const c = parseSheetCommand(t);
     switch (c.kind) {
       case 'export': await this.exportFile(c.format); return '';

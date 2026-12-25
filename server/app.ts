@@ -42,6 +42,9 @@ import { DeckSlidesRequestSchema, DocSectionRegenRequestSchema, DocSectionsReque
 import { MediaBriefSchema } from '../shared/media';
 import { DesignBriefSchema } from '../shared/design';
 import { DocBriefSchema } from '../shared/docDraft';
+import { FONT_NAME } from '../shared/look';
+import { fontFiles } from './files/fonts';
+import { FreeDesignRequestSchema, freeDesign } from './freeDesign';
 import { disabledFeatures, featureSwitch, sharedShedder, workGate } from './guards';
 import { BookSchema, SheetBriefSchema, bookFileName, bookIssues } from '../shared/sheetBook';
 import { bookToXlsx } from './files/sheetRender';
@@ -432,6 +435,14 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
       void ticket.refund();
       if (!res.headersSent) res.status(se.status === 499 ? 502 : se.status).json({ error: se.message, code: se.code });
     } finally { clearTimeout(t); }
+  });
+  app.post('/api/create/free', limit, aiTask(FreeDesignRequestSchema, (b, signal) => freeDesign(taskProvider, b, signal), 90_000));
+  // a font by its name, for the previews (the same files the server puts into PDFs, so both look the same)
+  app.get('/api/fonts/:name/:weight', rateLimiter(Math.max(60, cfg.rateLimitPerMin)), async (req, res) => {
+    const w = String(req.params.weight), name = String(req.params.name);
+    const f = FONT_NAME.test(name) && (w === '400' || w === '700') ? (await fontFiles(name, { allScripts: req.query.all === '1' })) ?? (await fontFiles(name)) : null;
+    if (!f) { res.status(404).json({ error: `There is no font called “${name.slice(0, 40)}”.`, code: 'not_found' }); return; }
+    res.setHeader('content-type', 'font/ttf'); res.setHeader('cache-control', 'public, max-age=604800'); res.send(Buffer.from(w === '700' ? f.bold : f.regular));
   });
   app.post('/api/create/design', limit, aiTask(DesignBriefSchema, (b, signal) => designDraft(taskProvider, b, signal), 60_000));
   app.post('/api/create/design/rewrite', limit, aiTask(DesignRewriteRequestSchema, (b, signal) => designRewrite(taskProvider, b, signal), 60_000));

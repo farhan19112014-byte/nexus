@@ -3,6 +3,7 @@
  * browser, previewed, and turned into .pptx or .pdf by the server. Validated at every boundary; nothing in it runs.
  */
 import { z } from 'zod';
+import { FreeSchema, freeTexts } from './free';
 import { contrast, inkOn, LookSchema, luminance, mix, SlideLookSchema, visibleOn, type Look, type SlideLook } from './look';
 
 /* ------------------------------------------------------------------ themes */
@@ -103,7 +104,7 @@ export const ImageSchema = z.object({
   alt: S(200).default(''),
 }).strict();
 
-const base = { id: S(40).default(''), title: S(140).default(''), notes: S(2000).default(''), image: ImageSchema.optional(), /** this slide's own colours */ look: SlideLookSchema.optional() };
+const base = { id: S(40).default(''), title: S(140).default(''), notes: S(2000).default(''), image: ImageSchema.optional(), /** this slide's own colours */ look: SlideLookSchema.optional(), /** the slide's own free design, drawn instead of its ready-made layout */ free: FreeSchema.optional() };
 export const SlideSchema = z.discriminatedUnion('layout', [
   z.object({ ...base, layout: z.literal('title'), subtitle: S(200).default('') }).strict(),
   z.object({ ...base, layout: z.literal('section'), subtitle: S(160).default('') }).strict(),
@@ -154,6 +155,7 @@ export const deckFileName = (title: string, ext: 'pptx' | 'pdf') => `${(title.no
 export function exportIssues(d: Deck): string[] {
   const out: string[] = [];
   d.slides.forEach((s, i) => {
+    if (s.free && !s.free.els.some((e) => e.t === 'data')) return;
     if (s.layout === 'chart' && (s.needsData || s.chart.series.some((x) => x.values.some((v) => v === null)))) out.push(`Slide ${i + 1}: the chart has no data yet. Enter the values (NEXUS does not invent numbers).`);
     if (s.layout === 'image' && !s.image) out.push(`Slide ${i + 1}: add an image, or change the slide's layout.`);
   });
@@ -209,6 +211,7 @@ export function convertSlide(s: Slide, layout: Layout): Slide {
 /** Every piece of visible text on a slide (search, conversion, font checks). */
 export function slideTexts(s: Slide): string[] {
   const t: string[] = [s.title];
+  if (s.free) return [...t, ...freeTexts(s.free).filter((x) => x !== s.title && !/^\{n/.test(x))].filter(Boolean);
   switch (s.layout) {
     case 'title': case 'section': t.push(s.subtitle); break;
     case 'bullets': t.push(...s.bullets); break;

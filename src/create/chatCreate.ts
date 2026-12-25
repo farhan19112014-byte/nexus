@@ -17,7 +17,8 @@ import { sheetCtl, type SheetData } from './sheetController';
 import { designCtl, type DesignData } from './designController';
 import { mediaCtl, type MediaData } from './mediaController';
 import { creations } from './store';
-import { usesConversation, type Route } from './chatIntent';
+import { UNDO, usesConversation, type Route } from './chatIntent';
+import { asksForDesign } from '../../shared/free';
 
 export type ChatFormat = 'pdf' | 'pptx' | 'docx' | 'xlsx' | 'csv' | 'png' | 'svg';
 export const CONTROLLERS = { deck: deckCtl, document: docCtl, sheet: sheetCtl, design: designCtl, media: mediaCtl } as const;
@@ -269,11 +270,13 @@ class ChatCreate {
     if (!c.id) throw gone();
     const ctl = CONTROLLERS[c.kind]; if (ctl.s.artifactId === c.id) return;
     const saved = await creations.get(c.id); if (!saved) throw gone();
-    if (c.kind === 'deck') deckCtl.load(c.id, saved.data as Parameters<typeof deckCtl.load>[1]);
-    else if (c.kind === 'document') docCtl.load(c.id, saved.data as DocData);
-    else if (c.kind === 'sheet') sheetCtl.load(c.id, saved.data as SheetData);
-    else if (c.kind === 'design') designCtl.load(c.id, saved.data as DesignData);
-    else mediaCtl.load(c.id, saved.data as MediaData);
+    this.put(c, saved.data);
+  }
+  /** earlier versions of each creation in this visit, for “undo” */
+  private past = new Map<string, unknown[]>();
+  private data(kind: ChatCreationKind): unknown { return kind === 'deck' ? { deck: deckCtl.s.deck, brief: deckCtl.s.brief } : kind === 'document' ? { doc: docCtl.s.doc, brief: docCtl.s.brief } : kind === 'sheet' ? { book: sheetCtl.s.book, brief: sheetCtl.s.brief } : kind === 'design' ? { design: designCtl.s.design, brief: designCtl.s.brief } : { type: 'plan', plan: mediaCtl.s.plan, brief: mediaCtl.s.brief }; }
+  private put(c: ChatCreation, d: unknown) {
+    const id = c.id!; if (c.kind === 'deck') deckCtl.load(id, d as Parameters<typeof deckCtl.load>[1]); else if (c.kind === 'document') docCtl.load(id, d as DocData); else if (c.kind === 'sheet') sheetCtl.load(id, d as SheetData); else if (c.kind === 'design') designCtl.load(id, d as DesignData); else mediaCtl.load(id, d as MediaData);
     this.check(c.kind);
   }
   private ready(c: ChatCreation, text: string): { text: string; creation: ChatCreation } {
@@ -294,13 +297,16 @@ class ChatCreate {
     if (f) return this.downloadTurn(c, f, user);
     await this.run('Working on it…', c, user, async () => {
       await this.open(c); const ctl = CONTROLLERS[c.kind]; ctl.clearStatus();
+      const back = this.past.get(c.ref) ?? []; this.past.set(c.ref, back);
+      if (UNDO.test(text)) { const p = back.pop(); if (!p) throw new Error('There is nothing to undo.'); this.put(c, p); await ctl.save(); return this.ready(c, 'Undone.'); }
+      back.push(this.data(c.kind)); if (back.length > 15) back.shift();
       const part = PART[c.kind];
       if (part) {
         const n = c.kind === 'deck' ? deckCtl.s.deck!.slides.length : c.kind === 'document' ? docCtl.s.doc!.sections.length : mediaCtl.s.plan?.scenes.length ?? 0;
         const k = Number(new RegExp(`\\b${part}\\s+(\\d{1,2})\\b`, 'i').exec(text)?.[1] ?? 1); if (k < 1 || k > n) throw new Error(`There are only ${n} ${part}s, so I can't find ${part} ${k}.`);
       }
       if (c.kind === 'deck') {
-        if (deckCtl.restyle(text)) { await deckCtl.save(); return this.ready(c, deckCtl.s.note ?? 'Done.'); }
+        if (await deckCtl.restyle(text)) { this.check('deck'); await deckCtl.save(); return this.ready(c, deckCtl.s.note ?? 'Done.'); }
         const d = deckCtl.s.deck!; const parsed = parseDeckCommand(text, d, 0); const { n } = slideCount(text);
         if (n && n !== d.slides.length && !/\b(add|remove|delete)\b/i.test(text) && slideRef(text, d) === null) {
           // a different length is a different plan: back to an outline
@@ -309,6 +315,7 @@ class ChatCreate {
           await deckCtl.makeOutline(false); const err = deckCtl.s.error; if (err) { await this.reopen(c); throw new Error(err); }
           deckCtl.setBrief({ prompt: old.prompt || d.title }); return this.outlineReady(c, '', 'I planned it again.');
         }
+        if ((parsed.kind === 'unknown' || parsed.kind === 'regenerate') && asksForDesign(text)) { await deckCtl.redesign(text, slideRef(text, d)); this.check('deck'); await deckCtl.save(); return this.ready(c, `${deckCtl.s.note ?? 'Done.'} Say “undo” to go back.`); }
         if (parsed.kind === 'add' && slideRef(text, d) === null) deckCtl.select(/\bat the end\b/i.test(text) || d.slides.at(-1)?.layout !== 'closing' ? d.slides.length - 1 : Math.max(0, d.slides.length - 2));
         if (parsed.kind === 'unknown') {
           const i = slideRef(text, d);

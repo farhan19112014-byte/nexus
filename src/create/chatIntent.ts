@@ -28,20 +28,21 @@ export interface RouteContext {
 }
 
 const NOUN: Record<ChatCreationKind, RegExp> = {
-  deck: /\b(presentations?|slide ?decks?|decks?|slides?|ppts?|pptx|power ?points?|outline|theme|colou?rs?|palette|fonts?|background|cover|bullets?|charts?|tables?|timeline|titles?|headings?|pdf|file)\b/,
+  deck: /\b(presentations?|slide ?decks?|decks?|slides?|ppts?|pptx|power ?points?|outline|theme|colou?rs?|palette|fonts?|background|cover|design|layout|style|text|circles?|box(?:es)?|borders?|pictures?|images?|bullets?|charts?|tables?|timeline|titles?|headings?|pdf|file)\b/,
   document: /\b(documents?|docs?|docx|word|reports?|proposals?|letters?|resumes?|résumés?|cv|notes|minutes|sections?|paragraphs?|outline|plan|headings?|font|intro(duction)?|conclusion|page numbers?|titles?|tables?|pdf|file)\b/,
-  sheet: /\b(spreadsheets?|sheets?|excel|xlsx|csv|workbook|tracker|columns?|rows?|totals?|averages?|formulas?|charts?|graphs?|summary|budget|table|file)\b/,
+  sheet: /\b(spreadsheets?|sheets?|excel|xlsx|csv|workbook|tracker|columns?|rows?|totals?|averages?|formulas?|charts?|graphs?|summary|budget|table|file|colou?rs?|header|font|background)\b/,
   design: /\b(posters?|banners?|flyers?|infographics?|flow ?charts?|mind ?maps?|diagrams?|designs?|headlines?|heading|subhead|text|colou?rs?|theme|size|square|pictures?|images?|photos?|dates?|time|venue|steps?|branch(es)?|png|svg|file)\b/,
   media: /\b(scripts?|videos?|storyboards?|shot ?lists?|scenes?|hook|intro|outro|narration|shots?|reel|podcast|pdf|word|file)\b/,
 };
 /** something else entirely, even when it starts like an instruction */
 const ELSEWHERE = /\b(remind(er|ers)?|timer|alarm|jokes?|stor(y|ies)|songs?|sing|wave|nod|dance|bow|sit|stand up|jump|smile|gesture|expressions?|outfit|memory|remember|your|yourself|make me|mode)\b/;
 const LEAD = String.raw`^(?:(?:hey |ok |okay )?nexus[,:!]*\s+)?(?:(?:yes|yeah|ok|okay|good|great|nice|now|also|and|but|then|please|just|actually|no|can you|could you|would you|will you|i want you to|i want to|let'?s)[,.!]*\s+)*`;
-const VERB = new RegExp(`${LEAD}(?:make|change|rewrite|redo|regenerate|add|insert|include|remove|delete|drop|move|swap|replace|rename|shorten|simplify|expand|improve|polish|fix|update|turn|convert|switch|set|use|apply|translate|edit|put|reorder|merge|split|cut|increase|reduce|resize)\\b`);
+const VERB = new RegExp(`${LEAD}(?:make|change|rewrite|redo|regenerate|add|insert|include|remove|delete|drop|move|swap|replace|rename|shorten|simplify|expand|improve|polish|fix|update|turn|convert|switch|set|use|apply|translate|edit|put|reorder|merge|split|cut|increase|reduce|resize|undo|revert|redesign|design|arrange|align|cent(?:er|re)|position|place|enlarge|shrink|draw|give|bring|go back)\\b`);
 const DOWNLOAD = new RegExp(`${LEAD}(?:download|export|save|(?:give|send) me)\\b.{0,60}\\b(?:it|this|pdf|word|docx?|excel|xlsx|csv|png|svg|power ?point|pptx?|files?|presentation|document|spreadsheet|slides|deck|poster|script)\\b`);
 const YES = /^(?:(?:hey |ok |okay )?nexus[,:!]*\s*)?(?:(?:yes|yeah|yep|yup|ok|okay|k|sure|approved?|perfect|great|nice|good|fine|cool|awesome|correct|exactly|please|do it|go|go ahead|proceed|continue|start|create it|make it|generate it|write it|build it|looks? (?:good|great|fine|perfect)|(?:it|that|this)(?:'?s| is| looks?) (?:good|great|fine|perfect|ok|okay)|all good|i like it|i approve(?: it)?|haan|han|haa|ji|theek hai|thik hai|chalo|bana do|banao)[\s,.!👍]*)+$/u;
 const APPROVE_NOUN = new RegExp(`${LEAD}(?:create|make|generate|write|build|approve|start)\\s+(?:the|this|my|that)\\s+(?:full |whole |final )?(?:slides|presentation|deck|ppt|pdf|document|report|proposal|letter|resume|notes|outline|plan)(?:\\s+(?:now|please))?[.!]*$`);
 const NO = /^(?:no|nope|nah|not (?:really|yet|like this)|nahi|i don'?t like (?:it|this|that))[\s.!]*$/;
+export const UNDO = /^(?:please )?(?:undo|revert|go back|change it back|put it back)(?: (?:it|that|this|the last change))?(?: please)?[\s.!]*$/i;
 const CANCEL = /^(?:(?:please )?(?:cancel|stop|forget|leave|discard)(?: (?:it|this|that|making it|the (?:presentation|deck|slides|document|outline|spreadsheet|design|poster|script|video)))?)[\s.!]*$/;
 
 const KINDS: [ChatCreationKind, (t: string) => boolean][] = [['deck', isPresentationRequest], ['media', isMediaRequest], ['design', isDesignRequest], ['sheet', isSheetRequest], ['document', isDocumentRequest]];
@@ -79,9 +80,10 @@ export function routeMessage(text: string, c: RouteContext): Route | null {
     }
     const fresh = kind && (kind !== open.kind || asksForNew(text, kind));
     if (!fresh && !ELSEWHERE.test(t)) {
+      if (c.fresh && open.state === 'ready' && UNDO.test(t)) return { type: 'change', text };
       if (DOWNLOAD.test(t)) return { type: 'change', text };
       // "black and gold", "why is it always blue", "handwritten font": the look of what was just made
-      if ((open.kind === 'deck' || open.kind === 'design' || open.kind === 'document') && (c.fresh || NOUN[open.kind].test(t)) && parseLook(text)) return { type: 'change', text };
+      if (open.kind !== 'media' && (c.fresh || NOUN[open.kind].test(t)) && parseLook(text)) return { type: 'change', text };
       const question = t.endsWith('?') && !/\b(can|could|would|will) you\b/.test(t);
       const names = NOUN[open.kind].test(t); const part = /\b(?:slide|section|scene|sheet)\s+\d{1,2}\b/.test(t);
       if (!question && ((VERB.test(t) && (c.fresh || names)) || (part && c.fresh) || (open.state === 'outline' && c.fresh && /\b(?:shorter|longer|simpler|fewer|more|less|instead)\b/.test(t) && !/^(what|why|how|who|when|where|tell)\b/.test(t)))) return { type: 'change', text };

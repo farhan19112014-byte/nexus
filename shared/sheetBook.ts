@@ -5,6 +5,7 @@
  * computes the same results Excel will.
  */
 import { z } from 'zod';
+import { contrast, FONT_NAME, inkOn, mix } from './look';
 
 export const COL_TYPES = ['text', 'number', 'currency', 'percent', 'date'] as const;
 export type ColType = (typeof COL_TYPES)[number];
@@ -48,11 +49,18 @@ export const SheetSchema = z.object({
   .refine((s) => new Set(s.columns.map((c) => c.name.toLowerCase())).size === s.columns.length, 'column names must be different')
   .refine((s) => s.rows.every((r) => r.length <= s.columns.length), 'a row has more cells than there are columns');
 export type Sheet = z.infer<typeof SheetSchema>;
+const Hex6 = z.string().regex(/^[0-9A-Fa-f]{6}$/);
+export const BookStyleSchema = z.object({ head: Hex6.optional(), accent: Hex6.optional(), ink: Hex6.optional(), paper: Hex6.optional(), font: z.string().regex(FONT_NAME).optional() }).strict();
+export type BookStyle = z.infer<typeof BookStyleSchema>;
+/** every colour of a sheet, with the ones that were not chosen worked out */
+export function sheetInks(s: BookStyle = {}) { const paper = s.paper ?? 'FFFFFF', head = s.head ?? s.accent ?? '0B1530'; const ink = s.ink && contrast(s.ink, paper) >= 1.4 ? s.ink : contrast('1F2937', paper) >= 5 ? '1F2937' : inkOn(paper); return { paper, head, onHead: inkOn(head), ink, band: s.paper || s.head || s.accent ? mix(paper, s.accent ?? head, 0.07) : 'F6F8FB', accent: s.accent ?? s.head ?? '1E40AF' }; }
 export const BookSchema = z.object({
   id: S(40).default(''), title: S(140).min(1), project: S(80).default(''),
   sheets: z.array(SheetSchema).min(1).max(8),
   /** add a "Summary" sheet with Sum / Average / Min / Max / Count formulas for every number column */
   summary: z.boolean().default(true),
+  /** colours and font of every sheet: header row, table text and cells, charts and lines */
+  style: BookStyleSchema.optional(),
 }).strict().refine((b) => new Set(b.sheets.map((s) => s.name.toLowerCase())).size === b.sheets.length, 'sheet names must be different')
   .refine((b) => !b.summary || !b.sheets.some((s) => s.name.toLowerCase() === 'summary'), 'a sheet is already called "Summary"');
 export type Book = z.infer<typeof BookSchema>;

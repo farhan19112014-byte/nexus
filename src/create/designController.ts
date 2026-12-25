@@ -2,8 +2,11 @@
  * Creation Studio — the design session: posters, banners, infographics, flowcharts, mind maps, process diagrams.
  * The AI writes the words; the layout is drawn on this device as SVG (shared/design.ts), downloadable as SVG or PNG.
  */
-import { DesignSchema, designFileName, designToSvg, isDesignRequest, kindFromRequest, parseDesignCommand, type Design, type DesignBrief, type DesignKind } from '../../shared/design';
+import { DesignSchema, designFileName, designFonts, designSize, designToFree, designToSvg, isDesignRequest, kindFromRequest, parseDesignCommand, type Design, type DesignBrief, type DesignKind } from '../../shared/design';
 import { newId, themeFor } from '../../shared/deck';
+import { asksForDesign, type Free } from '../../shared/free';
+import { fontCss, needFont } from './fonts';
+import { missingFont } from './deckController';
 import { COLOUR_PARTS, lookForTopic, lookInRequest, nextLook, parseLook, type Look } from '../../shared/look';
 import { saveBlob, studioPost } from '../studios/api';
 import { creations, debouncedSave } from './store';
@@ -71,10 +74,19 @@ export class DesignController {
   setLook(p: Look, o: { whole?: boolean } = {}) {
     this.update((d) => { const kept: Look = { ...d.look }; if (o.whole) for (const c of COLOUR_PARTS) delete kept[c]; return { ...d, look: { ...kept, ...this.onBoard(d.kind, p) } } as Design; });
   }
-  restyle(text: string): boolean {
+  setFree(free: Free | null) { this.update((d) => { const { free: _f, ...rest } = d; return (free ? { ...rest, free } : rest) as Design; }); }
+  /** the AI rearranges the design as described */
+  async redesign(instruction: string) {
+    const d = this.s.design; if (!d) return; const [w, h] = designSize(d); const { image: _i, look: _l, free, id: _d, theme: _t, accent: _a, ...words } = d;
+    const r = await this.run('Designing', () => studioPost<{ designs: Free[] }>('/api/create/free', { what: d.kind === 'poster' || d.kind === 'banner' || d.kind === 'infographic' ? d.kind : 'diagram', ratio: w / h, title: d.title, instruction: instruction.slice(0, 500), theme: d.theme, look: { ...(d.accent ? { accent: d.accent } : {}), ...d.look }, items: [{ content: (free ? free.els.map((e) => (e.t === 'text' ? e.text : '')).filter(Boolean).join('\n') : JSON.stringify(words)).slice(0, 5000), current: designToFree(d), image: !!d.image, data: null }] }, 120_000));
+    if (!r) return; this.setFree(r.designs[0]); this.say('Here is the new design.');
+  }
+  async restyle(text: string): Promise<boolean> {
     const d = this.s.design; const c = parseLook(text); if (!d || !c) return false;
+    const font = await missingFont(c.look); if (font) { this.set({ error: `I couldn't find a font called “${font}”. Try its exact name from fonts.google.com.` }); return true; }
     if (c.shuffle) { const n = nextLook(themeFor(d.theme, d.accent, d.look).dark); this.setLook(n.look, { whole: true }); this.say(`Changed the colours to ${n.name}.`); return true; }
-    const { headFont: _h, bodyFont: _b, ...l } = c.look; if (!Object.keys(l).length) return false;   // pictures use one built-in font
+    if (c.grow) { if (d.kind === 'poster' || d.kind === 'banner' || d.free) { const f = designToFree(d)!; this.setFree({ ...f, els: f.els.map((e) => (e.t === 'text' ? { ...e, size: Math.min(60, e.size * c.grow!) } : e)) }); } else { await this.redesign(text); return true; } }
+    const { scale: _k, ...l } = c.look;
     this.setLook(l, { whole: c.whole }); this.say(c.say); return true;
   }
   patch(p: Partial<Design>) { this.update((d) => ({ ...d, ...p } as Design)); }
@@ -102,7 +114,8 @@ export class DesignController {
   }
   async exportFile(format: 'svg' | 'png') {
     const d = this.check(); if (!d) return;
-    const { svg, width, height } = designToSvg(d); const name = designFileName(d.title || ('headline' in d ? d.headline : d.kind), format);
+    const used = designFonts(d); for (const f of used) await needFont(f);
+    const { svg, width, height } = designToSvg(d, fontCss(used)); const name = designFileName(d.title || ('headline' in d ? d.headline : d.kind), format);
     if (format === 'svg') saveBlob(new Blob([svg], { type: 'image/svg+xml' }), name);
     else { const b = await this.run('Drawing the picture', () => svgToPng(svg, width, height)); if (!b) return; saveBlob(b, name); }
     this.say(`Downloaded “${name}”.`);
@@ -133,8 +146,9 @@ export class DesignController {
       this.say(`Making a ${asks === 'mindmap' ? 'mind map' : asks}…`);
       await this.make(); return '';
     }
-    if (this.restyle(t)) return '';
+    if (await this.restyle(t)) return '';
     const c = parseDesignCommand(t, d);
+    if ((c.kind === 'unknown' || c.kind === 'rewrite') && (asksForDesign(t) || d.free)) { await this.redesign(t); return ''; }
     switch (c.kind) {
       case 'export': await this.exportFile(c.format); return '';
       case 'theme': this.update((x) => { const { look: _l, ...rest } = x; return { ...rest, theme: c.theme } as Design; }); this.say(`Switched to the ${c.theme} colours.`); return '';

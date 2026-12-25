@@ -6,16 +6,17 @@
  */
 import type { Deck, LookTheme, Slide } from './deck';
 import { themeFor } from './deck';
+import { colourOf, freeToPrims, primsToFree, type Free } from './free';
 import { fontInfo, inkOn, visibleOn } from './look';
 
 export const SLIDE_W = 13.333, SLIDE_H = 7.5;
 export type Font = 'head' | 'body';
 export interface Run { text: string; bold?: boolean; color?: string }
 export type Prim =
-  | { k: 'rect'; x: number; y: number; w: number; h: number; fill?: string; line?: string; lineW?: number; r?: number }
-  | { k: 'ellipse'; x: number; y: number; w: number; h: number; fill?: string; line?: string; lineW?: number }
+  | { k: 'rect'; x: number; y: number; w: number; h: number; fill?: string; line?: string; lineW?: number; r?: number; o?: number }
+  | { k: 'ellipse'; x: number; y: number; w: number; h: number; fill?: string; line?: string; lineW?: number; o?: number }
   | { k: 'line'; x1: number; y1: number; x2: number; y2: number; color: string; w: number; arrow?: boolean; dash?: boolean }
-  | { k: 'text'; x: number; y: number; w: number; h: number; text: string; items?: string[]; bullet?: 'dot' | 'num' | 'check'; size: number; color: string; font: Font; bold?: boolean; italic?: boolean; align?: 'left' | 'center' | 'right'; valign?: 'top' | 'middle' | 'bottom'; gap?: number; bulletColor?: string }
+  | { k: 'text'; x: number; y: number; w: number; h: number; text: string; items?: string[]; bullet?: 'dot' | 'num' | 'check'; size: number; color: string; font: Font; bold?: boolean; italic?: boolean; align?: 'left' | 'center' | 'right'; valign?: 'top' | 'middle' | 'bottom'; gap?: number; bulletColor?: string; /** a font of its own */ face?: string; free?: boolean }
   | { k: 'image'; x: number; y: number; w: number; h: number; data: string; r?: number }
   | { k: 'table'; x: number; y: number; w: number; colW: number[]; rowH: number; rows: string[][]; size: number; headFill: string; headColor: string; color: string; stripe: string; base: string; line: string }
   | { k: 'chart'; x: number; y: number; w: number; h: number; type: 'column' | 'bar' | 'line' | 'pie' | 'doughnut'; labels: string[]; series: { name: string; values: number[] }[]; unit: string; colors: string[]; text: string; grid: string; bg?: string }
@@ -28,7 +29,7 @@ const LINE = 1.22;
 /** average character width as a share of the font size (conservative, so real text fits) */
 const charW = (bold?: boolean, font: Font = 'body') => (font === 'head' || bold ? 0.56 : 0.5) * wide[font];
 /** how wide the slide's fonts run compared with Arial (set by layoutSlide before anything is fitted) */
-let wide: Record<Font, number> = { head: 1, body: 1 };
+let wide: Record<Font, number> = { head: 1, body: 1 }, sizeK = 1;
 function linesFor(t: string, wIn: number, size: number, bold?: boolean, font?: Font) {
   const perLine = Math.max(4, Math.floor((wIn * 72) / (size * charW(bold, font))));
   return t.split('\n').reduce((n, p) => n + Math.max(1, Math.ceil(p.length / perLine)), 0);
@@ -40,6 +41,7 @@ export function textHeight(items: string[], wIn: number, size: number, o: { bold
 }
 /** largest size between max and min at which the items fit the box; at min, items are shortened until they fit */
 export function fitText(items: string[], w: number, h: number, max: number, min: number, o: { bold?: boolean; font?: Font; gap?: number; indent?: number } = {}): { size: number; items: string[] } {
+  max = Math.round(max * sizeK); min = Math.round(min * Math.min(1, sizeK));
   for (let s = max; s >= min; s -= 1) if (textHeight(items, w, s, o) <= h) return { size: s, items };
   let out = items.slice();
   while (out.length > 1 && textHeight(out, w, min, o) > h) out = out.slice(0, -1);
@@ -70,10 +72,32 @@ function image(p: Prim[], s: Slide, x: number, y: number, w: number, h: number) 
 const inkOnLast = (th: LookTheme) => inkOn(th.darkAccent);
 const darkSlide = (th: LookTheme) => th.dark;
 
+/* ------------------------------------------------------------------ free design */
+type DeckLook = Pick<Deck, 'title' | 'theme' | 'accent' | 'look'>;
+const ready = (s: Slide): Slide => { const { free: _f, ...rest } = s; return rest as Slide; };
+function freeLayout(s: Slide, deck: DeckLook, th: LookTheme, n: number, total: number): SlideLayout {
+  const f = s.free!; const data = f.els.some((e) => e.t === 'data') ? layoutSlide(ready(s), deck, n, total).prims.find((q) => q.k === 'chart' || q.k === 'table') : undefined; const k = deck.look?.scale ?? 1;
+  const prims = freeToPrims(f, th, { W: SLIDE_W, H: SLIDE_H, n, total, image: s.image?.data, data }).map((q): Prim => {
+    if (q.k !== 'text') return q;
+    // long text shrinks inside its box, as on the ready-made slides
+    const keep = wide; wide = { head: q.face ? fontInfo(q.face).wide : keep.head, body: q.face ? fontInfo(q.face).wide : keep.body }; sizeK = 1;
+    let size = Math.min(q.size * k, 200); const items = q.items ?? [q.text]; while (size > 7 && textHeight(items, q.w, size, { bold: q.bold, font: q.font, gap: q.gap, indent: q.items ? 0.35 : 0 }) > q.h + 0.02) size *= 0.95; wide = keep;
+    return { ...q, size: Math.round(size * 10) / 10 };
+  });
+  return { bg: freeBg(f, th), prims };
+}
+const freeBg = (f: Free, th: LookTheme) => colourOf(f.bg, th);
+/** any slide as free elements: its own design, or the ready-made layout taken apart */
+export function slideToFree(s: Slide, deck: DeckLook, n: number, total: number): Free {
+  if (s.free) return s.free;
+  const L = layoutSlide(s, deck, n, total); return primsToFree(L.bg, L.prims, themeFor(deck.theme, deck.accent, { ...deck.look, ...s.look }), SLIDE_W, SLIDE_H, n, total);
+}
+
 /* ------------------------------------------------------------------ layouts */
 export function layoutSlide(s: Slide, deck: Pick<Deck, 'title' | 'theme' | 'accent' | 'look'>, n: number, total: number): SlideLayout {
   const th = themeFor(deck.theme, deck.accent, { ...deck.look, ...s.look });
-  wide = { head: fontInfo(th.headFont)?.wide ?? 1, body: fontInfo(th.bodyFont)?.wide ?? 1 };
+  wide = { head: fontInfo(th.headFont).wide, body: fontInfo(th.bodyFont).wide }; sizeK = deck.look?.scale ?? 1;
+  if (s.free) return freeLayout(s, deck, th, n, total);
   const p: Prim[] = [];
   const dt = deck.title;
   switch (s.layout) {
