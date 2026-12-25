@@ -25,11 +25,7 @@ import { RenameDialog, RENAME_EVENT, openRenameDialog } from './RenameDialog';
 import { SetupWizard } from './SetupWizard';
 import { Link, PATHS, navigate, useTitle } from '../router';
 import { isChatBuildRequest } from '../holobuild/intent';
-import { isPresentationRequest } from '../../shared/deck';
-import { isDocumentRequest } from '../../shared/docDraft';
-import { isSheetRequest } from '../../shared/sheetBook';
-import { isDesignRequest } from '../../shared/design';
-import { isMediaRequest } from '../../shared/media';
+import { interceptCreation } from '../create/chatBridge';
 import { Logo } from '../site/Site';
 import { PRODUCT_NAME } from '../../shared/identity';
 import { ModeSwitch } from '../modes/ModeSwitch';
@@ -77,31 +73,7 @@ export default function App() {
   // "build a 3D model of …" in the conversation opens HOLOBUILD and builds it there (the robot comes along)
   useEffect(() => {
     companion.intercept = (t) => {
-      if (isPresentationRequest(t)) {
-        companion.announce('Opening the Creation Studio to make that presentation…', { speak: false });
-        navigate(`${PATHS.create}?tab=presentations`); void import('../create/deckController').then(({ deckCtl }) => deckCtl.command(t));
-        return true;
-      }
-      if (isMediaRequest(t)) {
-        companion.announce('Opening the Creation Studio to plan that video…', { speak: false });
-        navigate(`${PATHS.create}?tab=media`); void import('../create/mediaController').then(({ mediaCtl }) => mediaCtl.command(t));
-        return true;
-      }
-      if (isDesignRequest(t)) {
-        companion.announce('Opening the Creation Studio to design that…', { speak: false });
-        navigate(`${PATHS.create}?tab=designs`); void import('../create/designController').then(({ designCtl }) => designCtl.command(t));
-        return true;
-      }
-      if (isSheetRequest(t)) {
-        companion.announce('Opening the Creation Studio to build that spreadsheet…', { speak: false });
-        navigate(`${PATHS.create}?tab=spreadsheets`); void import('../create/sheetController').then(({ sheetCtl }) => sheetCtl.command(t));
-        return true;
-      }
-      if (isDocumentRequest(t)) {
-        companion.announce('Opening the Creation Studio to write that…', { speak: false });
-        navigate(`${PATHS.create}?tab=documents`); void import('../create/docController').then(({ docCtl }) => docCtl.command(t));
-        return true;
-      }
+      if (interceptCreation(t)) return true;   // presentations, documents, spreadsheets, designs and video plans are made right here
       if (!isChatBuildRequest(t)) return false;
       companion.announce('Opening HOLOBUILD to build that…', { speak: false });
       navigate(PATHS.holobuild); void import('../holobuild/holoInstance').then(({ holo }) => holo.command(t));

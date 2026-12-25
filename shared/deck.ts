@@ -282,7 +282,7 @@ export function parseDeckCommand(text: string, d: Pick<Deck, 'slides'>, current 
 /** "NEXUS, create a 15-slide presentation about AI" in the conversation → a presentation request (for the hand-off). */
 export function isPresentationRequest(text: string): boolean {
   const t = text.toLowerCase();
-  return /\b(create|make|build|generate|prepare|design|write|draft)\b/.test(t) && /\b(presentation|slide ?deck|slides|powerpoint|pptx|pitch deck|deck)\b/.test(t) && !/\bhow (do|can|to)\b/.test(t);
+  return /\b(create|make|build|generate|prepare|design|write|draft)\b/.test(t) && /\b(presentation|slide ?deck|slides|power ?point|ppts?|pptx|pitch deck|deck)\b/.test(t) && !/\bhow (do|can|to)\b/.test(t);
 }
 /** the slide count asked for in a request ("a 15-slide presentation", "with 8 slides"), if any */
 export function requestedSlideCount(text: string): number | null {

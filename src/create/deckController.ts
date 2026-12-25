@@ -3,7 +3,7 @@
  * this one controller: brief → outline (reviewable) → slides (written in batches, with progress) → edit / regenerate
  * single slides → export. Every change is saved to the local artifact workspace.
  */
-import { convertSlide, DeckSchema, tidyDeck, deckFileName, exportIssues, isPresentationRequest, newId, parseDeckCommand, requestedSlideCount, THEME_IDS,
+import { convertSlide, DeckSchema, tidyDeck, deckFileName, exportIssues, isPresentationRequest, newId, parseDeckCommand, requestedSlideCount, slideTexts, THEME_IDS,
   type Deck, type DeckBrief, type Layout, type Outline, type OutlineSlide, type Slide } from '../../shared/deck';
 import { saveBlob, studioPost, StudioError } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
@@ -40,6 +40,8 @@ export class DeckController {
   subscribe(f: () => void) { this.subs.add(f); return () => { this.subs.delete(f); }; }
   private set(p: Partial<DeckState>) { this.s = { ...this.s, ...p }; this.version++; this.subs.forEach((f) => f()); }
   private say(t: string) { this.set({ note: t }); this.onAnnounce?.(t); }
+  /** forget the last message or error (the chat reads the next one as the answer to its own step) */
+  clearStatus() { this.set({ note: null, error: null }); }
 
   reset() { this.cancel(); this.set({ phase: 'brief', brief: emptyBrief(), outline: null, deck: null, selected: 0, error: null, note: null, artifactId: null, progress: null }); }
   setBrief(p: Partial<DeckBrief>) { this.set({ brief: { ...this.s.brief, ...p } }); }
@@ -59,6 +61,8 @@ export class DeckController {
     this.set({ outline: r.outline, phase: 'outline' });
     if (auto) await this.makeSlides(); else this.say(`Here is a ${r.outline.slides.length}-slide outline for “${r.outline.title}”. Review it, then generate the slides.`);
   }
+  /** an outline kept elsewhere (the chat message that shows it) becomes the open one */
+  openOutline(brief: DeckBrief, outline: Outline) { this.cancel(); this.set({ phase: 'outline', brief, outline, deck: null, selected: 0, error: null, note: null, artifactId: null }); }
   editOutline(f: (o: Outline) => Outline) { if (this.s.outline) this.set({ outline: f(this.s.outline) }); }
   outlineSlide(i: number, p: Partial<OutlineSlide>) { this.editOutline((o) => ({ ...o, slides: o.slides.map((s, k) => (k === i ? { ...s, ...p } : s)) })); }
   outlineAdd(after: number) { this.editOutline((o) => (o.slides.length >= 30 ? o : { ...o, slides: [...o.slides.slice(0, after + 1), { title: 'New slide', layout: 'bullets', intent: '' }, ...o.slides.slice(after + 1)] })); }
@@ -97,6 +101,34 @@ export class DeckController {
     if (!r) return;
     this.updateSlide(i, { ...r.slide, id: d.slides[i].id });
     this.say(fresh ? `Added slide ${i + 1}.` : `Slide ${i + 1} is rewritten.`);
+  }
+
+  /** applies one instruction to the whole deck ("make it more formal"), slide count, order, layouts and pictures kept */
+  async rewriteAll(instruction: string) {
+    const d = this.s.deck; if (!d) return;
+    const brief = { prompt: `${(this.s.brief.prompt || d.title).slice(0, 1400)}\n\nApply this change to every slide, keeping the facts: ${instruction.slice(0, 400)}`, audience: d.audience, purpose: d.purpose, source: this.s.brief.source, sourceName: this.s.brief.sourceName };
+    const all: Slide[] = []; const n = d.slides.length; this.ctl = new AbortController();
+    const ok = await this.run('Rewriting the slides', async () => {
+      // a request holds one outline of at most 30 slides; longer decks are sent in parts
+      for (let from = 0; from < n; from += BATCH) {
+        if (this.ctl?.signal.aborted) throw Object.assign(new Error('stopped'), { name: 'AbortError' });
+        const to = Math.min(n, from + BATCH); const base = Math.min(Math.max(0, n - 30), Math.floor(from / 24) * 24);
+        const part = d.slides.slice(base, base + 30).map((s) => ({ title: s.title || s.layout, layout: s.layout, intent: `Now says: ${slideTexts(s).slice(1).join('; ')}`.slice(0, 240) }));
+        this.set({ progress: { done: from, total: n }, busy: `Rewriting slides ${from + 1}–${to} of ${n}` });
+        const outline = part.length > 1 ? part : [...part, { title: 'End', layout: 'closing' as const, intent: '' }];
+        const r = await studioPost<{ slides: Slide[] }>('/api/create/deck/slides', { brief, outline: { title: d.title, subtitle: d.subtitle, slides: outline }, from: from - base, to: to - base }, 150_000);
+        all.push(...r.slides.map((s, k): Slide => {
+          const old = d.slides[from + k];
+          // figures the deck already holds are kept as they are; only the words around them change
+          if (old.layout === 'chart' || old.layout === 'table' || old.layout === 'stats') return { ...old, title: s.title || old.title, notes: s.notes || old.notes };
+          return { ...s, id: old.id, ...(old.image ? { image: old.image } : {}) };
+        }));
+      }
+      return true;
+    });
+    if (!ok) return;
+    this.edit((x) => ({ ...x, slides: all }));
+    this.say('Every slide is rewritten.');
   }
 
   /* -------------------------------------------------------------- editing */

@@ -2,15 +2,19 @@
 import { MODES } from '../../shared/modes';
 import { fmtDay, type Freshness } from '../../shared/freshness';
 import { Icon } from './Icon';
+import { ErrorBoundary } from './ErrorBoundary';
 import { AttachImage, imageInputHandlers } from './AttachImage';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { companion, learner, memory, registry } from '../core/runtime';
 import { fmtTime, useSnapshot, useStore } from './hooks';
 import type { UIMessage } from '../ai/context';
 import { Markdown } from './Markdown';
 import { chats } from '../core/runtime';
 
-const SUGGEST = ['Hello!', 'Wave then nod', 'Invent a new greeting', 'Invent a new expression', 'Can you wave more casually?', 'Sit down', 'What can you do?'];
+/** what NEXUS is making in the chat; its code downloads with the first creation */
+const ChatCreationCard = lazy(() => import('../create/ChatCreationCard'));
+
+const SUGGEST = ['Hello!', 'Make a 6-slide presentation about solar energy', 'Wave then nod', 'Invent a new greeting', 'Invent a new expression', 'Can you wave more casually?', 'Sit down', 'What can you do?'];
 const SCOPE_LABEL: Record<string, string> = { conversation: 'Conversation only', memory: 'Memory', skill_registry: 'Skill registry', preference: 'Preference', retrieval: 'Retrieval' };
 
 function Proposal({ m }: { m: UIMessage }) {
@@ -72,7 +76,7 @@ export function Message({ m, lastUser, lastAssistant, onEdit }: { m: UIMessage; 
         <time dateTime={new Date(m.at).toISOString()}>{fmtTime(m.at)}</time>
         {m.mode && m.mode !== 'default' && <span className={`mode-tag mt-${m.mode}`} title={`Sent in ${MODES[m.mode].name} mode`}>{MODES[m.mode].name}</span>}
         {m.role === 'assistant' && m.status === 'complete' && meta && (meta.provider === 'on-device'
-          ? <span>handled on this device · no AI</span>
+          ? <span>{m.creation ? 'made with AI · check the facts' : 'handled on this device · no AI'}</span>
           : <span>{meta.isLLM ? `LLM · ${meta.model ?? meta.provider}` : meta.provider === 'local-demo' ? 'local demo brain' : 'demo brain (not an LLM)'}{meta.streamed ? ' · streamed' : ''}{meta.promptMode === 'compact' ? ' · compact prompt' : ''} · {(meta.latencyMs / 1000).toFixed(1)}s</span>)}
         {m.status === 'cancelled' && <span className="warn-t">cancelled — not a complete answer</span>}
         {m.status === 'failed' && <span className="err">failed</span>}
@@ -84,6 +88,7 @@ export function Message({ m, lastUser, lastAssistant, onEdit }: { m: UIMessage; 
         {r && r.uncertainty !== 'low' && <span className="warn-t">uncertainty: {r.uncertainty}</span>}
         {m.role === 'assistant' && m.status === 'complete' && meta?.isLLM && <Feedback m={m} />}
       </div>
+      {m.creation && <ErrorBoundary area="creation" compact><Suspense fallback={null}><ChatCreationCard m={m} /></Suspense></ErrorBoundary>}
       {m.error && (
         <div className="card error" role="alert">
           {m.error.message}

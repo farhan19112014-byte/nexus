@@ -37,6 +37,8 @@ export class SheetController {
   subscribe(f: () => void) { this.subs.add(f); return () => { this.subs.delete(f); }; }
   private set(p: Partial<SheetState>) { this.s = { ...this.s, ...p }; this.version++; this.subs.forEach((f) => f()); }
   private say(t: string) { this.set({ note: t }); this.onAnnounce?.(t); }
+  /** forget the last message or error (the chat reads the next one as the answer to its own step) */
+  clearStatus() { this.set({ note: null, error: null }); }
   private async run<T>(label: string, f: () => Promise<T>): Promise<T | undefined> {
     this.set({ busy: label, error: null });
     try { return await f(); } catch (e) { this.set({ error: (e as Error).message }); return undefined; } finally { this.set({ busy: null }); }

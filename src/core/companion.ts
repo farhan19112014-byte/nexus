@@ -7,6 +7,7 @@
  * Every turn has a token: a cancelled or superseded turn can never overwrite a newer one (Asset 46).
  * Success reactions only follow verified results (Asset 36); failures get an explanation + retry (35, 47).
  */
+import type { ChatCreation } from '../../shared/chatCreation';
 import { UiSounds } from './uiSounds';
 import { curatedFor } from '../../shared/curatedImages';
 import { MicMeter } from '../voice/levels';
@@ -546,10 +547,27 @@ export class Companion {
       else this.d.runtime.setMotion(this.motionFor(this.sm.state));
     };
   }
-  /** A short on-device line (not AI-generated) added to the conversation and spoken if voice is on. */
   /** speak a short status aloud (when voice output is on) without adding it to the conversation */
   speakOnly(text: string) { if (this.settings.voiceOutput && this.tts.supported && !this.snap.busy) this.tts.enqueue(text, 'warm'); }
 
+  /* a turn the app answers itself, with something it is making (src/create/chatCreate.ts) */
+  /** adds the user's message without asking the AI; whatever NEXUS was saying stops, as for any new message */
+  localTurn(text: string): string {
+    this.interrupt('new input');
+    if (this.stt.listening) this.stt.abort();
+    this.pres()?.react('acknowledge'); this.dismissVisual();
+    const m = this.push({ role: 'user', text, status: 'complete', mode: this.mode.id });
+    if (['interrupted', 'error', 'recovering', 'paused'].includes(this.sm.state)) this.go('idle');
+    this.set({ listening: false, interim: '', draft: null });
+    return m.id;
+  }
+  localReply(text: string, replyTo?: string, creation?: ChatCreation): string { return this.push({ role: 'assistant', text, status: 'complete', replyTo, meta: ON_DEVICE_META, mode: this.mode.id, creation }).id; }
+  /** false when the message is no longer in the open chat */
+  updateReply(id: string, p: { text?: string; creation?: ChatCreation }): boolean { if (!this.msg(id)) return false; this.patch(id, p); return true; }
+  /** puts words in the message box for the user to finish */
+  suggestDraft(text: string) { this.set({ draft: text }); }
+
+  /** A short on-device line (not AI-generated) added to the conversation and spoken if voice is on. */
   announce(text: string, o: { speak?: boolean } = {}) {
     this.push({ role: 'assistant', text, status: 'complete', meta: ON_DEVICE_META, notes: ['Written by NEXUS on this device (not an AI reply).'] });
     if ((o.speak ?? true) && this.settings.voiceOutput && this.tts.supported && !this.snap.busy) this.tts.enqueue(text, 'warm');

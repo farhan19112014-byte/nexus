@@ -2,6 +2,7 @@
  * Assets 44/51/86 — session conversation store and context-window builder.
  * Failed, cancelled and system messages are never sent back to the model.
  */
+import { CREATION_NOUN, type ChatCreation } from '../../shared/chatCreation';
 import type { BrainResponse, ChatMessage, ResponseMeta, Source } from '../../shared/schema';
 import type { LearnOutcome } from '../skills/learning';
 import { MODES, type ModeId } from '../../shared/modes';
@@ -27,6 +28,8 @@ export interface UIMessage {
   vision?: boolean;
   /** a user turn that carried an uploaded or pasted image (a flag only — the image is never kept) */
   image?: boolean;
+  /** something being made in the conversation (a presentation, document…): the message shows it as a card */
+  creation?: ChatCreation;
 }
 
 export const SESSION_LIMIT = 200;
@@ -45,12 +48,14 @@ export function buildContext(messages: UIMessage[], maxMessages: number, maxChar
   const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.id;
   const usable = messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && (m.status === 'complete' || (m.role === 'user' && m.status !== 'cancelled')) && m.text.trim()
     && !(m.role === 'user' && m.id !== lastUser && unanswered.has(m.id)));
+  // the contents of a creation go along once, with its newest message
+  const newest = new Map<string, string>(); for (const m of usable) if (m.creation) newest.set(m.creation.ref, m.id);
   const out: ChatMessage[] = [];
   let chars = 0;
   for (let i = usable.length - 1; i >= 0 && out.length < maxMessages; i--) {
     const m = usable[i];
     const other = mode && m.role === 'assistant' && (m.mode ?? 'default') !== mode;
-    const c = `${other ? `[answered in ${MODES[m.mode ?? 'default'].name} mode] ` : ''}${m.role === 'user' && m.vision ? CAMERA_TAG : ''}${m.role === 'user' && m.image ? IMAGE_TAG : ''}${m.text.slice(0, 5000)}`;
+    const c = `${other ? `[answered in ${MODES[m.mode ?? 'default'].name} mode] ` : ''}${m.role === 'user' && m.vision ? CAMERA_TAG : ''}${m.role === 'user' && m.image ? IMAGE_TAG : ''}${m.text.slice(0, 5000)}${m.creation?.summary && m.id === newest.get(m.creation.ref) ? `\n[In the ${CREATION_NOUN[m.creation.kind]} NEXUS made here]\n${m.creation.summary}` : ''}`;
     if (chars + c.length > maxChars && out.length) break;
     out.unshift({ role: m.role as 'user' | 'assistant', content: c }); chars += c.length;
   }
