@@ -103,6 +103,8 @@ export default function App() {
   // runs once on mount: adopt the OS reduced-motion preference the first time
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { const sys = matchMedia('(prefers-reduced-motion: reduce)'); if (sys.matches && !s.reducedMotion) void memory.updateSettings({ reducedMotion: true }).then(() => companion.applySettings()); }, []);
+  // in the top bar; on phones in the menu instead
+  const workspaces = (cls: string) => <nav className={cls} aria-label="Workspaces"><Link to={PATHS.holobuild} className="btn btn-ghost" title="HOLOBUILD — build and explore 3D models" aria-label="HOLOBUILD"><Icon name="cube" /><span>HOLOBUILD</span></Link><Link to={PATHS.learning} className="btn btn-ghost" title="What NEXUS has learned, its research and skills" aria-label="Learning"><Icon name="book" /><span>Learning</span></Link><Link to={PATHS.studios} className="btn btn-ghost" title="Studios — documents, research, education, developer, data and creative tools" aria-label="Studios" data-testid={cls === 'app-links' ? 'studios-link' : undefined}><Icon name="grid" /><span>Studios</span></Link><Link to={PATHS.create} className="btn btn-ghost" title="Creation Studio — make presentations and other files" aria-label="Create" data-testid={cls === 'app-links' ? 'create-link' : undefined}><Icon name="spark" /><span>Create</span></Link></nav>;
   const llm = snap.capabilities.find((c) => c.id === 'llm');
   return (
     <div className={`app ${s.highContrast ? 'hc' : ''} ${s.largeText ? 'lt' : ''} ${s.reducedMotion ? 'rm' : ''}`} data-mode={companion.mode.id}>
@@ -122,9 +124,9 @@ export default function App() {
           {s.quietMode && <span className="badge">quiet</span>}
           {s.research && <span className={`badge ${snap.caps?.research.configured ? 'cap-operational' : 'cap-needs_config'}`}>research {snap.caps?.research.configured ? 'on' : 'unavailable'}</span>}
         </div>
-        <nav className="app-links" aria-label="Workspaces"><Link to={PATHS.holobuild} className="btn btn-ghost" title="HOLOBUILD — build and explore 3D models" aria-label="HOLOBUILD"><Icon name="cube" /><span>HOLOBUILD</span></Link><Link to={PATHS.learning} className="btn btn-ghost" title="What NEXUS has learned, its research and skills" aria-label="Learning"><Icon name="book" /><span>Learning</span></Link><Link to={PATHS.studios} className="btn btn-ghost" title="Studios — documents, research, education, developer, data and creative tools" aria-label="Studios" data-testid="studios-link"><Icon name="grid" /><span>Studios</span></Link><Link to={PATHS.create} className="btn btn-ghost" title="Creation Studio — make presentations and other files" aria-label="Create" data-testid="create-link"><Icon name="spark" /><span>Create</span></Link></nav>
+        {workspaces('app-links')}
         <button className="btn btn-ghost new-chat-top" onClick={() => void companion.newChat()} title="Start a completely new chat (this one stays in Chats)" data-testid="new-chat-top"><Icon name="plus" /><span>New chat</span></button>
-        <StudioLink /><ThemeToggle />
+        <span className="look-btns"><StudioLink /><ThemeToggle /></span>
         {robotMode
           ? <button className="menu-toggle" onClick={() => setSide(!side)} aria-expanded={side} aria-controls="side" title="Conversation, skills, memory, settings (Alt+P)"><Icon name="menu" /> Menu</button>
           : <button className="link" onClick={() => setSide(!side)} aria-expanded={side} aria-controls="side" title="Alt+P">{side ? 'Hide panel' : drawerMode ? 'Skills · Memory · Settings' : 'Show panel'}</button>}
@@ -141,6 +143,7 @@ export default function App() {
         {side && drawerMode && <button className="backdrop" aria-label="Close panel" tabIndex={-1} onClick={() => setSide(false)} />}
         {side && (
           <aside id="side" className={`side${drawerMode ? ' drawer' : ''}`} aria-label="Skills, memory, settings and status">
+            {robotMode && workspaces('side-links')}
             <nav className="tabs" role="tablist" aria-label="Panels">{(robotMode ? [CONVO_TAB, ...TABS] : TABS).map((t) => <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls={`panel-${t.id}`} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)} title={t.id === 'conversation' ? 'The whole conversation' : `Alt+${TABS.indexOf(t) + 1}`}>{t.label}{t.id === 'skills' && companion.getSnapshot().preview ? ' •' : ''}{t.id === 'reminders' && reminders.pending().length ? <span className="tab-count" aria-label={`${reminders.pending().length} upcoming`}>{reminders.pending().length}</span> : null}</button>)}{drawerMode && <button className="close" onClick={() => setSide(false)} aria-label="Close panel" title="Esc"><Icon name="close" /></button>}</nav>
             <div className="panel" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}><ErrorBoundary area="panel" key={tab}>
               {tab === 'conversation' && robotMode && <div className="convo-panel"><ChatPanel inDrawer /></div>}

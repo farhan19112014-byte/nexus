@@ -1,7 +1,7 @@
 /**
  * System status panel (robot page): truthful backend / AI / voice / interaction status, the live NEXUS chain
- * (intelligence → conversation → voice → expression → movement) and the interface-sound switch. Collapsible; on phones
- * it starts as a compact pill.
+ * (intelligence → conversation → voice → expression → movement) and the interface-sound switch. It
+ * starts as a small dot with one word; a press opens it.
  */
 import { useCallback, useState } from 'react';
 import { companion, engine, expressions, memory, runtime } from '../core/runtime';
@@ -13,7 +13,7 @@ const STAGES: [Stage, string][] = [['intelligence', 'Intelligence'], ['conversat
 
 export function SystemPanel() {
   const snap = useSnapshot(); useStore(memory); const s = memory.settings;
-  const [open, setOpen] = useState(() => typeof matchMedia !== 'function' || !matchMedia('(max-width: 760px)').matches);
+  const [open, setOpen] = useState(false);
   const live = usePoll(useCallback(() => ({ expression: expressions.current(), moving: engine.active().some((a) => a.phase !== 'out' && !a.preview) || !['idle', 'resting'].includes(runtime.motion) }), []), 250);
   const rows = systemStatus(snap, { voiceEngine: companion.voiceOut?.engineName ?? 'browser', deviceVoice: companion.tts.supported, voiceOn: s.voiceOutput });
   const stages = activeStages(snap, live);
@@ -27,7 +27,7 @@ export function SystemPanel() {
         <button className="sp-toggle" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="sp-body" title={open ? 'Collapse' : 'Show system status'}>
           <span className={`sp-dot s-${worst === 'DEMO' ? 'offline' : worst.toLowerCase()}`} aria-hidden /> <span className="sp-title">SYSTEM</span> <span className="sp-sum">{worst}</span>
         </button>
-        <button className={`sp-sound${s.sounds ? ' on' : ''}`} onClick={toggleSounds} aria-pressed={s.sounds} aria-label={s.sounds ? 'Interface sounds on — mute' : 'Interface sounds off — turn on'} title="Interface sounds"><Icon name={s.sounds ? 'speaker' : 'mute'} size={15} /></button>
+        {open && <button className={`sp-sound${s.sounds ? ' on' : ''}`} onClick={toggleSounds} aria-pressed={s.sounds} aria-label={s.sounds ? 'Interface sounds on — mute' : 'Interface sounds off — turn on'} title="Interface sounds"><Icon name={s.sounds ? 'speaker' : 'mute'} size={15} /></button>}
       </div>
       {open && <div id="sp-body">
         <ul className="sp-rows">{rows.map((r) => (

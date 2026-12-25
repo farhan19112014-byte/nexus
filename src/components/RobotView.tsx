@@ -23,12 +23,11 @@ export const COMPOSE_EVENT = 'nexus:compose';
 export default function RobotView({ onOpenConversation }: { onOpenConversation: () => void }) {
   const snap = useSnapshot(); useStore(memory);
   const s = memory.settings;
-  const [typing, setTyping] = useState(false);
   const [text, setText] = useState('');
   const input = useRef<HTMLInputElement>(null);
   const [focusTick, setFocusTick] = useState(0);
-  useEffect(() => { const o = () => { setTyping(true); setFocusTick((n) => n + 1); }; window.addEventListener(COMPOSE_EVENT, o); return () => window.removeEventListener(COMPOSE_EVENT, o); }, []);
-  useEffect(() => { if (typing) input.current?.focus(); }, [typing, focusTick]);
+  useEffect(() => { const o = () => setFocusTick((n) => n + 1); window.addEventListener(COMPOSE_EVENT, o); return () => window.removeEventListener(COMPOSE_EVENT, o); }, []);
+  useEffect(() => { if (focusTick) input.current?.focus(); }, [focusTick]);
   // the eyes glance toward the pointer while idle (limited, smoothed; off under reduced motion / quiet mode)
   useSyncExternalStore(visionHost.subscribe, visionHost.getStatus); const visionOn = visionHost.on;
   // Live Vision's code is fetched the first time its button is pressed; the camera itself still needs "Activate"
@@ -42,12 +41,13 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   // a sent message gets a short visual acknowledgement on the text box
   const [sent, setSent] = useState(0);
   // a reviewed voice transcript opens the text box with the words, ready to edit or send
-  useEffect(() => { if (snap.draft !== null) { setText(snap.draft); companion.clearDraft(); setTyping(true); setFocusTick((n) => n + 1); } }, [snap.draft]);
+  useEffect(() => { if (snap.draft !== null) { setText(snap.draft); companion.clearDraft(); setFocusTick((n) => n + 1); } }, [snap.draft]);
 
   const lastUser = [...snap.messages].reverse().find((m) => m.role === 'user');
   const lastAsst = [...snap.messages].reverse().find((m) => m.role === 'assistant' || m.role === 'system');
   const showAsst = lastAsst && (!lastUser || lastAsst.at >= lastUser.at) ? lastAsst : null;
   const submit = () => { const t = text.trim(); if (!t && !snap.attachment) return; setText(''); setSent((n) => n + 1); void companion.send(t); };
+  const writing = !!text.trim() || !!snap.attachment;   // the microphone makes way for Send
   const micUnavailable = !companion.stt.supported || snap.mic === 'unsupported';
   const state = snap.state;
   const canPause = state === 'speaking' && !!companion.tts.pause;
@@ -61,36 +61,35 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
       {lv && <Suspense fallback={null}><VisionPanel vision={lv} toggle={vToggle} /></Suspense>}
       <p className="maker-plate" data-testid="maker-plate"><span aria-hidden>◆</span> Made by Farhan</p>
       <div className="captions" aria-live="polite" data-testid="captions">
+        {snap.messages.length > 2 && <button className="link small" onClick={onOpenConversation}>Earlier messages</button>}
         {snap.listening && <VoiceScope source="mic" label="Your voice" />}
         {!snap.listening && snap.speaking && <VoiceScope source="voice" label={`${s.robotName} is speaking`} />}
         {snap.listening && <p className="cap-interim" role="status"><Icon name="mic" /> {snap.interim || 'Listening…'}</p>}
         {!snap.listening && lastUser && <p className="cap-user"><span className="sr-only">You said: </span>{lastUser.text}</p>}
         {showAsst && <div className="cap-reply"><Message m={showAsst} lastAssistant={!snap.busy} /></div>}
         {!snap.messages.length && !snap.listening && <p className="cap-hint">{micUnavailable ? `Type to talk to ${s.robotName}.` : `Press the microphone and talk to ${s.robotName} — or type.`}</p>}
-        {snap.messages.length > 2 && <button className="link small" onClick={onOpenConversation}>Show the whole conversation</button>}
       </div>
-      {typing && (
-        <form className="type-bar" data-sent={sent} onSubmit={(e) => { e.preventDefault(); submit(); }}>
-          <label className="sr-only" htmlFor="composer">Message</label>
-          <input id="composer" ref={input} value={text} maxLength={4000} autoComplete="off" placeholder={`Message ${s.robotName}`}
-            onChange={(e) => { setText(e.target.value); companion.noteTyping(e.target.value.length > 0, e.target.value); }} onBlur={() => companion.noteTyping(false)} {...imageInputHandlers(() => undefined)}
-            onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setTyping(false); } }} />
-          <AttachImage />
-          <button type="submit" className="primary" disabled={!text.trim() && !snap.attachment} aria-label="Send"><Icon name="send" /></button>
-          {sent > 0 && <span className="send-flash" key={sent} aria-hidden />}
-        </form>
-      )}
-      <div className="dock" role="toolbar" aria-label="Voice controls">
-        <button className={`dock-btn${typing ? ' on' : ''}`} onClick={() => { setTyping((v) => !v); setFocusTick((n) => n + 1); }} aria-pressed={typing} aria-label={typing ? 'Hide the text box' : 'Type instead'} title="Type instead (/)"><Icon name="keyboard" size={20} /></button>
-        {canPause && <button className="dock-btn" onClick={() => companion.pauseSpeech()} aria-label="Pause speaking" title="Pause"><Icon name="pause" size={20} /></button>}
-        {state === 'paused' && <button className="dock-btn" onClick={() => companion.resumeSpeech()} aria-label="Resume speaking" title="Resume"><Icon name="play" size={20} /></button>}
-        {snap.listening
-          ? <button className="mic-btn listening" onClick={() => companion.stopListening()} aria-pressed="true" aria-label="Stop listening"><Icon name="stop" size={28} /></button>
-          : <button className="mic-btn" onClick={() => companion.startListening()} disabled={micUnavailable} aria-label={micUnavailable ? 'Voice input unavailable' : 'Talk'} title={micUnavailable ? (companion.voiceIn?.isDesktop ? 'Voice input in the desktop app needs a transcription service (Settings → Voice)' : 'This browser has no speech recognition') : snap.mic === 'denied' ? 'Microphone blocked — allow it in settings' : 'Talk (asks for microphone permission the first time)'}><Icon name="mic" size={28} /></button>}
-        {busyish && <button className="dock-btn" onClick={stopAll} aria-label="Stop" title="Stop (Esc)"><Icon name="close" size={20} /></button>}
-        <button className={`dock-btn${visionOn ? ' on' : ''}`} onClick={openVision} aria-pressed={visionOn} aria-label={visionOn ? 'Live Vision is on — show or hide its panel' : 'Live Vision (camera)'} title="Live Vision" data-testid="vision-toggle"><Icon name="camera" size={20} /></button>
-        <button className={`dock-btn${s.voiceOutput ? ' on' : ''}`} data-voice={s.voiceOutput ? 'on' : 'off'} onClick={toggleVoice} disabled={!companion.tts.supported} aria-pressed={s.voiceOutput} aria-label={s.voiceOutput ? 'Spoken replies on — mute' : 'Spoken replies off — unmute'} title={companion.tts.supported ? 'Spoken replies' : 'No voice available on this system'}><Icon name={s.voiceOutput ? 'speaker' : 'mute'} size={20} /></button>
-      </div>
+      <form className="type-bar" data-sent={sent} onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <AttachImage />
+        <label className="sr-only" htmlFor="composer">Message</label>
+        <input id="composer" ref={input} value={text} maxLength={4000} autoComplete="off" placeholder={`Message ${s.robotName}`}
+          onChange={(e) => { setText(e.target.value); companion.noteTyping(e.target.value.length > 0, e.target.value); }} onBlur={() => companion.noteTyping(false)} {...imageInputHandlers(() => undefined)}
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); e.currentTarget.blur(); } }} />
+        <div className="dock" role="toolbar" aria-label="Voice controls">
+          {canPause && <button type="button" className="dock-btn" onClick={() => companion.pauseSpeech()} aria-label="Pause speaking" title="Pause"><Icon name="pause" size={18} /></button>}
+          {state === 'paused' && <button type="button" className="dock-btn" onClick={() => companion.resumeSpeech()} aria-label="Resume speaking" title="Resume"><Icon name="play" size={18} /></button>}
+          {!writing && <button type="button" className={`dock-btn${visionOn ? ' on' : ''}`} onClick={openVision} aria-pressed={visionOn} aria-label={visionOn ? 'Live Vision is on — show or hide its panel' : 'Live Vision (camera)'} title="Live Vision" data-testid="vision-toggle"><Icon name="camera" size={18} /></button>}
+          {!writing && <button type="button" className={`dock-btn${s.voiceOutput ? ' on' : ''}`} data-voice={s.voiceOutput ? 'on' : 'off'} onClick={toggleVoice} disabled={!companion.tts.supported} aria-pressed={s.voiceOutput} aria-label={s.voiceOutput ? 'Spoken replies on — mute' : 'Spoken replies off — unmute'} title={companion.tts.supported ? 'Spoken replies' : 'No voice available on this system'}><Icon name={s.voiceOutput ? 'speaker' : 'mute'} size={18} /></button>}
+          {busyish && <button type="button" className="dock-btn" onClick={stopAll} aria-label="Stop" title="Stop (Esc)"><Icon name="stop" size={18} /></button>}
+          {snap.listening
+            ? <button type="button" className="mic-btn listening" onClick={() => companion.stopListening()} aria-pressed="true" aria-label="Stop listening"><Icon name="stop" size={20} /></button>
+            : writing
+              ? <button type="submit" className="send-btn" aria-label="Send" title="Send"><Icon name="send" size={18} /></button>
+              : <button type="button" className="mic-btn" onClick={() => companion.startListening()} disabled={micUnavailable} aria-label={micUnavailable ? 'Voice input unavailable' : 'Talk'} title={micUnavailable ? (companion.voiceIn?.isDesktop ? 'Voice input in the desktop app needs a transcription service (Settings → Voice)' : 'This browser has no speech recognition') : snap.mic === 'denied' ? 'Microphone blocked — allow it in settings' : 'Talk (asks for microphone permission the first time)'}><Icon name="mic" size={20} /></button>}
+        </div>
+        {sent > 0 && <span className="send-flash" key={sent} aria-hidden />}
+      </form>
+      <p className="ai-note">{s.robotName} can make mistakes. Check important facts.</p>
     </div>
   );
 }
