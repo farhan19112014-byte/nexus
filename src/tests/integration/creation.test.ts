@@ -9,10 +9,11 @@ import { readConfig } from '../../../server/config';
 
 const seen: { system: string; user: string }[] = [];
 let outlineCount = 5; let docSections = 4;
-let inventNumbers = false; let designFact = ''; const mediaScenes = 3; let mediaWrongTime = false; let enhanceMode: 'ok' | 'drop' | 'typed' = 'ok';
+let inventNumbers = false; let designFact = ''; const mediaScenes = 3; let mediaWrongTime = false; let enhanceMode: 'ok' | 'drop' | 'typed' | 'fill' | 'invent' = 'ok';
 const sheetDesignReply = () => ({ title: 'Budget', summary: true, sheets: [{ name: 'Budget', columns: [{ name: 'Category', type: 'text' }, { name: 'Planned', type: 'currency' }, { name: 'Actual', type: 'currency' }, { name: 'Difference', type: 'currency', formula: '[Planned] - [Actual]' }],
   rows: [['Rent', 8000, null, null], ['Food', inventNumbers ? 4500 : null, null, null]], totals: 'sum', rules: [{ column: 'Difference', op: 'negative', color: 'red' }], chart: { type: 'column', label: 'Category', values: ['Planned', 'Actual'] }, note: 'Fill in Actual each month.' }] });
-const sheetEnhanceReply = () => enhanceMode === 'drop' ? { name: 'Sales', columns: [{ name: 'Month', type: 'text' }] }
+const sheetEnhanceReply = () => enhanceMode === 'fill' || enhanceMode === 'invent' ? { name: 'Sales', columns: [{ name: 'Month', type: 'text' }, { name: 'Income', type: 'currency' }, { name: 'Cost', type: 'currency' }], rename: [{ from: 'Revenue', to: 'Income' }], cells: [{ row: 1, column: 'Income', value: enhanceMode === 'fill' ? 12000 : 999 }], addRows: [['Mar', 1800, null]] }
+  : enhanceMode === 'drop' ? { name: 'Sales', columns: [{ name: 'Month', type: 'text' }] }
   : { name: 'Sales', columns: [{ name: 'Month', type: 'text' }, { name: 'Revenue', type: 'currency' }, { name: 'Cost', type: 'currency' }, enhanceMode === 'typed' ? { name: 'Bonus', type: 'number' } : { name: 'Profit', type: 'currency', formula: '[Revenue] - [Cost]' }], totals: 'sum', rules: [], chart: null, note: '' };
 const outline = () => ({ title: 'AI in schools', subtitle: 'A briefing', slides: Array.from({ length: outlineCount }, (_, i) => ({ title: `Slide ${i + 1}`, layout: i === 0 ? 'title' : i === outlineCount - 1 ? 'closing' : i === 2 ? 'chart' : 'bullets', intent: 'x' })) });
 const slideFor = (i: number) => (i === 0 ? { layout: 'title', title: 'AI in schools', subtitle: 'A briefing', notes: '' }
@@ -154,16 +155,18 @@ describe('Creation Studio — spreadsheets through the server', () => {
     inventNumbers = false;
   });
   const sheet = { id: 's', name: 'Sales', columns: [{ name: 'Month', type: 'text' }, { name: 'Revenue', type: 'currency' }, { name: 'Cost', type: 'currency' }], rows: [['Jan', 100, 60]], totals: 'none', rules: [], chart: null, note: '' };
-  it('enhance: structure only — data columns kept, new columns must be formulas', async () => {
+  it('enhance: data columns are kept, and figures come only from the instruction', async () => {
     enhanceMode = 'ok';
     const r = await post('/api/create/sheet/enhance', { instruction: 'add a profit column', sheet });
     expect(r.status).toBe(200); const { patch } = await r.json();
     expect(patch.columns.map((c: { name: string }) => c.name)).toEqual(['Month', 'Revenue', 'Cost', 'Profit']);
-    expect(patch).not.toHaveProperty('rows');
-    expect(seen.at(-1)!.user).toMatch(/<user_data>\nMonth \| Revenue \| Cost\nJan \| 100 \| 60/);
+    expect(patch.rows[0]).toEqual(['Jan', 100, 60, null]);
+    expect(seen.at(-1)!.user).toMatch(/<user_data>\nrow \| Month \| Revenue \| Cost\n1 \| Jan \| 100 \| 60/);
     enhanceMode = 'drop'; expect((await post('/api/create/sheet/enhance', { instruction: 'tidy it', sheet })).status).toBe(502);
-    enhanceMode = 'typed'; expect((await post('/api/create/sheet/enhance', { instruction: 'add a bonus', sheet })).status).toBe(502);
-    expect(seen.at(-1)!.user).toMatch(/needs a formula/);
+    enhanceMode = 'typed'; const typed = await post('/api/create/sheet/enhance', { instruction: 'add an empty bonus column', sheet }); expect((await typed.json()).patch.rows[0]).toEqual(['Jan', 100, 60, null]);
+    enhanceMode = 'fill'; const f = await post('/api/create/sheet/enhance', { instruction: 'call revenue income, January income is 12,000, add a row for March 1800', sheet }); expect(f.status).toBe(200);
+    const rows = (await f.json()).patch.rows; expect(rows[0]).toEqual(['Jan', 12000, 60]); expect(rows.at(-1)).toEqual(['Mar', 1800, null]);
+    enhanceMode = 'invent'; expect((await post('/api/create/sheet/enhance', { instruction: 'add a row for March 1800', sheet })).status).toBe(502); expect(seen.at(-1)!.user).toMatch(/not in the instruction/);
     enhanceMode = 'ok';
   });
   it('export: a workbook becomes a real .xlsx; an invalid one is refused', async () => {

@@ -121,6 +121,12 @@ const GREETING = '(?:hi+|hello+|hey+|hiya|yo|sup|what\'?s up|wassup|namaste|sala
 /** the whole message is a greeting / small talk ("hello", "hi nexus!", "thanks bro", "how are you?") — "hi, who is Einstein?" is not */
 const SMALL_TALK = new RegExp(`^(?:${GREETING}[\\s,!.?]*)+(?:(?:nexus|there|buddy|bro|man|dude|mate|friend|everyone|again)[\\s,!.?]*)*$`, 'i');
 export function isSmallTalk(text: string): boolean { return SMALL_TALK.test(text.trim().replace(/\s+/g, ' ')); }
+/** sums, "never mind", "make it bigger", "rehne do": nothing here can be pictured */
+const NO_SUBJECT = /^(?:(?:no|nah|nahi|ok|okay|please|yes)[\s,]+)*(?:(?:forget|cancel|stop|leave|undo|redo|repeat|continue|go on|never ?mind|(?:make|do|change|fix|save|send|try|say) (?:it|that|this|them|again)|(?:rehne|rahne) do|chh?odo|kar do|ruko)(?:[\s,]+(?:it|that|this|them|about|a bit|much|bigger|smaller|shorter|longer|better|again|now|then|please|doing))*)$/i;
+export function nothingToPicture(text: string): boolean {
+  const t = text.trim().replace(/[?!.]+$/, ''); if (isSmallTalk(t) || NO_SUBJECT.test(t)) return true;
+  return /\d/.test(t) && !/\p{L}/u.test(t.replace(/^(?:what(?:'s| is)|calculate|solve|how much is|kitna hai|compute)\b/i, '').replace(/\b(?:x|times|plus|minus|divided by|into|equals?|of|percent)\b/gi, ''));
+}
 /**
  * The subject of a message, as an image-search query — for "always show a visual" when the model sent none:
  * "Who is Shah Rukh Khan?" → "Shah Rukh Khan", "how does the Eiffel Tower look like" → "the Eiffel Tower".
@@ -128,7 +134,7 @@ export function isSmallTalk(text: string): boolean { return SMALL_TALK.test(text
  */
 export function topicFromText(text: string): string | null {
   let t = text.trim().replace(/[?!.]+$/g, '').replace(/\s+/g, ' ');
-  if (!t || isSmallTalk(t)) return null;
+  if (!t || nothingToPicture(t)) return null;
   for (let i = 0; i < 2; i++) t = t.replace(LEAD, '');
   t = t.replace(TAIL, '').replace(/^(?:the|a|an)\s+/i, '').trim();
   if (/^(?:he|she|it|they|him|her|them|this|that|these|those|e|one)$/i.test(t) || t.length < 2) return null;

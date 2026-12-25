@@ -11,6 +11,7 @@ import { isSheetRequest } from '../../shared/sheetBook';
 import { isDesignRequest } from '../../shared/design';
 import { isMediaRequest } from '../../shared/media';
 import { parseLook } from '../../shared/look';
+import { asEnglishAsk, asEnglishChange } from '../../shared/hinglish';
 import type { ChatCreation, ChatCreationKind } from '../../shared/chatCreation';
 
 export type Route =
@@ -41,32 +42,36 @@ const ELSEWHERE = /\b(remind(er|ers)?|timer|alarm|jokes?|stor(y|ies)|songs?|sing
 const LEAD = String.raw`^(?:(?:hey |ok |okay )?nexus[,:!]*\s+)?(?:(?:yes|yeah|ok|okay|good|great|nice|now|also|and|but|then|please|just|actually|no|can you|could you|would you|will you|i want you to|i want to|let'?s)[,.!]*\s+)*`;
 const VERB = new RegExp(`${LEAD}(?:make|change|rewrite|redo|regenerate|add|insert|include|remove|delete|drop|move|swap|replace|rename|shorten|simplify|expand|improve|polish|fix|update|turn|convert|switch|set|use|apply|translate|edit|put|reorder|merge|split|cut|increase|reduce|resize|undo|revert|redesign|design|arrange|align|cent(?:er|re)|position|place|enlarge|shrink|draw|give|bring|go back)\\b`);
 const DOWNLOAD = new RegExp(`${LEAD}(?:download|export|save|(?:give|send) me)\\b.{0,60}\\b(?:it|this|pdf|word|docx?|excel|xlsx|csv|png|svg|power ?point|pptx?|files?|presentation|document|spreadsheet|slides|deck|poster|script)\\b`);
-const YES = /^(?:(?:hey |ok |okay )?nexus[,:!]*\s*)?(?:(?:yes|yeah|yep|yup|ok|okay|k|sure|approved?|perfect|great|nice|good|fine|cool|awesome|correct|exactly|please|do it|go|go ahead|proceed|continue|start|create it|make it|generate it|write it|build it|looks? (?:good|great|fine|perfect)|(?:it|that|this)(?:'?s| is| looks?) (?:good|great|fine|perfect|ok|okay)|all good|i like it|i approve(?: it)?|haan|han|haa|ji|theek hai|thik hai|chalo|bana do|banao)[\s,.!👍]*)+$/u;
+const YES = /^(?:(?:hey |ok |okay )?nexus[,:!]*\s*)?(?:(?:yes|yeah|yep|yup|ok|okay|k|sure|approved?|perfect|great|nice|good|fine|cool|awesome|correct|exactly|please|do it|go|go ahead|proceed|continue|start|create it|make it|generate it|write it|build it|looks? (?:good|great|fine|perfect)|(?:it|that|this)(?:'?s| is| looks?) (?:good|great|fine|perfect|ok|okay)|all good|i like it|i approve(?: it)?|haan|han|haa|ji|theek hai|thik hai|chalo|bana do|banao|bana de|kar do|हाँ|हां|जी|ठीक है|बना दो|बनाओ)[\s,.!👍]*)+$/u;
 const APPROVE_NOUN = new RegExp(`${LEAD}(?:create|make|generate|write|build|approve|start)\\s+(?:the|this|my|that)\\s+(?:full |whole |final )?(?:slides|presentation|deck|ppt|pdf|document|report|proposal|letter|resume|notes|outline|plan)(?:\\s+(?:now|please))?[.!]*$`);
-const NO = /^(?:no|nope|nah|not (?:really|yet|like this)|nahi|i don'?t like (?:it|this|that))[\s.!]*$/;
+const NO = /^(?:no|nope|nah|nahin|नहीं|not (?:really|yet|like this)|nahi|i don'?t like (?:it|this|that))[\s.!]*$/;
 /** "save that as a PDF", "turn your answer into a pdf", "make a pdf of this" */
+const THIS_PDF_HI = /^(?:nexus[,\s]+)?(?:yeh|ise|isko|iska|iski|is (?:ka|ko|jawab)|jawab|इसका|इसे|इसको|यह)(?=\s).{0,20}\bpdf\b.{0,30}$/;
 const THIS_PDF = new RegExp(`${LEAD}(?:save|turn|convert|export|download|put|make|create|give me|send me|get)\\b(?=.*\\bpdf\\b)(?=.*\\b(?:it|this|that|these|those|above|(?:your|the|last|previous) (?:last |previous )?(?:answer|reply|message|response|text|explanation|list))\\b).{3,80}$`);
 export const UNDO = /^(?:please )?(?:undo|revert|go back|change it back|put it back)(?: (?:it|that|this|the last change))?(?: please)?[\s.!]*$/i;
-const CANCEL = /^(?:(?:please )?(?:cancel|stop|forget|leave|discard)(?: (?:it|this|that|making it|the (?:presentation|deck|slides|document|outline|spreadsheet|design|poster|script|video)))?)[\s.!]*$/;
+const CANCEL = /^(?:(?:no|nope|nah|nahi|nahin|ok|okay|actually|please|hey|nexus)[\s,.!]+)*(?:(?:cancel|stop|forget|leave|discard|drop)(?: (?:about )?(?:it|this|that|making it|the (?:presentation|deck|slides|document|outline|spreadsheet|design|poster|script|video)))?|never ?mind|(?:rehne|rahne) (?:do|de|dijiye)|chh?odo|chh?od do|mat banao|band karo|ruko|रहने दो|छोड़ो|मत बनाओ|रुको)(?: (?:please|then|now))?[\s.!]*$/;
 
 const KINDS: [ChatCreationKind, (t: string) => boolean][] = [['deck', isPresentationRequest], ['media', isMediaRequest], ['design', isDesignRequest], ['sheet', isSheetRequest], ['document', isDocumentRequest]];
 /** a request for something to be made, or null — questions ("what makes a good deck?") and reminders are not */
 export function creationKind(text: string): ChatCreationKind | null {
-  const t = text.toLowerCase().trim();
+  const t = asEnglishAsk(text).toLowerCase().trim();
   if (/\bremind(er)?\b/.test(t) || /^(what|why|when|where|who|which|should|is|are|do|does|did|was|were|tell me about)\b/.test(t)) return null;
   return KINDS.find(([, is]) => is(text))?.[0] ?? null;
 }
 /** "a presentation", "another poster", "create presentation on …" — not "make the presentation blue" */
-function asksForNew(text: string, kind: ChatCreationKind): boolean {
+export function asksForNew(text: string, kind: ChatCreationKind): boolean {
+  if (/(?<!\p{L})(?:ek|naya|nayi|एक|नया|नई)(?!\p{L})/iu.test(text)) return true;
   const t = text.toLowerCase(); const n = NOUN[kind].source.replace(/^\\b/, '').replace(/\\b$/, '');
   return new RegExp(`\\b(?:an?|another|new|one more)\\s+(?:[\\w'-]+\\s+){0,6}?${n}\\b`).test(t)
     || new RegExp(`\\b(?:create|make|generate|prepare|write|draft|design|build|plan)\\s+(?:me\\s+)?(?:\\d+[- ]?(?:slides?|page|minutes?|seconds?)?\\s+)?${n}\\s+(?:on|about|for|of)\\b`).test(t);
 }
-const FILLER = /\b(hey|ok|nexus|please|can|could|would|you|me|i|want|need|like|to|us|help|create|make|build|generate|prepare|design|write|draft|compose|plan|draw|set|up|an?|the|some|one|new|another|good|nice|great|best|simple|short|long|quick|professional|beautiful|detailed|presentations?|slide|slides|decks?|pitch|ppts?|pptx|power|powerpoint|pages?|pdf|documents?|docs?|docx|word|file|reports?|spreadsheets?|excel|xlsx|workbook|sheet|posters?|banners?|flyers?|infographics?|flow|flowchart|chart|mind|mindmap|map|video|youtube|script|storyboard|in|as|with|for|of|on|about|now|minutes?|seconds?)\b|[\d\s.,!?-]+/g;
+const FILLER = /\b(hey|ok|nexus|please|can|could|would|you|me|i|want|need|like|to|us|help|create|make|build|generate|prepare|design|write|draft|compose|plan|draw|set|up|an?|the|some|one|new|another|good|nice|great|best|simple|short|long|quick|professional|beautiful|detailed|presentations?|slide|slides|decks?|pitch|ppts?|pptx|power|powerpoint|pages?|pdf|documents?|docs?|docx|word|file|reports?|spreadsheets?|excel|xlsx|workbook|sheet|posters?|banners?|flyers?|infographics?|flow|flowchart|chart|mind|mindmap|map|video|youtube|script|storyboard|in|as|with|for|of|on|about|now|minutes?|seconds?|mujhe|mujhko|mere|meri|mera|ek|ki|ka|ke|ko|par|pe|liye|zara|bhai|yaar|hai|do|abhi)\b|[\d\s.,!?-]+/g;
 /** nothing says what it is about ("make a presentation") */
-export const lacksTopic = (text: string) => text.toLowerCase().replace(FILLER, '') === '';
+export const lacksTopic = (text: string) => asEnglishAsk(text).toLowerCase().replace(/मुझे|एक|मेरे लिए/g, ' ').replace(FILLER, '') === '';
 /** "a presentation about this", "…on what we discussed": the conversation itself is the source */
 export const usesConversation = (text: string) => /\b(?:about|on|from|of|for|with|using)\s+(?:all\s+)?(?:this|that|it|these|those|the above|our (?:chat|conversation|discussion)|this (?:chat|conversation|topic)|what (?:we|you)(?:'ve| have)? (?:just )?(?:discussed|talked about|said|explained))\s*(?:$|[.,!?]|\b(?:in|with|for|please|as)\b)/i.test(text);
+
+const lookOnly = (text: string, kind: ChatCreationKind) => kind !== 'media' && !!parseLook(text);
 
 export function routeMessage(text: string, c: RouteContext): Route | null {
   const t = text.toLowerCase().trim().replace(/[’‘]/g, "'"); const cur = c.current;
@@ -75,7 +80,7 @@ export function routeMessage(text: string, c: RouteContext): Route | null {
     if (CANCEL.test(t) || NO.test(t)) return { type: 'cancel' };
     if (!t.endsWith('?') && !ELSEWHERE.test(t) && t.length > 1) return { type: 'new', kind: c.awaitingTopic.kind, text: `${c.awaitingTopic.text.replace(/[\s.!?]+$/, '')} about ${text.trim().replace(/^(?:it(?:'s| is| should be)?\s+)?(?:about|on)\s+/i, '')}` };
   }
-  const asPdf = THIS_PDF.test(t) && !/\b(?:about|on) (?!this|that|it\b)/.test(t) && !/\b(?:presentation|slides|deck|poster|report|letter|resume|spreadsheet|conversation|chat|discussion)\b/.test(t);
+  const asPdf = (THIS_PDF.test(t) || THIS_PDF_HI.test(t)) && !/\b(?:about|on) (?!this|that|it\b)/.test(t) && !/\b(?:presentation|slides|deck|poster|report|letter|resume|spreadsheet|conversation|chat|discussion)\b/.test(t);
   if (asPdf && !c.fresh) return { type: 'answer-pdf' };
   const open = cur && (cur.state === 'outline' || cur.state === 'ready' || cur.state === 'working') ? cur : null;
   if (open) {
@@ -94,11 +99,13 @@ export function routeMessage(text: string, c: RouteContext): Route | null {
       if (DOWNLOAD.test(t)) return { type: 'change', text };
       // "black and gold", "why is it always blue", "handwritten font": the look of what was just made
       if (open.kind !== 'media' && (c.fresh || NOUN[open.kind].test(t)) && parseLook(text)) return { type: 'change', text };
+      const hi = c.fresh ? asEnglishChange(t) : null; if (hi && !t.endsWith('?')) return { type: 'change', text: parseLook(hi) ? hi : text };
       const question = t.endsWith('?') && !/\b(can|could|would|will) you\b/.test(t);
       const names = NOUN[open.kind].test(t); const part = /\b(?:slide|section|scene|sheet)\s+\d{1,2}\b/.test(t);
       if (!question && ((VERB.test(t) && (c.fresh || names)) || (part && c.fresh) || (open.state === 'outline' && c.fresh && /\b(?:shorter|longer|simpler|fewer|more|less|instead)\b/.test(t) && !/^(what|why|how|who|when|where|tell)\b/.test(t)))) return { type: 'change', text };
     }
   }
-  if (kind) return lacksTopic(text) ? { type: 'ask-topic', kind, text } : { type: 'new', kind, text };
+  // "make a red poster" says how it should look, not what it is about
+  if (kind) return lacksTopic(text) || lookOnly(text, kind) ? { type: 'ask-topic', kind, text } : { type: 'new', kind, text };
   return null;
 }

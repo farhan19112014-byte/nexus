@@ -81,10 +81,18 @@ export function formatIn(text: string, kind: ChatCreationKind): ChatFormat | nul
 }
 const FORMATS: Record<ChatCreationKind, ChatFormat[]> = { deck: ['pdf', 'pptx'], document: ['pdf', 'docx'], sheet: ['xlsx', 'pdf', 'csv'], design: ['png', 'pdf', 'svg'], media: ['pdf', 'docx', 'pptx', 'xlsx'] };
 
+/** "make the background green and the title bigger": the look, and what is left to do; null when it is not both */
+export function splitLook(text: string): { look: string; rest: string } | null {
+  if (parseLook(text)) return null;
+  const parts = text.split(/\s*(?:,|;|\band then\b|\band also\b|\band\b|\bthen\b|\balso\b)\s*/i).filter(Boolean); if (parts.length < 2 || parts.length > 5) return null;
+  const isLook = parts.map((x) => { const l = parseLook(x); return !!l && !l.shuffle; });
+  const rest = parts.filter((_, i) => !isLook[i]); if (!isLook.includes(true) || !rest.length || rest.some((x) => x.trim().split(/\s+/).length < 2)) return null;
+  const say = rest.join(' and '); return { look: parts.filter((_, i) => isLook[i]).join(' and '), rest: /^(?:make|change|rewrite|add|remove|delete|move|put|place|set|use|cent(?:er|re)|align|shorten|replace|turn|give|increase|reduce|translate|resize|draw|enlarge|shrink|update|rename)\b/i.test(say) ? say : `make ${say}` };
+}
 /** an answer (light Markdown) → a document with the same words */
 export function answerToDraft(text: string, asked: string): DocDraft {
   const plain = text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1').replace(/`([^`\n]+)`/g, '$1').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '$1 ($2)').replace(/^```.*$/gm, '');
-  const first = /^#{1,3}\s+(.+)$/m.exec(plain); const title = clean((first && plain.trimStart().startsWith('#') ? first[1] : asked.replace(/^(?:hey |ok )?nexus[, ]*/i, '').replace(/^(?:please |can you |could you )*(?:tell me|explain|describe|teach me|talk|write)(?: to me)?(?: something| more| all)?(?: about)?\s+(?=\S)/i, '').replace(/\?+$/, '')) || 'Answer from NEXUS').slice(0, 120) || 'Answer from NEXUS';
+  const first = /^#{1,3}\s+(.+)$/m.exec(plain); const title = clean((first && plain.trimStart().startsWith('#') ? first[1] : asked.replace(/^(?:hey |ok )?nexus[, ]*/i, '').replace(/^(?:please |can you |could you )*(?:tell me|explain|describe|teach me|talk|write)(?: to me)?(?: something| more| all)?(?: about)?\s+(?=\S)/i, '').replace(/\?+$/, '').replace(/[\s,]+(?:simply|briefly|clearly|quickly|please|in (?:short|brief|detail|simple (?:words|terms|language)|a simple way|easy words)|for (?:kids|beginners|a child)|to me|step by step)(?:[\s,]+please)?$/i, '')) || 'Answer from NEXUS').slice(0, 120) || 'Answer from NEXUS';
   const body = first && plain.trimStart().startsWith('#') ? plain.replace(first[0], '') : plain; const sections: DocDraft['sections'] = [];
   for (const part of body.split(/^(?=#{1,2}\s)/m)) { const h = /^#{1,2}\s+(.+)\n?/.exec(part); const blocks = mdToBlocks(h ? part.slice(h[0].length) : part).slice(0, 80); if (h || blocks.length) sections.push({ id: newId(), heading: h ? h[1].trim().slice(0, 200) : '', blocks, pageBreak: false }); }
   return { id: newId(), title, subtitle: '', project: '', style: defaultStyle('general'), sections: sections.slice(0, 30) };
@@ -317,9 +325,10 @@ class ChatCreate {
     return out.join('\n').slice(0, 3000);
   }
 
-  private async change(c: ChatCreation, text: string, user?: string) {
-    const f = formatIn(text, c.kind);
+  private async change(c: ChatCreation, asked: string, user?: string) {
+    const f = formatIn(asked, c.kind);
     if (f) return this.downloadTurn(c, f, user);
+    const both = c.kind === 'media' ? null : splitLook(asked); const text = both?.rest ?? asked;
     await this.run('Working on it…', c, user, async () => {
       await this.open(c); const ctl = CONTROLLERS[c.kind]; ctl.clearStatus();
       const back = this.past.get(c.ref) ?? []; this.past.set(c.ref, back);
@@ -330,8 +339,11 @@ class ChatCreate {
         const n = c.kind === 'deck' ? deckCtl.s.deck!.slides.length : c.kind === 'document' ? docCtl.s.doc!.sections.length : mediaCtl.s.plan?.scenes.length ?? 0;
         const k = Number(new RegExp(`\\b${part}\\s+(\\d{1,2})\\b`, 'i').exec(text)?.[1] ?? 1); if (k < 1 || k > n) throw new Error(`There are only ${n} ${part}s, so I can't find ${part} ${k}.`);
       }
+      let did = '';
+      if (both && ctl !== mediaCtl && 'restyle' in ctl && await ctl.restyle(both.look)) { this.check(c.kind); did = `${ctl.s.note ?? ''} `; ctl.clearStatus(); }
+      const sayBoth = (t: string) => `${did}${t}`;
       if (c.kind === 'deck') {
-        if (await deckCtl.restyle(text)) { this.check('deck'); await deckCtl.save(); return this.ready(c, deckCtl.s.note ?? 'Done.'); }
+        if (await deckCtl.restyle(text)) { this.check('deck'); await deckCtl.save(); return this.ready(c, sayBoth(deckCtl.s.note ?? 'Done.')); }
         const d = deckCtl.s.deck!; const parsed = parseDeckCommand(text, d, 0); const { n } = slideCount(text);
         if (n && n !== d.slides.length && !/\b(add|remove|delete)\b/i.test(text) && slideRef(text, d) === null) {
           // a different length is a different plan: back to an outline
@@ -340,7 +352,7 @@ class ChatCreate {
           await deckCtl.makeOutline(false); const err = deckCtl.s.error; if (err) { await this.reopen(c); throw new Error(err); }
           deckCtl.setBrief({ prompt: old.prompt || d.title }); return this.outlineReady(c, '', 'I planned it again.');
         }
-        if ((parsed.kind === 'unknown' || parsed.kind === 'regenerate') && asksForDesign(text)) { await deckCtl.redesign(text, slideRef(text, d)); this.check('deck'); await deckCtl.save(); return this.ready(c, `${deckCtl.s.note ?? 'Done.'} Say “undo” to go back.`); }
+        if ((parsed.kind === 'unknown' || parsed.kind === 'regenerate') && asksForDesign(text)) { await deckCtl.redesign(text, slideRef(text, d)); this.check('deck'); await deckCtl.save(); return this.ready(c, sayBoth(`${deckCtl.s.note ?? 'Done.'} Say “undo” to go back.`)); }
         if (parsed.kind === 'add' && slideRef(text, d) === null) deckCtl.select(/\bat the end\b/i.test(text) || d.slides.at(-1)?.layout !== 'closing' ? d.slides.length - 1 : Math.max(0, d.slides.length - 2));
         if (parsed.kind === 'unknown') {
           const i = slideRef(text, d);
@@ -349,13 +361,13 @@ class ChatCreate {
         this.check('deck'); const note = deckCtl.s.note ?? 'Done.';
         const blocked = exportIssues(deckCtl.s.deck!)[0]; await deckCtl.save();
         const slide = blocked ? /Slide (\d+)/.exec(blocked)?.[1] : null;
-        return this.ready(c, `${note}${blocked ? ` Slide ${slide} still needs ${/image/.test(blocked) ? 'a picture, which you can add under **Edit in detail**' : `figures before I can make the PDF — tell me them, like “slide ${slide}: 2023 40, 2024 55”`}.` : ''}`);
+        return this.ready(c, `${did}${note}${blocked ? ` Slide ${slide} still needs ${/image/.test(blocked) ? 'a picture, which you can add under **Edit in detail**' : `figures before I can make the PDF — tell me them, like “slide ${slide}: 2023 40, 2024 55”`}.` : ''}`);
       }
       if (c.kind === 'document') {
         const d = docCtl.s.doc!; if (parseDocCommand(text, d, 0).kind === 'unknown' && !parseLook(text)) await docCtl.rewriteAll(text); else await docCtl.command(text);
       } else await ctl.command(text);
       this.check(c.kind); const note = ctl.s.note ?? 'Done.'; await ctl.save();
-      return this.ready(c, note);
+      return this.ready(c, sayBoth(note));
     }, { ...c, state: 'ready' });
   }
   private async reopen(c: ChatCreation) { deckCtl.reset(); await this.open(c); }

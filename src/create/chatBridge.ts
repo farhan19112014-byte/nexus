@@ -4,7 +4,7 @@
  */
 import { CREATION_NOUN, stillWorking, workingLabel, type ChatCreation, type ChatCreationKind } from '../../shared/chatCreation';
 import { companion } from '../core/runtime';
-import { routeMessage, type Route } from './chatIntent';
+import { asksForNew, creationKind, routeMessage, type Route } from './chatIntent';
 
 let pending: { kind: ChatCreationKind; text: string; msgId: string } | null = null;
 let loaded = false;
@@ -39,9 +39,12 @@ function perform(words: string, r: Route, cur: ChatCreation | null) {
 export function interceptCreation(text: string): boolean {
   const snap = companion.getSnapshot(); if (snap.attachment) return false;   // a question about a picture is for the AI
   const said = snap.messages.filter((m) => m.role !== 'system'); const at = said.map((m) => !!m.creation).lastIndexOf(true);
-  const cur = at < 0 ? null : said[at].creation!;
+  let cur = at < 0 ? null : said[at].creation!; let earlier = false;
+  // "make the slides blue" after a poster was made: the slides made before it are meant
+  const named = creationKind(text);
+  if (named && cur && cur.kind !== named && !asksForNew(text, named)) { const before = said.map((m) => m.creation).filter((c) => c?.kind === named && c.state === 'ready').at(-1); if (before) { cur = before; earlier = true; } }
   const awaitingTopic = pending && said.at(-1)?.id === pending.msgId ? pending : null;
-  const r = routeMessage(text, { current: cur, fresh: at >= 0 && !said.slice(at + 1).some((m) => m.role === 'assistant' && m.meta?.provider !== 'on-device'),   // NEXUS's own notes ("still working on it") do not count as other talk
+  const r = routeMessage(text, { current: cur, fresh: !earlier && at >= 0 && !said.slice(at + 1).some((m) => m.role === 'assistant' && m.meta?.provider !== 'on-device'),   // NEXUS's own notes ("still working on it") do not count as other talk
     awaitingTopic });
   if (!r) return false;
   pending = null;

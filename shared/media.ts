@@ -3,6 +3,7 @@
  * shot list — plus summaries of transcribed audio. NEXUS plans and writes; it does not generate video or audio.
  * Each view becomes a real file through the existing builders: Word/PDF (DocSpec), PowerPoint/PDF (Deck), Excel (Book).
  */
+import { asEnglishAsk } from './hinglish';
 import { z } from 'zod';
 import { ImageSchema, newId, type Deck, type Slide } from './deck';
 import type { DocBlock, DocSpec } from './docSpec';
@@ -154,7 +155,7 @@ export function audioToDoc(a: AudioNote): DocSpec {
 
 /* ------------------------------------------------------------------ requests and commands */
 export function isMediaRequest(text: string): boolean {
-  const t = text.toLowerCase();
+  const t = asEnglishAsk(text).toLowerCase();
   if (/\bhow (do|can|to)\b/.test(t)) return false;
   return /\b(write|create|make|draft|plan|prepare|generate)\b/.test(t) && /\b(video script|script for (a|my|the) (video|youtube|reel|short|ad)|youtube script|storyboard|shot ?list|reel script|podcast script|screenplay|ad script)\b/.test(t);
 }

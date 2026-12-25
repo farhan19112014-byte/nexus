@@ -41,7 +41,7 @@ import { applyTheme, settledTheme } from '../theme';
 import { applyPalette, settledPalette } from '../theme/studio';
 import { describeDue, parseReminder, type Reminder, type ReminderStore } from './reminders';
 import type { ChatContextInput, ResponseMeta } from '../../shared/schema';
-import { isSmallTalk, topicFromText, type ImageResult, type VisualRequest } from '../../shared/visual';
+import { nothingToPicture, topicFromText, type ImageResult, type VisualRequest } from '../../shared/visual';
 import type { VisionChatContext } from '../../shared/visionContext';
 import { parseImageDataUrl } from '../../shared/vision';
 import { MODES, isModeId, resolveMode, type ModeDef, type ModeOptions, type OutfitId } from '../../shared/modes';
@@ -655,7 +655,7 @@ export class Companion {
     // an emergency notice shows at once (the server repeats the same deterministic check and confirms it)
     const emergency = detectEmergency(text);
     const asst = this.push({ role: 'assistant', text: '', status: 'sending', replyTo: user.id, stage: 'thinking', mode: mode.id, ...(emergency ? { safety: emergency } : {}) });
-    if (isSmallTalk(text)) this.smallTalk.add(asst.id); // a greeting gets no picture (not even the last topic's)
+    if (nothingToPicture(text)) this.smallTalk.add(asst.id); // a greeting gets no picture (not even the last topic's)
     const ctl = new AbortController(); this.reqAbort = ctl;
     const s = this.settings;
     const research = s.research && !!this.snap.caps?.research.configured && mode.permissions.research;

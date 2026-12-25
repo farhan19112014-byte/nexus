@@ -16,7 +16,18 @@ import { specFile } from './specFile';
 export type SheetPhase = 'brief' | 'book';
 export interface SheetState { phase: SheetPhase; brief: SheetBrief; book: Book | null; selected: number; busy: string | null; error: string | null; note: string | null; artifactId: string | null; tables: { name: string; rows: string[][] }[] }
 export interface SheetData { book: Book; brief?: SheetBrief }
-type Patch = Pick<Sheet, 'name' | 'columns' | 'totals' | 'rules' | 'chart' | 'note'>;
+type Patch = Pick<Sheet, 'name' | 'columns' | 'totals' | 'rules' | 'chart' | 'note'> & { rows?: Sheet['rows'] };
+/** what a change did, in words; null when it did nothing */
+export function sheetChange(a: Sheet, b: Sheet): string | null {
+  const said: string[] = []; const low = (s: Sheet) => s.columns.map((c) => c.name.toLowerCase()); const A = low(a), B = low(b);
+  const added = b.columns.filter((c) => !A.includes(c.name.toLowerCase())), gone = a.columns.filter((c) => !B.includes(c.name.toLowerCase())); const list = (x: { name: string }[]) => x.map((c) => `“${c.name}”`).join(', ');
+  if (added.length && added.length === gone.length && a.columns.length === b.columns.length) said.push(`renamed ${list(gone)} to ${list(added)}`); else { if (added.length) said.push(`added the column${added.length > 1 ? 's' : ''} ${list(added)}`); if (gone.length) said.push(`removed the column${gone.length > 1 ? 's' : ''} ${list(gone)}`); }
+  const d = b.rows.length - a.rows.length; if (d) said.push(`${d > 0 ? 'added' : 'removed'} ${Math.abs(d)} row${Math.abs(d) > 1 ? 's' : ''}`);
+  if (d >= 0) { let n = 0; a.rows.forEach((row, i) => b.columns.forEach((c, k) => { const o = A.indexOf(c.name.toLowerCase()); if (o >= 0 && !c.formula && (row[o] ?? null) !== (b.rows[i][k] ?? null)) n++; })); if (n) said.push(`filled in or changed ${n} cell${n > 1 ? 's' : ''}`); }
+  const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+  if (!said.length && !same(a.columns, b.columns)) said.push('changed the columns'); if (!same(a.rules, b.rules)) said.push('changed the highlights'); if (!same(a.chart, b.chart)) said.push(b.chart ? 'changed the chart' : 'removed the chart'); if (a.totals !== b.totals) said.push(b.totals === 'none' ? 'removed the totals row' : 'changed the totals row'); if (a.name !== b.name) said.push(`named the sheet “${b.name}”`);
+  if (!said.length) return null; const s = said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said[0]; return `${s.charAt(0).toUpperCase()}${s.slice(1)}.`;
+}
 const emptyBrief = (): SheetBrief => ({ prompt: '', data: '', dataName: '' });
 
 export async function sheetFile(b: Book): Promise<Blob> {
@@ -84,11 +95,12 @@ export class SheetController {
     const r = await this.run(`Updating “${sh.name}”`, () => studioPost<{ patch: Patch }>('/api/create/sheet/enhance', { prompt: this.s.brief.prompt, instruction, sheet: sh }, 90_000));
     if (!r) return;
     this.applyPatch(i, r.patch);
-    this.say(`Updated “${r.patch.name}”.`);
+    const did = sheetChange(sh, this.s.book!.sheets[i]);
+    if (did) this.say(did); else this.set({ error: 'nothing in the sheet was changed. Say which row or column and the value, like “rent for January is 15000”, or type it under **Edit in detail**.' });
   }
   applyPatch(i: number, p: Patch) {
     this.editSheet(i, (sh) => {
-      const rows = sh.rows.map((row) => p.columns.map((c) => { const k = sh.columns.findIndex((o) => o.name.toLowerCase() === c.name.toLowerCase()); return k >= 0 && !c.formula ? row[k] ?? null : null; }));
+      const rows = p.rows ?? sh.rows.map((row) => p.columns.map((c) => { const k = sh.columns.findIndex((o) => o.name.toLowerCase() === c.name.toLowerCase()); return k >= 0 && !c.formula ? row[k] ?? null : null; }));
       return { ...sh, ...p, rows };
     });
   }
