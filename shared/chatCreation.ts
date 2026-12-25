@@ -19,4 +19,7 @@ export const ChatCreationSchema = z.object({
   summary: z.string().max(3000).optional(),
 }).strip();
 export type ChatCreation = z.infer<typeof ChatCreationSchema>;
+export const stillWorking = (kind: ChatCreationKind) => `I'm still working on the ${CREATION_NOUN[kind]} — I'll show it here as soon as it's ready. Say “stop” to cancel.`;
+/** what a creation's message says while the first step is under way */
+export const workingLabel = (kind: ChatCreationKind) => (kind === 'deck' || kind === 'document' ? 'Planning the outline…' : `Making your ${CREATION_NOUN[kind]}…`);
 export const CREATION_NOUN: Record<ChatCreationKind, string> = { deck: 'presentation', document: 'document', sheet: 'spreadsheet', design: 'design', media: 'video plan' };

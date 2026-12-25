@@ -9,7 +9,7 @@ import { convertSlide, exportIssues, newId, OutlineSchema, DeckBriefSchema, pars
 import { blocksToMd, defaultStyle, mdToBlocks, type DocDraft, DocBriefSchema, DocPlanSchema, parseDocCommand, type DocBrief, type DocPlan } from '../../shared/docDraft';
 import { LookSchema, lookForTopic, nextLook, parseLook } from '../../shared/look';
 import { formatFromText, secondsFromText, viewFromText } from '../../shared/media';
-import { CREATION_NOUN, type ChatCreation, type ChatCreationKind } from '../../shared/chatCreation';
+import { CREATION_NOUN, stillWorking, workingLabel, type ChatCreation, type ChatCreationKind } from '../../shared/chatCreation';
 import { companion } from '../core/runtime';
 import { deckCtl } from './deckController';
 import { docCtl, type DocData } from './docController';
@@ -103,16 +103,16 @@ class ChatCreate {
   private reply(text: string, user: string | undefined, c?: ChatCreation) { return companion.localReply(text, user, c); }
   private speak(text: string) { companion.speakOnly(text.replace(/[*“”]/g, '')); }
 
-  async handle(r: Route, user: string | undefined, cur: ChatCreation | null): Promise<void> {
+  async handle(r: Route, user: string | undefined, cur: ChatCreation | null, msgId?: string): Promise<void> {
     if (r.type === 'cancel') { this.cancel(cur, user); return; }
     // something that was stopped still has a request on its way; the next one waits for it
     if (this.job?.stopped) await this.job.done;
-    if (this.job) { this.reply(`I'm still working on the ${CREATION_NOUN[this.job.kind]} — I'll show it here as soon as it's ready. Say “stop” to cancel.`, user); return; }
-    if (r.type === 'new') return this.create(r.kind, r.text, user);
+    if (this.job) { this.reply(stillWorking(this.job.kind), user); return; }
+    if (r.type === 'new') return this.create(r.kind, r.text, user, msgId);
     if (r.type === 'answer-pdf') return this.answerPdf(user);
     if (!cur) return;
     if (r.type === 'decline') { this.reply('No problem — what should I change?', user, cur); return; }
-    if (r.type === 'approve') return this.approve(cur, user);
+    if (r.type === 'approve') return cur.state === 'working' && !cur.plan ? this.create(cur.kind, cur.request, user) : this.approve(cur, user);   // interrupted while planning (a reload): plan again
     if (r.type === 'change') return cur.state === 'outline' ? this.changeOutline(cur, r.text, user) : this.change(cur, r.text, user);
   }
 
@@ -128,8 +128,8 @@ class ChatCreate {
   }
 
   /** one piece of work, shown on one message. `work` returns the finished text and creation. */
-  private async run(label: string, c: ChatCreation, user: string | undefined, work: () => Promise<{ text: string; creation: ChatCreation }>, back: ChatCreation) {
-    const msgId = this.reply(label, user, { ...c, state: 'working' });
+  private async run(label: string, c: ChatCreation, user: string | undefined, work: () => Promise<{ text: string; creation: ChatCreation }>, back: ChatCreation, onMsg?: string) {
+    const msgId = onMsg && companion.updateReply(onMsg, { text: label, creation: { ...c, state: 'working' } }) ? onMsg : this.reply(label, user, { ...c, state: 'working' });
     let finish!: () => void; const job: Job = { ref: c.ref, kind: c.kind, msgId, stopped: false, done: new Promise((r) => { finish = r; }) };
     this.job = job; this.bump();
     const ctl = CONTROLLERS[c.kind]; const announce = ctl.onAnnounce; ctl.onAnnounce = null;   // the chat says it, not the studio page
@@ -156,11 +156,11 @@ class ChatCreate {
   private check(kind: ChatCreationKind) { const e = CONTROLLERS[kind].s.error; if (e) throw new Error(e); }
 
   /* -------------------------------------------------------------- start */
-  private async create(kind: ChatCreationKind, text: string, user?: string) {
+  private async create(kind: ChatCreationKind, text: string, user?: string, msgId?: string) {
     const c: ChatCreation = { ref: newId(), kind, state: 'working', request: text.slice(0, 2000) };
     const source = usesConversation(text) ? this.conversation(user) : '';
     const sourceName = source ? 'this conversation' : '';
-    const label = kind === 'deck' || kind === 'document' ? 'Planning the outline…' : `Making your ${CREATION_NOUN[kind]}…`;
+    const label = workingLabel(kind);
     await this.run(label, c, user, async () => {
       if (kind === 'deck') {
         const { n, asked } = slideCount(text);
@@ -178,7 +178,7 @@ class ChatCreate {
         await mediaCtl.makePlan();
       }
       this.check(kind); return this.ready(c, CONTROLLERS[kind].s.note ?? 'Done.');
-    }, { ...c, state: 'failed' });
+    }, { ...c, state: 'failed' }, msgId);
   }
   /** the last answer exactly as it was written, as a document that can be downloaded and styled */
   private async answerPdf(user?: string) {

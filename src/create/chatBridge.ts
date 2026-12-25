@@ -2,17 +2,38 @@
  * The conversation's side of creating things: looks at each message before it goes to the AI and hands the ones about a
  * creation to src/create/chatCreate.ts, which (with the makers) downloads the first time it is needed.
  */
-import { CREATION_NOUN, type ChatCreation, type ChatCreationKind } from '../../shared/chatCreation';
+import { CREATION_NOUN, stillWorking, workingLabel, type ChatCreation, type ChatCreationKind } from '../../shared/chatCreation';
 import { companion } from '../core/runtime';
 import { routeMessage, type Route } from './chatIntent';
 
 let pending: { kind: ChatCreationKind; text: string; msgId: string } | null = null;
-const load = () => import('./chatCreate').then((m) => m.chatCreate);
+let loaded = false;
+const load = () => import('./chatCreate').then((m) => { loaded = true; return m.chatCreate; });
+
+interface Opening { c: ChatCreation; msgId: string; stopped: boolean }
+let opening: Opening | null = null;
 
 /** hands a decided step to the session; the user's words are added to the chat first */
 function perform(words: string, r: Route, cur: ChatCreation | null) {
   const user = companion.localTurn(words);
-  void load().then((s) => s.handle(r, user, cur)).catch(() => { companion.localReply('I could not load the tools for that. Check the connection and try again.', user); });
+  if (opening) {   // said while the tools are still downloading
+    if (r.type !== 'cancel') { companion.localReply(stillWorking(opening.c.kind), user); return; }
+    opening.stopped = true; companion.updateReply(opening.msgId, { text: 'Stopped.', creation: { ...opening.c, state: 'cancelled' } }); opening = null;
+    companion.localReply('Stopped.', user); return;
+  }
+  // The first time, the tools have to download. The message goes up at once, so there is something to see and a "yes" or
+  // "stop" said meanwhile is understood to be about it.
+  let mine: Opening | null = null;
+  if (r.type === 'new' && !loaded) {
+    const c: ChatCreation = { ref: crypto.randomUUID(), kind: r.kind, state: 'working', request: r.text.slice(0, 2000) };
+    mine = opening = { c, msgId: companion.localReply(workingLabel(c.kind), user, c), stopped: false };
+  }
+  const done = () => { if (mine && opening === mine) opening = null; };
+  void load().then((s) => { done(); return mine?.stopped ? undefined : s.handle(r, user, cur, mine?.msgId); }).catch(() => {
+    done(); if (mine?.stopped) return;
+    const text = 'I could not load the tools for that. Check the connection and try again.';
+    if (!mine || !companion.updateReply(mine.msgId, { text, creation: { ...mine.c, state: 'failed' } })) companion.localReply(text, user);
+  });
 }
 /** true when the message was about something being made (nothing goes to the chat AI) */
 export function interceptCreation(text: string): boolean {
