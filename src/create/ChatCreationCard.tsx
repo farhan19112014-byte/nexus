@@ -25,7 +25,7 @@ import { fontInfo } from '../../shared/look';
 import type { CreateTab } from './tabs';
 
 const TAB: Record<ChatCreationKind, CreateTab> = { deck: 'presentations', document: 'documents', sheet: 'spreadsheets', design: 'designs', media: 'media' };
-const FILES: Record<ChatCreationKind, [ChatFormat, string][]> = { deck: [['pdf', 'Download PDF']], document: [['pdf', 'Download PDF'], ['docx', 'Word']], sheet: [['xlsx', 'Download Excel'], ['csv', 'CSV']], design: [['png', 'Download PNG'], ['svg', 'SVG']], media: [['pdf', 'Download PDF'], ['docx', 'Word']] };
+const FILES: Record<ChatCreationKind, [ChatFormat, string][]> = { deck: [['pdf', 'Download PDF']], document: [['pdf', 'Download PDF'], ['docx', 'Word']], sheet: [['xlsx', 'Download Excel'], ['pdf', 'PDF'], ['csv', 'CSV']], design: [['png', 'Download PNG'], ['pdf', 'PDF'], ['svg', 'SVG']], media: [['pdf', 'Download PDF'], ['docx', 'Word']] };
 const EXAMPLE: Record<ChatCreationKind, string> = { deck: 'Make slide 3 ', document: 'Make section 2 ', sheet: 'Add a column for ', design: 'Change the headline to ', media: 'Make scene 1 ' };
 
 /* ------------------------------------------------------------------ previews */

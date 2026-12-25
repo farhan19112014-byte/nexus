@@ -299,7 +299,7 @@ export function designToFree(d: Design): Free | null {
 /* ------------------------------------------------------------------ AI brief, requests and commands */
 export const DesignBriefSchema = z.object({ kind: z.enum(DESIGN_KINDS), prompt: z.string().trim().min(3).max(2000), details: z.string().max(3000).default('') }).strict();
 export type DesignBrief = z.infer<typeof DesignBriefSchema>;
-export const designFileName = (title: string, ext: 'svg' | 'png') => `${(title.normalize('NFKD').replace(/[^\p{L}\p{N} _-]/gu, '').trim().replace(/\s+/g, ' ').slice(0, 60) || 'NEXUS design')}.${ext}`;
+export const designFileName = (title: string, ext: 'svg' | 'png' | 'pdf') => `${(title.normalize('NFKD').replace(/[^\p{L}\p{N} _-]/gu, '').trim().replace(/\s+/g, ' ').slice(0, 60) || 'NEXUS design')}.${ext}`;
 export function kindFromRequest(text: string): DesignKind | null {
   const t = text.toLowerCase();
   if (/\bflow ?chart\b/.test(t)) return 'flowchart';
@@ -315,7 +315,7 @@ export function isDesignRequest(text: string): boolean {
   return /\b(create|make|design|draw|build|generate|prepare)\b/.test(t) && kindFromRequest(t) !== null && !/\bhow (do|can|to)\b/.test(t) && !/\b(presentation|slides?|deck|spreadsheet)\b/.test(t);
 }
 export type DesignCommand =
-  | { kind: 'export'; format: 'svg' | 'png' }
+  | { kind: 'export'; format: 'svg' | 'png' | 'pdf' }
   | { kind: 'theme'; theme: (typeof THEME_IDS)[number] }
   | { kind: 'size'; size: string }
   | { kind: 'image' }
@@ -326,6 +326,7 @@ const COLOUR: [RegExp, (typeof THEME_IDS)[number]][] = [[/\bnavy\b/, 'midnight']
 export function parseDesignCommand(text: string, d: Pick<Design, 'kind'>): DesignCommand {
   const t = text.toLowerCase().replace(/^(nexus|hey nexus|ok nexus)[,:]?\s*/, '').trim();
   if (/\b(export|download|save)\b/.test(t) && /\bsvg\b/.test(t)) return { kind: 'export', format: 'svg' };
+  if (/\b(export|download|save)\b/.test(t) && /\bpdf\b/.test(t)) return { kind: 'export', format: 'pdf' };
   if (/\b(export|download|save)\b/.test(t) && /\b(png|image|picture)\b/.test(t)) return { kind: 'export', format: 'png' };
   if (/\b(theme|colou?rs?|palette)\b/.test(t) || /\b(make|turn|change)\b.*\b(navy|blue|green|red|orange|purple|black|grey|gray)\b/.test(t)) { const c = COLOUR.find(([r]) => r.test(t)); if (c) return { kind: 'theme', theme: c[1] }; }
   if ((d.kind === 'poster' || d.kind === 'banner') && /\b(square|a4|portrait|header|social)\b/.test(t) && /\b(make|change|resize|switch|use)\b/.test(t)) return { kind: 'size', size: /\bsquare\b/.test(t) ? 'square' : /\bheader\b/.test(t) ? 'header' : /\bsocial\b/.test(t) ? 'social' : 'a4' };

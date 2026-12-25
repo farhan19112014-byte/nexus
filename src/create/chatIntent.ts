@@ -17,7 +17,9 @@ export type Route =
   | { type: 'new'; kind: ChatCreationKind; text: string }
   | { type: 'ask-topic'; kind: ChatCreationKind; text: string }
   | { type: 'approve' } | { type: 'decline' } | { type: 'cancel' }
-  | { type: 'change'; text: string };
+  | { type: 'change'; text: string }
+  /** NEXUS's last answer, word for word, as a PDF */
+  | { type: 'answer-pdf' };
 export interface RouteContext {
   /** the newest creation in this chat */
   current: ChatCreation | null;
@@ -42,6 +44,8 @@ const DOWNLOAD = new RegExp(`${LEAD}(?:download|export|save|(?:give|send) me)\\b
 const YES = /^(?:(?:hey |ok |okay )?nexus[,:!]*\s*)?(?:(?:yes|yeah|yep|yup|ok|okay|k|sure|approved?|perfect|great|nice|good|fine|cool|awesome|correct|exactly|please|do it|go|go ahead|proceed|continue|start|create it|make it|generate it|write it|build it|looks? (?:good|great|fine|perfect)|(?:it|that|this)(?:'?s| is| looks?) (?:good|great|fine|perfect|ok|okay)|all good|i like it|i approve(?: it)?|haan|han|haa|ji|theek hai|thik hai|chalo|bana do|banao)[\s,.!👍]*)+$/u;
 const APPROVE_NOUN = new RegExp(`${LEAD}(?:create|make|generate|write|build|approve|start)\\s+(?:the|this|my|that)\\s+(?:full |whole |final )?(?:slides|presentation|deck|ppt|pdf|document|report|proposal|letter|resume|notes|outline|plan)(?:\\s+(?:now|please))?[.!]*$`);
 const NO = /^(?:no|nope|nah|not (?:really|yet|like this)|nahi|i don'?t like (?:it|this|that))[\s.!]*$/;
+/** "save that as a PDF", "turn your answer into a pdf", "make a pdf of this" */
+const THIS_PDF = new RegExp(`${LEAD}(?:save|turn|convert|export|download|put|make|create|give me|send me|get)\\b(?=.*\\bpdf\\b)(?=.*\\b(?:it|this|that|these|those|above|(?:your|the|last|previous) (?:last |previous )?(?:answer|reply|message|response|text|explanation|list))\\b).{3,80}$`);
 export const UNDO = /^(?:please )?(?:undo|revert|go back|change it back|put it back)(?: (?:it|that|this|the last change))?(?: please)?[\s.!]*$/i;
 const CANCEL = /^(?:(?:please )?(?:cancel|stop|forget|leave|discard)(?: (?:it|this|that|making it|the (?:presentation|deck|slides|document|outline|spreadsheet|design|poster|script|video)))?)[\s.!]*$/;
 
@@ -71,6 +75,8 @@ export function routeMessage(text: string, c: RouteContext): Route | null {
     if (CANCEL.test(t) || NO.test(t)) return { type: 'cancel' };
     if (!t.endsWith('?') && !ELSEWHERE.test(t) && t.length > 1) return { type: 'new', kind: c.awaitingTopic.kind, text: `${c.awaitingTopic.text.replace(/[\s.!?]+$/, '')} about ${text.trim().replace(/^(?:it(?:'s| is| should be)?\s+)?(?:about|on)\s+/i, '')}` };
   }
+  const asPdf = THIS_PDF.test(t) && !/\b(?:about|on) (?!this|that|it\b)/.test(t) && !/\b(?:presentation|slides|deck|poster|report|letter|resume|spreadsheet|conversation|chat|discussion)\b/.test(t);
+  if (asPdf && !c.fresh) return { type: 'answer-pdf' };
   const open = cur && (cur.state === 'outline' || cur.state === 'ready' || cur.state === 'working') ? cur : null;
   if (open) {
     if (CANCEL.test(t) && open.state !== 'ready' && c.fresh) return { type: 'cancel' };
@@ -78,6 +84,8 @@ export function routeMessage(text: string, c: RouteContext): Route | null {
       if (APPROVE_NOUN.test(t) || (c.fresh && YES.test(t))) return { type: 'approve' };
       if (c.fresh && NO.test(t)) return { type: 'decline' };
     }
+    if (asPdf && open.state === 'outline') return { type: 'approve' };
+    if (asPdf && open.state === 'ready') return { type: 'change', text: 'download the pdf' };
     const fresh = kind && (kind !== open.kind || asksForNew(text, kind));
     if (!fresh && !ELSEWHERE.test(t)) {
       if (c.fresh && open.state === 'ready' && UNDO.test(t)) return { type: 'change', text };

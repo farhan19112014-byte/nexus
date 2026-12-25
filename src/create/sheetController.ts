@@ -3,7 +3,7 @@
  * designs structure: formula columns, totals, highlights, charts); without data the AI designs a template whose number
  * cells stay empty. Every edit is saved to My files.
  */
-import { BookSchema, bookFileName, bookIssues, parseDelimited, parseSheetCommand, sheetCsv, sheetFromRows, isSheetRequest,
+import { BookSchema, bookToDoc, bookFileName, bookIssues, parseDelimited, parseSheetCommand, sheetCsv, sheetFromRows, isSheetRequest,
   type Book, type BookStyle, type Cell, type Column, type Rule, type Sheet, type SheetBrief, type SheetChart } from '../../shared/sheetBook';
 import { newId } from '../../shared/deck';
 import { nextLook, parseLook } from '../../shared/look';
@@ -11,6 +11,7 @@ import { missingFont } from './deckController';
 import { saveBlob, studioPost, StudioError, type Extracted } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
 import { creations, debouncedSave } from './store';
+import { specFile } from './specFile';
 
 export type SheetPhase = 'brief' | 'book';
 export interface SheetState { phase: SheetPhase; brief: SheetBrief; book: Book | null; selected: number; busy: string | null; error: string | null; note: string | null; artifactId: string | null; tables: { name: string; rows: string[][] }[] }
@@ -154,9 +155,10 @@ export class SheetController {
   }
 
   /* -------------------------------------------------------------- files */
-  async exportFile(format: 'xlsx' | 'csv') {
+  async exportFile(format: 'xlsx' | 'csv' | 'pdf') {
     const b = this.s.book; if (!b) return;
     if (format === 'csv') { const s = b.sheets[this.s.selected] ?? b.sheets[0]; saveBlob(new Blob(['﻿', sheetCsv(s)], { type: 'text/csv;charset=utf-8' }), bookFileName(`${b.title} - ${s.name}`, 'csv')); this.say(`Downloaded “${s.name}” as CSV (values only — CSV files cannot keep formulas).`); return; }
+    if (format === 'pdf') { await this.run('Creating the PDF', async () => saveBlob(await specFile(bookToDoc(b), 'pdf'), bookFileName(b.title, 'pdf'))); if (!this.s.error) this.say(`Downloaded “${bookFileName(b.title, 'pdf')}”.`); return; }
     await this.run('Creating the Excel file', async () => saveBlob(await sheetFile(b), bookFileName(b.title, 'xlsx')));
     if (!this.s.error) this.say(`Downloaded “${bookFileName(b.title, 'xlsx')}”.`);
   }

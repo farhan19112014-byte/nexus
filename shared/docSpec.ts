@@ -39,6 +39,8 @@ export const DocStyleSchema = z.object({
   header: Text(120).default(''),
   footer: Text(120).default(''),
   pageNumbers: z.boolean().default(true),
+  /** wide pages (tables with many columns), in PDFs */
+  landscape: z.boolean().optional(),
   author: Text(80).default(''),
   date: Text(40).default(''),
 }).strict();

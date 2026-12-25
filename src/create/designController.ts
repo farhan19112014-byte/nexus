@@ -11,13 +11,15 @@ import { COLOUR_PARTS, lookForTopic, lookInRequest, nextLook, parseLook, type Lo
 import { saveBlob, studioPost } from '../studios/api';
 import { creations, debouncedSave } from './store';
 import { imageToDataUrl } from './ui';
+import { picturePdf } from './picturePdf';
 
 export interface DesignState { phase: 'brief' | 'design'; brief: DesignBrief; design: Design | null; busy: string | null; error: string | null; note: string | null; artifactId: string | null }
 export interface DesignData { design: Design; brief?: DesignBrief }
 const emptyBrief = (): DesignBrief => ({ kind: 'poster', prompt: '', details: '' });
 
 /** SVG → PNG on this device (2× for crisp text) */
-export async function svgToPng(svg: string, width: number, height: number, scale = 2): Promise<Blob> {
+export const svgToPng = (svg: string, width: number, height: number, scale = 2) => drawSvg(svg, width, height, scale, 'image/png');
+async function drawSvg(svg: string, width: number, height: number, scale: number, type: 'image/png' | 'image/jpeg'): Promise<Blob> {
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
   try {
     const img = new Image(); img.decoding = 'async';
@@ -25,7 +27,7 @@ export async function svgToPng(svg: string, width: number, height: number, scale
     const c = document.createElement('canvas'); c.width = Math.round(width * scale); c.height = Math.round(height * scale);
     const g = c.getContext('2d'); if (!g) throw new Error('This browser cannot create pictures.');
     g.drawImage(img, 0, 0, c.width, c.height);
-    return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('The picture could not be created.'))), 'image/png'));
+    return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('The picture could not be created.'))), type, 0.94));
   } finally { URL.revokeObjectURL(url); }
 }
 
@@ -112,12 +114,16 @@ export class DesignController {
     if (!p.success) { this.set({ error: `Fix this first: ${p.error.issues[0].path.join(' › ') || 'design'} — ${p.error.issues[0].message}` }); return null; }
     return p.data;
   }
-  async exportFile(format: 'svg' | 'png') {
+  async exportFile(format: 'svg' | 'png' | 'pdf') {
     const d = this.check(); if (!d) return;
     const used = designFonts(d); for (const f of used) await needFont(f);
     const { svg, width, height } = designToSvg(d, fontCss(used)); const name = designFileName(d.title || ('headline' in d ? d.headline : d.kind), format);
     if (format === 'svg') saveBlob(new Blob([svg], { type: 'image/svg+xml' }), name);
-    else { const b = await this.run('Drawing the picture', () => svgToPng(svg, width, height)); if (!b) return; saveBlob(b, name); }
+    else if (format === 'pdf') {
+      const a4 = d.kind === 'poster' && d.size === 'a4';
+      const b = await this.run('Creating the PDF', async () => { const k = Math.min(3, 4000 / Math.max(width, height)); const jpg = await drawSvg(svg, width, height, k, 'image/jpeg'); return picturePdf(new Uint8Array(await jpg.arrayBuffer()), Math.round(width * k), Math.round(height * k), a4 ? 595.28 : width * 0.75, a4 ? 841.89 : height * 0.75); });
+      if (!b) return; saveBlob(b, name);
+    } else { const b = await this.run('Drawing the picture', () => svgToPng(svg, width, height)); if (!b) return; saveBlob(b, name); }
     this.say(`Downloaded “${name}”.`);
   }
   async save() {

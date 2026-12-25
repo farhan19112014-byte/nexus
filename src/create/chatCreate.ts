@@ -6,7 +6,7 @@
  * Presentations are given as PDF. Everything is also kept in Create → My files.
  */
 import { convertSlide, exportIssues, newId, OutlineSchema, DeckBriefSchema, parseDeckCommand, slideRef, slideTexts, type DeckBrief, type Layout, type Outline } from '../../shared/deck';
-import { blocksToMd, DocBriefSchema, DocPlanSchema, parseDocCommand, type DocBrief, type DocPlan } from '../../shared/docDraft';
+import { blocksToMd, defaultStyle, mdToBlocks, type DocDraft, DocBriefSchema, DocPlanSchema, parseDocCommand, type DocBrief, type DocPlan } from '../../shared/docDraft';
 import { LookSchema, lookForTopic, nextLook, parseLook } from '../../shared/look';
 import { formatFromText, secondsFromText, viewFromText } from '../../shared/media';
 import { CREATION_NOUN, type ChatCreation, type ChatCreationKind } from '../../shared/chatCreation';
@@ -75,11 +75,20 @@ export function replanPrompt(request: string, titles: string[], change: string):
 }
 /** the file a message asks for; a presentation is a PDF unless PowerPoint is named */
 export function formatIn(text: string, kind: ChatCreationKind): ChatFormat | null {
-  const t = text.toLowerCase(); if (!/\b(download|export|save|(?:give|send) me)\b/.test(t)) return null;
+  const t = text.toLowerCase(); if (!/\b(download|export|save|(?:give|send) me)\b/.test(t) && !/\b(?:make|turn|convert|change)\b.*\b(?:it|this|that)\b.*\b(?:pdf|word|excel|power ?point|png|csv)\b/.test(t)) return null;
   const f: ChatFormat = /\b(power ?point|pptx?)\b/.test(t) ? 'pptx' : /\b(word|docx?)\b/.test(t) ? 'docx' : /\bcsv\b/.test(t) ? 'csv' : /\b(excel|xlsx)\b/.test(t) ? 'xlsx' : /\bsvg\b/.test(t) ? 'svg' : /\bpng\b/.test(t) ? 'png' : /\bpdf\b/.test(t) ? 'pdf' : DEFAULT_FORMAT[kind];
   return f;
 }
-const FORMATS: Record<ChatCreationKind, ChatFormat[]> = { deck: ['pdf', 'pptx'], document: ['pdf', 'docx'], sheet: ['xlsx', 'csv'], design: ['png', 'svg'], media: ['pdf', 'docx', 'pptx', 'xlsx'] };
+const FORMATS: Record<ChatCreationKind, ChatFormat[]> = { deck: ['pdf', 'pptx'], document: ['pdf', 'docx'], sheet: ['xlsx', 'pdf', 'csv'], design: ['png', 'pdf', 'svg'], media: ['pdf', 'docx', 'pptx', 'xlsx'] };
+
+/** an answer (light Markdown) → a document with the same words */
+export function answerToDraft(text: string, asked: string): DocDraft {
+  const plain = text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1').replace(/`([^`\n]+)`/g, '$1').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '$1 ($2)').replace(/^```.*$/gm, '');
+  const first = /^#{1,3}\s+(.+)$/m.exec(plain); const title = clean((first && plain.trimStart().startsWith('#') ? first[1] : asked.replace(/^(?:hey |ok )?nexus[, ]*/i, '').replace(/^(?:please |can you |could you )*(?:tell me|explain|describe|teach me|talk|write)(?: to me)?(?: something| more| all)?(?: about)?\s+(?=\S)/i, '').replace(/\?+$/, '')) || 'Answer from NEXUS').slice(0, 120) || 'Answer from NEXUS';
+  const body = first && plain.trimStart().startsWith('#') ? plain.replace(first[0], '') : plain; const sections: DocDraft['sections'] = [];
+  for (const part of body.split(/^(?=#{1,2}\s)/m)) { const h = /^#{1,2}\s+(.+)\n?/.exec(part); const blocks = mdToBlocks(h ? part.slice(h[0].length) : part).slice(0, 80); if (h || blocks.length) sections.push({ id: newId(), heading: h ? h[1].trim().slice(0, 200) : '', blocks, pageBreak: false }); }
+  return { id: newId(), title, subtitle: '', project: '', style: defaultStyle('general'), sections: sections.slice(0, 30) };
+}
 
 /* ------------------------------------------------------------------ the session */
 interface Job { ref: string; kind: ChatCreationKind; msgId: string; stopped: boolean; done: Promise<void> }
@@ -100,6 +109,7 @@ class ChatCreate {
     if (this.job?.stopped) await this.job.done;
     if (this.job) { this.reply(`I'm still working on the ${CREATION_NOUN[this.job.kind]} — ask me again when it's done, or say “stop”.`, user); return; }
     if (r.type === 'new') return this.create(r.kind, r.text, user);
+    if (r.type === 'answer-pdf') return this.answerPdf(user);
     if (!cur) return;
     if (r.type === 'decline') { this.reply('No problem — what should I change?', user, cur); return; }
     if (r.type === 'approve') return this.approve(cur, user);
@@ -165,6 +175,18 @@ class ChatCreate {
         await mediaCtl.makePlan();
       }
       this.check(kind); return this.ready(c, CONTROLLERS[kind].s.note ?? 'Done.');
+    }, { ...c, state: 'failed' });
+  }
+  /** the last answer exactly as it was written, as a document that can be downloaded and styled */
+  private async answerPdf(user?: string) {
+    const m = companion.getSnapshot().messages; const end = m.findIndex((x) => x.id === user); const before = m.slice(0, end < 0 ? undefined : end);
+    const i = before.map((x) => x.role === 'assistant' && x.status === 'complete' && !x.creation && x.text.trim().length > 1 && x.meta?.provider !== 'on-device').lastIndexOf(true);
+    if (i < 0) { this.reply('There is no answer to save yet. Ask me something first, or say what the PDF should be about.', user); return; }
+    const asked = before.slice(0, i).reverse().find((x) => x.role === 'user')?.text ?? ''; const draft = answerToDraft(before[i].text, asked);
+    const c: ChatCreation = { ref: newId(), kind: 'document', state: 'working', request: (asked || draft.title).slice(0, 2000) };
+    await this.run('Making the PDF…', c, user, async () => {
+      docCtl.reset(); docCtl.briefFrom(asked || draft.title); docCtl.load(draft.id, { doc: draft, brief: docCtl.s.brief.prompt.trim().length >= 3 ? docCtl.s.brief : undefined }); this.check('document'); await docCtl.save();
+      return this.ready(c, 'Here is that answer as a PDF, word for word.');
     }, { ...c, state: 'failed' });
   }
   /** the recent conversation as source material ("a presentation about this") */
@@ -343,8 +365,8 @@ class ChatCreate {
     try {
       if (c.kind === 'deck') await deckCtl.exportFile(format as 'pdf' | 'pptx');
       else if (c.kind === 'document') await docCtl.exportFile(format as 'pdf' | 'docx');
-      else if (c.kind === 'sheet') await sheetCtl.exportFile(format as 'xlsx' | 'csv');
-      else if (c.kind === 'design') await designCtl.exportFile(format as 'png' | 'svg');
+      else if (c.kind === 'sheet') await sheetCtl.exportFile(format as 'xlsx' | 'pdf' | 'csv');
+      else if (c.kind === 'design') await designCtl.exportFile(format as 'png' | 'pdf' | 'svg');
       else await mediaCtl.exportPlan(format as 'pdf' | 'docx' | 'pptx' | 'xlsx');
     } finally { ctl.onAnnounce = announce; }
     this.check(c.kind); return ctl.s.note ?? 'Downloaded.';

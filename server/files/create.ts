@@ -191,7 +191,7 @@ async function pdf(spec: DocSpec): Promise<Buffer> {
   else { font = await doc.embedFont(StandardFonts.Helvetica); bold = await doc.embedFont(StandardFonts.HelveticaBold); }
   const st = spec.style; const kind = st?.kind ?? 'general';
   const hexRgb = (h: string) => rgb(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255);
-  const W = 595.28, H = 841.89, M = 56, maxW = W - 2 * M;
+  const wide = !!st?.landscape, W = wide ? 841.89 : 595.28, H = wide ? 595.28 : 841.89, M = wide ? 40 : 56, maxW = W - 2 * M;
   const inks = paperInks(st); const sheet = () => { const p = doc.addPage([W, H]); if (inks.paper) p.drawRectangle({ x: 0, y: 0, width: W, height: H, color: hexRgb(inks.paper) }); return p; };
   let page = sheet(); let y = H - M;
   const ink = hexRgb(inks.ink), blue = st ? hexRgb(st.accent) : rgb(0.118, 0.251, 0.686), grey = hexRgb(inks.soft);

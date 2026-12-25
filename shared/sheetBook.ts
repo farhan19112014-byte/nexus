@@ -5,6 +5,7 @@
  * computes the same results Excel will.
  */
 import { z } from 'zod';
+import type { DocBlock, DocSpec } from './docSpec';
 import { contrast, FONT_NAME, inkOn, mix } from './look';
 
 export const COL_TYPES = ['text', 'number', 'currency', 'percent', 'date'] as const;
@@ -223,7 +224,23 @@ export const fmtCell = (v: Cell, c: Column): string => {
   const s = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: c.type === 'currency' ? d : 0, maximumFractionDigits: d });
   return `${v < 0 ? '-' : ''}${c.type === 'currency' ? CURRENCY_SIGN[c.currency] : ''}${s}`;
 };
-export const bookFileName = (title: string, ext: 'xlsx' | 'csv') => `${(title.normalize('NFKD').replace(/[^\p{L}\p{N} _-]/gu, '').trim().replace(/\s+/g, ' ').slice(0, 60) || 'NEXUS spreadsheet')}.${ext}`;
+/** the workbook as a printable document: every sheet as a table with its calculated values and totals */
+export function bookToDoc(b: Book): DocSpec {
+  const k = sheetInks(b.style); const blocks: DocBlock[] = [];
+  b.sheets.forEach((s, i) => {
+    const values = computeSheet(s); const rows = values.map((r) => s.columns.map((c, j) => fmtCell(r[j], c)));
+    if (s.totals !== 'none' && values.length) rows.push(s.columns.map((c, j) => {
+      if (j === 0) return s.totals === 'sum' ? 'Total' : 'Average'; const mode = totalMode(c, s.totals); if (mode === 'none') return '';
+      const n = values.map((r) => r[j]).filter((v): v is number => typeof v === 'number'); if (!n.length) return ''; const sum = n.reduce((x, y) => x + y, 0); return fmtCell(mode === 'sum' ? sum : sum / n.length, c);
+    }));
+    if (i) blocks.push({ type: 'break' });
+    if (b.sheets.length > 1) blocks.push({ type: 'heading', text: s.name, level: 1 });
+    blocks.push({ type: 'table', name: s.name.slice(0, 60), header: s.columns.map((c) => c.name), rows });
+    if (s.note.trim()) blocks.push({ type: 'paragraph', text: s.note });
+  });
+  return { title: b.title, subtitle: '', blocks, style: { kind: 'general', font: 'sans', accent: k.accent === 'FFFFFF' ? '1E40AF' : k.accent, ...(b.style?.font ? { face: b.style.font } : {}), ...(b.style?.ink ? { ink: k.ink } : {}), ...(b.style?.paper ? { paper: k.paper } : {}), header: '', footer: '', pageNumbers: true, author: '', date: '', landscape: b.sheets.some((s) => s.columns.length > 6) } };
+}
+export const bookFileName = (title: string, ext: 'xlsx' | 'csv' | 'pdf') => `${(title.normalize('NFKD').replace(/[^\p{L}\p{N} _-]/gu, '').trim().replace(/\s+/g, ' ').slice(0, 60) || 'NEXUS spreadsheet')}.${ext}`;
 /** one sheet as CSV (computed values; formulas cannot live in a CSV) */
 export function sheetCsv(sh: Sheet): string {
   // text that starts like a formula (= + - @, tab, CR) is prefixed with ' so a spreadsheet opening the CSV shows it
@@ -271,7 +288,7 @@ export function isSheetRequest(text: string): boolean {
   return /\b(create|make|build|generate|prepare|set up|design)\b/.test(t) && /\b(spreadsheet|excel|xlsx|workbook|budget sheet|tracker|expense sheet|sheet)\b/.test(t) && !/\b(presentation|slides?|deck)\b/.test(t);
 }
 export type SheetCommand =
-  | { kind: 'export'; format: 'xlsx' | 'csv' }
+  | { kind: 'export'; format: 'xlsx' | 'csv' | 'pdf' }
   | { kind: 'totals'; mode: 'sum' | 'average' | 'none' }
   | { kind: 'chart'; type: (typeof SHEET_CHARTS)[number] }
   | { kind: 'removeChart' }
@@ -281,6 +298,7 @@ export type SheetCommand =
   | { kind: 'unknown'; text: string };
 export function parseSheetCommand(text: string): SheetCommand {
   const t = text.toLowerCase().replace(/^(nexus|hey nexus|ok nexus)[,:]?\s*/, '').trim();
+  if (/\b(export|download|save)\b/.test(t) && /\bpdf\b/.test(t)) return { kind: 'export', format: 'pdf' };
   if (/\b(export|download|save)\b/.test(t) && /\bcsv\b/.test(t)) return { kind: 'export', format: 'csv' };
   if (/\b(export|download|save)\b/.test(t) && /\b(excel|xlsx|spreadsheet|workbook|file)\b/.test(t)) return { kind: 'export', format: 'xlsx' };
   if (/\b(remove|delete|hide)\b.*\bchart\b/.test(t)) return { kind: 'removeChart' };

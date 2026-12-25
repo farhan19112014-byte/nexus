@@ -151,7 +151,7 @@ export function isDocumentRequest(text: string): boolean {
   const t = text.toLowerCase();
   if (/\bhow (do|can|to)\b/.test(t) || /\b(presentation|slides?|deck|powerpoint|spreadsheet|excel|xlsx)\b/.test(t)) return false;
   return /\b(write|create|make|draft|prepare|generate|compose)\b/.test(t)
-    && /\b(document|doc|word (file|document)|docx|report|proposal|letter|resume|résumé|cv|meeting (summary|minutes|notes)|minutes|project (document|plan|charter)|study notes|notes)\b/.test(t);
+    && /\b(document|doc|pdfs?|word (file|document)|docx|report|proposal|letter|resume|résumé|cv|meeting (summary|minutes|notes)|minutes|project (document|plan|charter)|study notes|notes)\b/.test(t);
 }
 
 export type DocCommand =
