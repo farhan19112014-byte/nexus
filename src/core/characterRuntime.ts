@@ -133,7 +133,7 @@ export class CharacterRuntime {
   bodyState: BodyState | null = null;
 
   step(dt: number): Record<Channel, number> {
-    this.expressions.update(dt);
+    this.expressions.update(Math.min(0.25, dt));
     this.engine.blinkRate = this.expressions.blinkRate();
     const v = this.engine.update(dt);
     this.body.reduced = this.engine.reducedMotion;
@@ -173,7 +173,7 @@ export class CharacterRuntime {
       if (!this.running) return;
       const now = performance.now();
       const t0 = now;
-      try { this.step(Math.min(0.25, (now - this.last) / 1000)); }
+      try { this.step(Math.min(1, (now - this.last) / 1000)); }
       catch (e) { console.error('[frame]', e); this.onFrameError?.(e); } // never let one bad frame kill the loop
       this.last = now;
       const ft = performance.now() - t0;

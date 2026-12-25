@@ -32,6 +32,8 @@ export type ReactionKind = 'acknowledge' | 'curious' | 'surprise' | 'discovery' 
 export type TargetId = 'user' | 'visual' | 'holo';
 export interface PresenceInput {
   state: BodyState;
+  /** real seconds since the last picture (dt itself is limited) */
+  elapsed?: number;
   /** voice playing; smoothed loudness 0…1; accent strength this frame (fast − slow envelope) */
   speaking: boolean; speech: number; onset: number;
   reduced: boolean;
@@ -348,7 +350,9 @@ export class Presence {
     if (this.idleSince > 2 && Math.hypot(this.loco.x - this.home.x, this.loco.z - this.home.z) > 0.08) { this.walkTo(this.home.x, this.home.z, this.home.face); this.idleSince = 0; }
     else if (this.idleSince > 2 && !this.loco.busy() && Math.abs(this.loco.yaw - this.home.face) > deg(8) && this.focus === 'user') { this.loco.turnTo(this.home.face); this.idleSince = 0; }
     this.loco.pace = Math.hypot(this.loco.x - this.home.x, this.loco.z - this.home.z) > 1 ? 2 : this.loco.busy() ? this.loco.pace : 1;   // a long way: brisker
-    const lo = amp ? this.loco.update(dt) : this.loco.update(0);
+    // few pictures a second (a slow device): the walk still takes the time it should, in small steps of its own
+    let left = clamp(inp.elapsed ?? dt, 0, 1); while (amp && left > 0.05) { this.loco.update(0.05); left -= 0.05; }
+    const lo = amp ? this.loco.update(left) : this.loco.update(0);
 
     // ---------- breathing: rate drifts, an inhale after speech pauses, smaller while talking
     const pauseNow = inp.speaking && inp.speech < 0.05; this.quietFor = pauseNow ? this.quietFor + dt : 0;
