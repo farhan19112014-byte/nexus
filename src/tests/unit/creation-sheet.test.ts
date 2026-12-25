@@ -17,7 +17,7 @@ describe('formulas', () => {
     expect(evaluate(parseFormula('IF([a] > [b], 1, MAX([a], [b], 3))'), get)).toBe(5);
     expect(evaluate(parseFormula('ROUND(10 / 3, 2) + ABS(-1) + 50%'), get)).toBeCloseTo(4.83);
     expect(evaluate(parseFormula('[a] / 0'), get)).toBeNull();
-    expect(evaluate(parseFormula('[a] + [c]'), get)).toBeNull();
+    expect(evaluate(parseFormula('[a] - [c]'), get)).toBeNull(); expect(evaluate(parseFormula('[a] + [c] + [b]'), get)).toBe(7); expect(evaluate(parseFormula('[c] + [c]'), get)).toBeNull();
     expect(() => parseFormula('SUM([a])')).toThrow(/unknown function/);
     expect(() => parseFormula('[a] +')).toThrow();
     expect(() => parseFormula('[a]; DROP')).toThrow();
@@ -26,6 +26,7 @@ describe('formulas', () => {
   it('becomes an Excel formula that stays blank while an input is blank', () => {
     const colOf = (n: string) => ['month', 'units', 'price'].indexOf(n.toLowerCase());
     expect(toExcel(parseFormula('[Units] * [Price]'), colOf, 7)).toBe('IF(COUNT(B7,C7)<2,"",(B7*C7))');
+    expect(toExcel(parseFormula('[Units] + [Price]'), colOf, 7)).toBe('IF(COUNT(B7,C7)=0,"",SUM(B7,C7))');
     expect(toExcel(parseFormula('2 * 3'), colOf, 2)).toBe('(2*3)');
   });
   it('checks names, types, self-reference and loops', () => {

@@ -6,6 +6,8 @@ import { sheetChange } from '../../create/sheetController';
 import { parseSheetCommand, SheetSchema } from '../../../shared/sheetBook';
 import { parseDesignCommand } from '../../../shared/design';
 import { nothingToPicture, topicFromText } from '../../../shared/visual';
+import { clashes, FreeSchema, freeToSvg, makeRoom } from '../../../shared/free';
+import { themeFor } from '../../../shared/deck';
 import { StreamParser } from '../../../shared/streamParser';
 import type { ChatCreation, ChatCreationKind } from '../../../shared/chatCreation';
 
@@ -49,4 +51,15 @@ describe('replies never show the format around them', () => {
     expect(run('HEAD {"a":1}\nOne\n<<note>>\nTwo', n).text).toBe('One\nTwo');
     expect(run('Use:\n```\ncat <<EOF\nx\nEOF\n```\ncout << a >> b;', n).text).toBe('Use:\n```\ncat <<EOF\nx\nEOF\n```\ncout << a >> b;');
   });
+});
+describe('a bigger title is drawn bigger', () => {
+  const th = themeFor('midnight'); const t = (y: number, h: number, text: string, size: number) => ({ t: 'text' as const, x: 7, y, w: 86, h, text, size, bold: true });
+  const poster = (size: number) => FreeSchema.parse({ bg: 'cover', els: [t(16, 20, 'Explore the Wonders of Science', size), t(38, 6, 'Join us for a day of innovation', 3.8), t(46, 14, 'Witness amazing student projects', 2.8), { t: 'rect', x: 7, y: 86, w: 34, h: 6, fill: 'accent' }, { ...t(86, 6, 'Join us', 3), w: 34 }] });
+  const drawn = (f: ReturnType<typeof poster>) => Number(/font-size="([\d.]+)"/.exec(freeToSvg(f, th, 1000, 1414))![1]);
+  it('gets the height it needs and moves what is below', () => {
+    expect(drawn(poster(12))).toBeLessThan(100); const f = makeRoom(poster(12), th, 1000 / 1414); expect(drawn(f)).toBeCloseTo(120, 0); expect(clashes(f)).toBeNull();
+    const y = f.els.map((e) => e.y); expect(y[1]).toBeGreaterThan(38); expect([y[3], y[4]]).toEqual([86, 86]);
+  });
+  it('never runs off the canvas or over the rest', () => { for (const s of [14.5, 20, 40]) { const f = makeRoom(poster(s), th, 1000 / 1414); expect(clashes(f)).toBeNull(); for (const e of f.els) expect(e.y + e.h).toBeLessThanOrEqual(99.5); } });
+  it('a design that fits is left alone', () => { const f = poster(6); expect(makeRoom(f, th, 1000 / 1414)).toEqual(f); });
 });

@@ -1,7 +1,7 @@
 /** Creation Studio — free design: the AI arranges slides, posters and other designs from a description (shared/free.ts). */
 import { z } from 'zod';
 import { themeFor } from '../shared/deck';
-import { clashes, colourOf, FreeSchema, repair, TOKENS, type Free } from '../shared/free';
+import { clashes, colourOf, FreeSchema, makeRoom, repair, TOKENS, type Free } from '../shared/free';
 import { LookSchema } from '../shared/look';
 import { aiJSON } from './aiTasks';
 import { fence } from './guards';
@@ -46,7 +46,7 @@ export async function freeDesign(provider: LLMProvider, r: z.infer<typeof FreeDe
       if (!els.some((e) => e.t === 'text' || e.t === 'data')) return no(`design ${i + 1} has no text`);
       if (it.data && !els.some((e) => e.t === 'data')) return no(`design ${i + 1} must include the ${it.data} as a "data" element`);
       for (const e of els) if (e.t === 'text') for (const m of numbers(e.text)) if (!known.has(m)) return no(`the number ${m} is not in the content — remove it`);
-      const f = repair({ ...p.data, els }, th, r.ratio); const hit = clashes(f); if (hit && tries === 1) return no(`design ${i + 1}: ${hit}`);
+      const f = makeRoom(repair({ ...p.data, els }, th, r.ratio), th, r.ratio); const hit = clashes(f); if (hit && tries === 1) return no(`design ${i + 1}: ${hit}`);
       out.push(f);
     }
     return { value: out };
