@@ -3,8 +3,9 @@
  * this one controller: brief → outline (reviewable) → slides (written in batches, with progress) → edit / regenerate
  * single slides → export. Every change is saved to the local artifact workspace.
  */
-import { convertSlide, DeckSchema, tidyDeck, deckFileName, exportIssues, isPresentationRequest, newId, parseDeckCommand, requestedSlideCount, slideTexts, THEME_IDS,
+import { convertSlide, DeckSchema, tidyDeck, deckFileName, exportIssues, isPresentationRequest, newId, parseDeckCommand, requestedSlideCount, slideRef, slideTexts, themeFor, THEME_IDS,
   type Deck, type DeckBrief, type Layout, type Outline, type OutlineSlide, type Slide } from '../../shared/deck';
+import { COLOUR_PARTS, contrast, forSlide, lookForTopic, lookInRequest, nextLook, parseLook, type Look, type SlideLook } from '../../shared/look';
 import { saveBlob, studioPost, StudioError } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
 import { creations, debouncedSave } from './store';
@@ -17,6 +18,7 @@ export interface DeckState {
 }
 const emptyBrief = (): DeckBrief => ({ prompt: '', slides: 10, audience: '', purpose: '', source: '', sourceName: '' });
 const BATCH = 4;
+const plainSlide = (s: Slide): Slide => { const { look: _l, ...rest } = s; return rest as Slide; };
 
 /** Builds the file on the NEXUS server (nothing is stored there) and returns it. */
 export async function deckFile(deck: Deck, format: 'pptx' | 'pdf'): Promise<Blob> {
@@ -30,6 +32,8 @@ export async function deckFile(deck: Deck, format: 'pptx' | 'pdf'): Promise<Blob
 }
 
 export class DeckController {
+  /** a look chosen before there are any slides (while the outline is being agreed) */
+  nextLook: Look | null = null;
   version = 0;
   private saver = debouncedSave(() => this.save());
   s: DeckState = { phase: 'brief', brief: emptyBrief(), outline: null, deck: null, selected: 0, busy: null, progress: null, error: null, note: null, artifactId: null };
@@ -87,7 +91,9 @@ export class DeckController {
     });
     if (!ok) return;
     const prev = this.s.deck;
-    const deck: Deck = { id: prev?.id || newId(), title: o.title, subtitle: o.subtitle, project: prev?.project ?? '', audience: brief.audience, purpose: brief.purpose, theme: prev?.theme ?? 'midnight', ...(prev?.accent ? { accent: prev.accent } : {}), slides };
+    const deck: Deck = { id: prev?.id || newId(), title: o.title, subtitle: o.subtitle, project: prev?.project ?? '', audience: brief.audience, purpose: brief.purpose, theme: prev?.theme ?? 'midnight', ...(prev?.accent ? { accent: prev.accent } : {}), look: prev ? prev.look : { ...lookForTopic(brief.prompt), ...lookInRequest(brief.prompt), ...this.nextLook }, slides };
+    if (!deck.look) delete deck.look;
+    this.nextLook = null;
     this.set({ deck, phase: 'deck', selected: 0 });
     await this.save();
     const needs = exportIssues(deck).length;
@@ -99,7 +105,7 @@ export class DeckController {
     const brief = { prompt: this.s.brief.prompt || d.title, audience: d.audience, purpose: d.purpose, source: this.s.brief.source, sourceName: this.s.brief.sourceName };
     const r = await this.run(fresh ? 'Writing the new slide' : `Rewriting slide ${i + 1}`, () => studioPost<{ slide: Slide }>('/api/create/deck/slide', { brief, deckTitle: d.title, titles: d.slides.map((s) => s.title || s.layout), index: i, slide: d.slides[i], instruction, ...(layout ? { layout } : {}), fresh }, 90_000));
     if (!r) return;
-    this.updateSlide(i, { ...r.slide, id: d.slides[i].id });
+    this.updateSlide(i, { ...r.slide, id: d.slides[i].id, ...(d.slides[i].look ? { look: d.slides[i].look } : {}) });
     this.say(fresh ? `Added slide ${i + 1}.` : `Slide ${i + 1} is rewritten.`);
   }
 
@@ -121,7 +127,7 @@ export class DeckController {
           const old = d.slides[from + k];
           // figures the deck already holds are kept as they are; only the words around them change
           if (old.layout === 'chart' || old.layout === 'table' || old.layout === 'stats') return { ...old, title: s.title || old.title, notes: s.notes || old.notes };
-          return { ...s, id: old.id, ...(old.image ? { image: old.image } : {}) };
+          return { ...s, id: old.id, ...(old.image ? { image: old.image } : {}), ...(old.look ? { look: old.look } : {}) };
         }));
       }
       return true;
@@ -150,8 +156,30 @@ export class DeckController {
     this.edit((d) => ({ ...d, slides: [...d.slides.slice(0, after + 1), { ...s, id: newId() }, ...d.slides.slice(after + 1)] }), after + 1);
   }
   duplicate(i: number) { const d = this.s.deck; if (d && d.slides.length < 40) this.edit((x) => ({ ...x, slides: [...x.slides.slice(0, i + 1), { ...x.slides[i], id: newId() }, ...x.slides.slice(i + 1)] }), i + 1); }
-  setTheme(theme: string) { if (THEME_IDS.includes(theme)) this.edit((d) => ({ ...d, theme: theme as Deck['theme'] })); }
-  setAccent(accent: string | undefined) { this.edit((d) => { const { accent: _a, ...rest } = d; return accent ? { ...rest, accent: accent.replace('#', '').toUpperCase() } : rest; }); }
+  /** a ready-made theme replaces the chosen colours; chosen fonts stay */
+  setTheme(theme: string) { if (THEME_IDS.includes(theme)) this.edit((d) => { const { accent: _a, look, ...rest } = d; const { headFont, bodyFont, shapes } = look ?? {}; const l = { ...(headFont ? { headFont } : {}), ...(bodyFont ? { bodyFont } : {}), ...(shapes === undefined ? {} : { shapes }) }; return { ...rest, theme: theme as Deck['theme'], ...(Object.keys(l).length ? { look: l } : {}), slides: d.slides.map(plainSlide) }; }); }
+  /** changes parts of the look; `whole` replaces every colour. With a slide index only that slide's colours change. */
+  setLook(p: Look | SlideLook, o: { slide?: number; whole?: boolean } = {}) {
+    if (o.slide !== undefined) { const i = o.slide; this.edit((d) => ({ ...d, slides: d.slides.map((s, k) => (k === i ? { ...s, look: { ...(o.whole ? {} : s.look), ...(p as SlideLook) } } : s)) })); return; }
+    this.edit((d) => {
+      const kept: Look = { ...d.look }; if (o.whole) for (const c of COLOUR_PARTS) delete kept[c];
+      // a slide's own colour gives way when the same part is changed everywhere
+      const slides = d.slides.map((s) => { if (!s.look) return s; if (o.whole) return plainSlide(s); const l = { ...s.look }; for (const c of COLOUR_PARTS) if (p[c]) delete l[c]; const { look: _l, ...rest } = s; return (Object.keys(l).length ? { ...rest, look: l } : rest) as Slide; });
+      return { ...d, look: { ...kept, ...p }, slides };
+    });
+  }
+  resetSlideLook(i: number) { this.edit((d) => ({ ...d, slides: d.slides.map((s, k) => (k === i ? plainSlide(s) : s)) })); }
+  /** "black background with gold headings", "make slide 3 red", "a different colour": true when the words were about the look */
+  restyle(text: string): boolean {
+    const d = this.s.deck; const c = parseLook(text); if (!d || !c) return false;
+    if (c.shuffle) { const n = nextLook(themeFor(d.theme, d.accent, d.look).dark); this.setLook(n.look, { whole: true }); this.say(`Changed the colours to ${n.name}. Say “another colour” for the next one, or name the colours you want.`); return true; }
+    const i = c.look.cover && !c.look.page ? null : slideRef(text, d);
+    if (i !== null) { const l = forSlide(c); if (Object.keys(l).length) { this.setLook(l, { slide: i, whole: c.whole }); this.select(i); this.say(`Slide ${i + 1}: ${c.say.charAt(0).toLowerCase()}${c.say.slice(1)}`); return true; } }
+    this.setLook(c.look, { whole: c.whole });
+    const l = this.s.deck!.look ?? {}; const t = themeFor(d.theme, d.accent, l); const faint = (l.text && contrast(l.text, t.bg) < 3) || (l.head && contrast(l.head, t.bg) < 2.4);
+    this.say(`${c.say}${faint ? ' That text is hard to read on this background, so you may want a stronger colour.' : ''}`); return true;
+  }
+  setAccent(accent: string | undefined) { this.edit((d) => { const { accent: _a, ...rest } = d; const { accent: _b, ...look } = d.look ?? {}; const next = { ...rest, ...(d.look ? { look } : {}) }; return accent ? { ...next, accent: accent.replace('#', '').toUpperCase() } : next; }); }
   setMeta(p: Partial<Pick<Deck, 'title' | 'subtitle' | 'project'>>) { this.edit((d) => ({ ...d, ...p })); }
 
   /* -------------------------------------------------------------- files */
@@ -190,6 +218,7 @@ export class DeckController {
       return '';
     }
     if (!c) return '';
+    if (this.restyle(t)) return '';
     switch (c.kind) {
       case 'theme': this.setTheme(c.theme); this.say(`Switched to the ${c.theme} theme.`); return '';
       case 'accent': this.setAccent(c.accent); this.say('Changed the accent colour.'); return '';

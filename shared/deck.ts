@@ -3,6 +3,7 @@
  * browser, previewed, and turned into .pptx or .pdf by the server. Validated at every boundary; nothing in it runs.
  */
 import { z } from 'zod';
+import { contrast, inkOn, LookSchema, luminance, mix, SlideLookSchema, visibleOn, type Look, type SlideLook } from './look';
 
 /* ------------------------------------------------------------------ themes */
 export interface DeckTheme {
@@ -12,6 +13,14 @@ export interface DeckTheme {
   bg: string; surface: string; text: string; muted: string; line: string;
   accent: string; accent2: string;
   headFont: string; bodyFont: string; serif: boolean;
+}
+/** a theme with every colour that depends on another one worked out */
+export interface LookTheme extends DeckTheme {
+  head: string; darkHead: string;
+  /** text on an accent-coloured shape */ onAccent: string; onAccent2: string;
+  /** the accents as text or thin lines on the page, on a panel, and on the cover */ accentInk: string; accent2Ink: string; darkAccent: string; darkAccent2: string;
+  /** strong panels on content slides: the cover colour, or a step away from the page when they are the same */ panel: string;
+  shapes: boolean;
 }
 const T = (t: DeckTheme) => t;
 export const DECK_THEMES: DeckTheme[] = [
@@ -25,10 +34,21 @@ export const DECK_THEMES: DeckTheme[] = [
 ];
 export const THEME_IDS = DECK_THEMES.map((t) => t.id) as [string, ...string[]];
 const HEX = /^[0-9A-Fa-f]{6}$/;
-/** the theme with an optional custom accent colour applied */
-export function themeFor(id: string, accent?: string): DeckTheme {
-  const t = DECK_THEMES.find((x) => x.id === id) ?? DECK_THEMES[0];
-  return accent && HEX.test(accent) ? { ...t, accent: accent.toUpperCase() } : t;
+/** the theme with the chosen look on top; what was not chosen follows from what was, so text stays readable */
+export function themeFor(id: string, accent?: string, look: Look | SlideLook = {}): LookTheme {
+  const b = DECK_THEMES.find((x) => x.id === id) ?? DECK_THEMES[0];
+  const l = look as Look; const t = { ...b, accent: l.accent ?? (accent && HEX.test(accent) ? accent.toUpperCase() : b.accent), accent2: l.accent2 ?? b.accent2 };
+  if (l.cover) { t.dark = l.cover; t.darkText = inkOn(l.cover); t.darkMuted = mix(t.darkText, l.cover, 0.28); }
+  if (l.page) t.bg = l.page;
+  // a chosen text colour is respected unless it cannot be seen at all
+  if (l.text) t.text = contrast(l.text, t.bg) >= 1.4 ? l.text : inkOn(t.bg); else if (contrast(t.text, t.bg) < 5) t.text = inkOn(t.bg) === 'FFFFFF' ? 'F4F5F7' : '15171C';
+  if (l.page || l.text || l.accent) { t.surface = luminance(t.bg) > 0.8 ? mix(t.bg, t.accent, 0.08) : mix(t.bg, inkOn(t.bg), 0.08); t.muted = mix(t.text, t.bg, 0.3); t.line = mix(t.bg, t.text, 0.16); }
+  if (l.text && contrast(l.text, t.dark) >= 3) { t.darkText = l.text; t.darkMuted = mix(l.text, t.dark, 0.25); }
+  const head = l.head && contrast(l.head, t.bg) >= 1.4 ? l.head : l.head ? inkOn(t.bg) : t.text;
+  const darkHead = l.head && contrast(l.head, t.dark) >= 2 ? l.head : t.darkText;
+  const seen = (c: string, other: string) => (contrast(c, t.dark) >= 2 ? c : contrast(other, t.dark) >= 2 ? other : contrast(mix(t.dark, t.darkText, 0.6), t.dark) >= 2.1 ? mix(t.dark, t.darkText, 0.6) : t.darkText);
+  if (l.headFont) { t.headFont = l.headFont; t.serif = false; } if (l.bodyFont) t.bodyFont = l.bodyFont;
+  return { ...t, panel: contrast(t.dark, t.bg) >= 1.15 ? t.dark : mix(t.bg, inkOn(t.bg), 0.18), head, darkHead, onAccent: inkOn(t.accent), onAccent2: inkOn(t.accent2), accentInk: visibleOn(t.accent, t.surface, 2.4), accent2Ink: visibleOn(t.accent2, t.surface, 1.7), darkAccent: seen(t.accent, t.accent2), darkAccent2: seen(t.accent2, t.accent), shapes: l.shapes ?? true };
 }
 
 /* ------------------------------------------------------------------ slides */
@@ -83,7 +103,7 @@ export const ImageSchema = z.object({
   alt: S(200).default(''),
 }).strict();
 
-const base = { id: S(40).default(''), title: S(140).default(''), notes: S(2000).default(''), image: ImageSchema.optional() };
+const base = { id: S(40).default(''), title: S(140).default(''), notes: S(2000).default(''), image: ImageSchema.optional(), /** this slide's own colours */ look: SlideLookSchema.optional() };
 export const SlideSchema = z.discriminatedUnion('layout', [
   z.object({ ...base, layout: z.literal('title'), subtitle: S(200).default('') }).strict(),
   z.object({ ...base, layout: z.literal('section'), subtitle: S(160).default('') }).strict(),
@@ -106,7 +126,7 @@ export const DeckSchema = z.object({
   id: S(40).default(''),
   title: S(140).min(1), subtitle: S(200).default(''),
   project: S(80).default(''), audience: S(120).default(''), purpose: S(160).default(''),
-  theme: z.enum(THEME_IDS).default('midnight'), accent: z.string().regex(HEX).optional(),
+  theme: z.enum(THEME_IDS).default('midnight'), accent: z.string().regex(HEX).optional(), look: LookSchema.optional(),
   slides: z.array(SlideSchema).min(1).max(40),
 }).strict();
 export type Deck = z.infer<typeof DeckSchema>;
@@ -167,7 +187,7 @@ export function tidyDeck(d: Deck): Deck {
 /** An empty slide of a layout, carrying over whatever text fits (used when the user changes a slide's layout). */
 export function convertSlide(s: Slide, layout: Layout): Slide {
   const texts = slideTexts(s).filter((t) => t !== s.title).slice(0, 8).map((t) => t.slice(0, 140));
-  const keep = { id: s.id, title: s.title, notes: s.notes, ...(s.image ? { image: s.image } : {}) };
+  const keep = { id: s.id, title: s.title, notes: s.notes, ...(s.image ? { image: s.image } : {}), ...(s.look ? { look: s.look } : {}) };
   const pts = texts.length ? texts : ['Add a point'];
   const half = Math.ceil(pts.length / 2);
   switch (layout) {

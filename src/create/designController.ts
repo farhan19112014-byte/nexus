@@ -3,7 +3,8 @@
  * The AI writes the words; the layout is drawn on this device as SVG (shared/design.ts), downloadable as SVG or PNG.
  */
 import { DesignSchema, designFileName, designToSvg, isDesignRequest, kindFromRequest, parseDesignCommand, type Design, type DesignBrief, type DesignKind } from '../../shared/design';
-import { newId } from '../../shared/deck';
+import { newId, themeFor } from '../../shared/deck';
+import { COLOUR_PARTS, lookForTopic, lookInRequest, nextLook, parseLook, type Look } from '../../shared/look';
 import { saveBlob, studioPost } from '../studios/api';
 import { creations, debouncedSave } from './store';
 import { imageToDataUrl } from './ui';
@@ -48,7 +49,7 @@ export class DesignController {
     const prev = this.s.design;
     const r = await this.run('Writing the design', () => studioPost<{ design: Design }>('/api/create/design', b, 90_000));
     if (!r) return;
-    const design = { ...r.design, id: newId(), ...(prev ? { theme: prev.theme, ...(prev.accent ? { accent: prev.accent } : {}) } : {}) } as Design;
+    const design = { ...r.design, id: newId(), ...(prev ? { theme: prev.theme, ...(prev.accent ? { accent: prev.accent } : {}), ...(prev.look ? { look: prev.look } : {}) } : { look: this.onBoard(r.design.kind, { ...lookForTopic(b.prompt), ...lookInRequest(b.prompt) }) }) } as Design;
     this.set({ design, phase: 'design', artifactId: null }); await this.save();
     this.say(`Your ${r.design.kind === 'mindmap' ? 'mind map' : r.design.kind} is ready. Edit any text, change the colours, or download it.`);
   }
@@ -64,6 +65,17 @@ export class DesignController {
     const n = f(d); const p = DesignSchema.safeParse(n);
     // keep what the user typed even while it is incomplete; the export checks it
     this.set({ design: p.success ? p.data : n, error: null }); this.saver.soon();
+  }
+  /** posters and banners are one coloured board: their background is the cover colour */
+  private onBoard(kind: DesignKind, l: Look): Look { return (kind === 'poster' || kind === 'banner') && l.page && !l.cover ? { ...l, cover: l.page } : l; }
+  setLook(p: Look, o: { whole?: boolean } = {}) {
+    this.update((d) => { const kept: Look = { ...d.look }; if (o.whole) for (const c of COLOUR_PARTS) delete kept[c]; return { ...d, look: { ...kept, ...this.onBoard(d.kind, p) } } as Design; });
+  }
+  restyle(text: string): boolean {
+    const d = this.s.design; const c = parseLook(text); if (!d || !c) return false;
+    if (c.shuffle) { const n = nextLook(themeFor(d.theme, d.accent, d.look).dark); this.setLook(n.look, { whole: true }); this.say(`Changed the colours to ${n.name}.`); return true; }
+    const { headFont: _h, bodyFont: _b, ...l } = c.look; if (!Object.keys(l).length) return false;   // pictures use one built-in font
+    this.setLook(l, { whole: c.whole }); this.say(c.say); return true;
   }
   patch(p: Partial<Design>) { this.update((d) => ({ ...d, ...p } as Design)); }
   async setImageFile(f: File) { try { const data = await imageToDataUrl(f); this.patch({ image: { data, alt: this.s.design?.image?.alt || f.name.replace(/\.[^.]+$/, '') } }); } catch (e) { this.set({ error: (e as Error).message }); } }
@@ -121,10 +133,11 @@ export class DesignController {
       this.say(`Making a ${asks === 'mindmap' ? 'mind map' : asks}…`);
       await this.make(); return '';
     }
+    if (this.restyle(t)) return '';
     const c = parseDesignCommand(t, d);
     switch (c.kind) {
       case 'export': await this.exportFile(c.format); return '';
-      case 'theme': this.patch({ theme: c.theme } as Partial<Design>); this.say(`Switched to the ${c.theme} colours.`); return '';
+      case 'theme': this.update((x) => { const { look: _l, ...rest } = x; return { ...rest, theme: c.theme } as Design; }); this.say(`Switched to the ${c.theme} colours.`); return '';
       case 'size': if (d.kind === 'poster' && (c.size === 'a4' || c.size === 'square')) this.patch({ size: c.size } as Partial<Design>); else if (d.kind === 'banner' && (c.size === 'social' || c.size === 'header' || c.size === 'square')) this.patch({ size: c.size } as Partial<Design>); this.say('Changed the size.'); return '';
       case 'removeImage': this.removeImage(); this.say('Removed the picture.'); return '';
       case 'image': await this.generateImage(t.replace(/^(nexus[,:]?\s*)?(add|generate|create|make)\s+(an?\s+)?(ai\s+)?(image|picture|illustration|photo)\s*(of|showing|with)?\s*/i, '') || ('headline' in d ? d.headline : d.title)); return '';

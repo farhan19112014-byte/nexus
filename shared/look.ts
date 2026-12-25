@@ -1,0 +1,185 @@
+/**
+ * Creation Studio — how a presentation or design looks: any colour for each part, the fonts, and the decoration.
+ * Whatever is not chosen is worked out from what is (a black background gets light text by itself), so every
+ * combination stays readable. Also understands a look described in words ("black background with gold headings").
+ */
+import { z } from 'zod';
+
+const HEX = /^[0-9A-Fa-f]{6}$/;
+const Hex = z.string().regex(HEX).transform((s) => s.toUpperCase());
+/** `pdf`: a font every PDF reader has; the others are files in server/assets/fonts, embedded in the PDF */
+export const LOOK_FONTS = [
+  { id: 'Arial', label: 'Arial — plain', css: 'Arial, Helvetica, sans-serif', pdf: 'sans', wide: 1 },
+  { id: 'Poppins', label: 'Poppins — modern', css: '"NX Poppins", Arial, sans-serif', file: 'Poppins', wide: 1.12 },
+  { id: 'Montserrat', label: 'Montserrat — bold and clean', css: '"NX Montserrat", Arial, sans-serif', file: 'Montserrat', wide: 1.16 },
+  { id: 'Oswald', label: 'Oswald — tall and strong', css: '"NX Oswald", Arial, sans-serif', file: 'Oswald', wide: 0.9 },
+  { id: 'Times New Roman', label: 'Times — formal', css: '"Times New Roman", Times, serif', pdf: 'serif', wide: 0.95 },
+  { id: 'Playfair Display', label: 'Playfair — elegant', css: '"NX Playfair", Georgia, serif', file: 'PlayfairDisplay', wide: 1.04 },
+  { id: 'Lora', label: 'Lora — warm serif', css: '"NX Lora", Georgia, serif', file: 'Lora', wide: 1.05 },
+  { id: 'Courier New', label: 'Courier — typewriter', css: '"Courier New", Courier, monospace', pdf: 'mono', wide: 1.22 },
+  { id: 'Caveat', label: 'Caveat — handwritten', css: '"NX Caveat", "Comic Sans MS", cursive', file: 'Caveat', wide: 0.85 },
+] as const;
+export type LookFont = (typeof LOOK_FONTS)[number]['id'];
+const FONT_IDS = LOOK_FONTS.map((f) => f.id) as [LookFont, ...LookFont[]];
+export const fontInfo = (id: string) => LOOK_FONTS.find((f) => f.id === id);
+
+export const COLOUR_PARTS = ['cover', 'page', 'head', 'text', 'accent', 'accent2'] as const;
+export type ColourPart = (typeof COLOUR_PARTS)[number];
+export const PART_LABEL: Record<ColourPart, string> = { cover: 'Cover', page: 'Background', head: 'Headings', text: 'Text', accent: 'Accent', accent2: 'Second accent' };
+const colours = { cover: Hex.optional(), page: Hex.optional(), head: Hex.optional(), text: Hex.optional(), accent: Hex.optional(), accent2: Hex.optional() };
+export const LookSchema = z.object({ ...colours, headFont: z.enum(FONT_IDS).optional(), bodyFont: z.enum(FONT_IDS).optional(), shapes: z.boolean().optional() }).strict();
+export type Look = z.infer<typeof LookSchema>;
+/** one slide can have its own colours; fonts belong to the whole deck */
+export const SlideLookSchema = z.object(colours).strict();
+export type SlideLook = z.infer<typeof SlideLookSchema>;
+
+/* ------------------------------------------------------------------ colour maths */
+const ch = (h: string) => [0, 2, 4].map((o) => parseInt(h.slice(o, o + 2), 16));
+const hex = (c: number[]) => c.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('').toUpperCase();
+export const mix = (a: string, b: string, k: number) => { const x = ch(a), y = ch(b); return hex(x.map((v, i) => v + (y[i] - v) * k)); };
+export const luminance = (h: string) => { const [r, g, b] = ch(h).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+export const contrast = (a: string, b: string) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const saturation = (h: string) => { const c = ch(h); return (Math.max(...c) - Math.min(...c)) / 255; };
+/** white or near-black, whichever reads on this colour (white is kept while it is clear enough) */
+export const inkOn = (bg: string) => (contrast('FFFFFF', bg) >= 2.6 ? 'FFFFFF' : '15171C');
+/** the colour itself, moved towards black or white only as far as it takes to be seen on `bg` */
+export function visibleOn(c: string, bg: string, min: number): string {
+  if (contrast(c, bg) >= min) return c;
+  const to = luminance(bg) > 0.35 ? '000000' : 'FFFFFF';
+  for (let k = 0.1; k < 1; k += 0.1) { const m = mix(c, to, k); if (contrast(m, bg) >= min) return m; }
+  return to;
+}
+
+/* ------------------------------------------------------------------ looks from one or two colours */
+/** the whole deck in a colour ("make it pink"), or two ("black and gold") */
+export function paletteFrom(main: string, second?: string): Look {
+  const L = luminance(main);
+  if (L < 0.03) return { cover: main, page: main, accent: second ?? 'E6E6E6', accent2: second ? mix(second, 'FFFFFF', 0.4) : '9A9A9A' };
+  if (L > 0.8 && saturation(main) < 0.15) return { cover: main, page: main, accent: second ?? '222222', accent2: second ? mix(second, '000000', 0.35) : '777777' };
+  return { cover: main, page: 'FFFFFF', accent: main, accent2: second ?? mix(main, luminance(main) > 0.4 ? '000000' : 'FFFFFF', 0.45) };
+}
+const slidePalette = (main: string, second?: string): SlideLook => ({ cover: main, page: main, accent: second ?? inkOn(main), accent2: second ?? mix(inkOn(main), main, 0.35) });
+const p = (name: string, look: Look) => ({ name, look });
+export const LOOK_PRESETS: { name: string; look: Look }[] = [
+  p('Crimson', { cover: '8C1C2B', page: 'FFFFFF', accent: 'C8283D', accent2: 'E8A33D' }),
+  p('Forest', { cover: '1F3B2D', page: 'FFFFFF', accent: '2E8B57', accent2: 'C8A951' }),
+  p('Amber', { cover: 'F2A900', page: 'FFFDF6', accent: 'D98200', accent2: '3B2F1E' }),
+  p('Plum', { cover: '4A1942', page: 'FFFFFF', accent: '9B2F86', accent2: 'F2836B' }),
+  p('Teal', { cover: '0F4C4A', page: 'FFFFFF', accent: '14857F', accent2: 'F08A4B' }),
+  p('Black and gold', { cover: '101010', page: '161616', accent: 'D4AF37', accent2: 'F1DFA0' }),
+  p('Coral', { cover: 'F26B5B', page: 'FFFFFF', accent: 'E0503F', accent2: '2D4059' }),
+  p('Sand', { cover: 'EADFCB', page: 'FAF6EE', accent: '9A5B34', accent2: '5E6B4E' }),
+  p('Violet night', { cover: '1E1442', page: '181230', accent: '9D7BFF', accent2: '4FE0C6' }),
+  p('Navy', { cover: '0B1433', page: 'FFFFFF', accent: '2F6BFF', accent2: '22C7E8' }),
+  p('Clean white', { cover: 'FFFFFF', page: 'FFFFFF', accent: '111111', accent2: 'E4572E' }),
+  p('Rose', { cover: 'D6336C', page: 'FFF7FA', accent: 'C2255C', accent2: '5F3DC4' }),
+];
+const TOPICS: [RegExp, string][] = [
+  [/\b(solar|sun|energy|electric\w*|summer|bees?|honey|food|cooking|recipes?)\b/i, 'Amber'], [/\b(environment|nature|forests?|plants?|trees?|farm\w*|agricultur\w*|climate|recycl\w*|ecology|animals?)\b/i, 'Forest'],
+  [/\b(space|universe|planets?|stars?|galax\w*|black holes?|astronomy|moon|quantum|artificial intelligence|ai|robot\w*)\b/i, 'Violet night'], [/\b(history|culture|heritage|ancient|empire|museum|literature|philosophy)\b/i, 'Sand'],
+  [/\b(health|medical|medicine|hospital|water|rivers?|ocean|biology|hygiene)\b/i, 'Teal'], [/\b(sports?|cricket|football|fitness|heart|blood|emergency|safety)\b/i, 'Crimson'],
+  [/\b(luxury|awards?|gala|premium|jewell?ery)\b/i, 'Black and gold'], [/\b(art|fashion|music|dance|creative|design)\b/i, 'Coral'], [/\b(finance|business|company|startup|investors?|bank\w*|corporate|government)\b/i, 'Navy'],
+];
+/** a first look that suits the subject, so new work does not always start in the same colours */
+export function lookForTopic(text: string): Look {
+  const hit = TOPICS.find(([r]) => r.test(text))?.[1]; const byName = LOOK_PRESETS.find((x) => x.name === hit); if (byName) return byName.look;
+  let h = 7; for (const c of text.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return LOOK_PRESETS[h % 8].look;
+}
+/** the next preset that is clearly a different colour from the one in use */
+export function nextLook(coverNow: string): { name: string; look: Look } {
+  const at = LOOK_PRESETS.findIndex((x) => x.look.cover === coverNow);
+  return LOOK_PRESETS[(at + 1) % LOOK_PRESETS.length];
+}
+
+/* ------------------------------------------------------------------ looks in words */
+const NAMES: Record<string, string> = {
+  red: 'D32F2F', crimson: 'B0122B', maroon: '7B1E2B', burgundy: '6D1A36', scarlet: 'E0301E', orange: 'F57C00', coral: 'F26B5B', peach: 'FFB38A', saffron: 'F4A300', amber: 'FFB300', gold: 'D4AF37', golden: 'D4AF37', yellow: 'FFD600', mustard: 'D9A404', lemon: 'FFF176',
+  green: '2E8B57', emerald: '0E9F6E', olive: '7A7B2A', mint: '98E2C6', lime: 'A4D31D', teal: '14857F', turquoise: '30C5BB', cyan: '12B5D4', aqua: '3FD0E0', blue: '1D6FD8', 'sky blue': '56B4F0', 'navy blue': '14235A', navy: '14235A', 'royal blue': '2B4FD8', indigo: '4338CA',
+  purple: '7B3FC4', violet: '7C4DFF', lavender: 'B9A5EC', lilac: 'C8A2C8', plum: '7A2E6E', magenta: 'D5179A', pink: 'EC5C9A', 'hot pink': 'FF2E88', rose: 'D6336C', brown: '7A4B2A', chocolate: '5C3317', beige: 'EFE3CC', cream: 'FFF8E7', ivory: 'FFFDF2', tan: 'CFAE7E', bronze: 'A9713A', copper: 'B66A3C',
+  black: '101010', charcoal: '2B2F36', grey: '7D838C', gray: '7D838C', silver: 'BFC4CA', white: 'FFFFFF',
+};
+const NAME_RE = Object.keys(NAMES).sort((a, b) => b.length - a.length).join('|');
+const COLOUR_RE = new RegExp(`(?:\\b(very |really )?(light|dark|deep|pale|pastel|soft|bright|neon|vivid)[ -]+)?\\b(${NAME_RE})\\b|#([0-9a-f]{6}|[0-9a-f]{3})\\b|\\b((?=[a-f]*\\d)[0-9a-f]{6})\\b`, 'gi');
+function colourOf(shade: string | undefined, name: string | undefined, h: string | undefined): string {
+  if (h) return (h.length === 3 ? [...h].map((c) => c + c).join('') : h).toUpperCase();
+  const c = NAMES[name!.toLowerCase()];
+  switch (shade) { case 'light': case 'soft': return mix(c, 'FFFFFF', 0.5); case 'pale': case 'pastel': return mix(c, 'FFFFFF', 0.65); case 'dark': case 'deep': return mix(c, '000000', 0.45); default: return c; }
+}
+const TARGETS: [ColourPart, RegExp][] = [
+  ['cover', /\b(cover|title slide|first slide|title page|front page|front slide|cover slide)\b/], ['head', /\b(headings?|titles?|headers?|headlines?)\b/],
+  ['accent2', /\b(second(?:ary)? (?:accent|colou?r))\b/], ['accent', /\b(accents?|highlights?|numbers?|circles?|lines?|icons?|shapes?|buttons?|bullets?)\b/],
+  ['page', /\b(back ?grounds?|bg|backdrop|pages?)\b/], ['text', /\b(texts?|words?|letters?|writing|body|fonts?)\b/],
+];
+const FONT_WORDS: [RegExp, LookFont][] = [
+  [/\bpoppins\b/, 'Poppins'], [/\bmontserrat\b/, 'Montserrat'], [/\boswald\b/, 'Oswald'], [/\bplayfair(?: display)?\b/, 'Playfair Display'], [/\blora\b/, 'Lora'], [/\bcaveat\b/, 'Caveat'], [/\btimes(?: new roman)?\b/, 'Times New Roman'], [/\bcourier(?: new)?\b/, 'Courier New'], [/\b(arial|helvetica|calibri)\b/, 'Arial'], [/\b(georgia|cambria|garamond)\b/, 'Lora'],
+  [/\b(hand ?written|handwriting|cursive|script|comic(?: sans)?)\b/, 'Caveat'], [/\b(typewriter|monospaced?|mono|code)\b/, 'Courier New'], [/\b(sans[- ]serif|plain|simple)\b/, 'Arial'], [/\b(elegant|classy|fancy|luxury)\b/, 'Playfair Display'], [/\b(modern|rounded|clean)\b/, 'Poppins'], [/\b(tall|narrow|condensed|strong)\b/, 'Oswald'], [/\b(serif|formal|classic|traditional)\b/, 'Times New Roman'],
+];
+const FILLER = /\b(hey|ok|okay|nexus|please|can|could|would|you|i|want|need|like|to|be|the|this|that|it|its|a|an|all|of|my|every|each|everything|make|change|use|set|turn|switch|apply|put|give|have|has|keep|get|do|let'?s|is|should|just|now|also|instead|and|or|with|in|on|for|into|as|by|using|colou?r(?:ed|s)?|theme|themes|scheme|palette|look|style|slides?|presentation|deck|ppt|pptx|pdf|powerpoint|poster|banner|flyer|infographic|flow ?chart|mind ?map|diagram|design|whole|entire|full|complete(?:ly)?|new|yes|yeah|but|then|only|more|very|really|bit|little|here|me|main|base|number)\b|[^a-z]+/g;
+
+export interface LookChange { look: Look; /** the whole look was named, not one part of it */ whole: boolean; colours: number; say: string; shuffle?: boolean }
+const nameOf = (h: string) => Object.entries(NAMES).find(([, v]) => v === h)?.[0] ?? `#${h}`;
+/**
+ * Reads a look out of a message, or returns null. Strict: once colours, fonts and the words around them are taken
+ * away nothing may be left, so "change slide 2 to Green Revolution" or "a slide about red blood cells" is not a look.
+ */
+export function parseLook(message: string): LookChange | null {
+  let t = message.toLowerCase().replace(/[’‘]/g, "'").trim(); if (!t || t.length > 300) return null;
+  if (/\b(?:don'?t|do not|never) (?:change|touch)\b|\bkeep (?:the|these|this)\b/.test(t)) return null;
+  // "red instead of blue", "from blue to red": the colour being left behind is not a wish
+  if ([...t.matchAll(new RegExp(COLOUR_RE.source, 'gi'))].length > 1) t = t.replace(new RegExp(`\\b(?:instead of|rather than|not|from)\\s+(?:the\\s+)?(?:${NAME_RE})\\b`, 'g'), ' ');
+  if (/\b(different|other|another|new|random|surprise)\b.*\b(colou?rs?|themes?|look|style|palette)\b|\b(?:why|always|(?:it'?s|is) only|too|not|don'?t|dont|do not|hate|instead of)\b.*\b(?:blue|this colou?r|these colou?rs|same colou?r|colou?rs?)\b/.test(t) && !/\b(about|on the topic)\b/.test(t)) {
+    const wanted = [...t.matchAll(new RegExp(COLOUR_RE.source, 'gi'))].length; const negative = /\b(?:why|always|(?:it'?s|is) only|too|not|don'?t|dont|do not|hate|instead of)\b/.test(t);
+    if (wanted === 0 || (negative && wanted === 1)) return { look: {}, whole: true, colours: 0, say: '', shuffle: true };
+  }
+  const look: Look = {}; const said: string[] = [];
+  // decoration
+  const shape = /\b(remove|hide|no|without|delete|drop|add|show|bring back)\b[^,]*?\b(circles?|rings?|shapes?|decorations?)\b/.exec(t);
+  if (shape && !/#|\b(?:colou?r|red|blue|green)\b/.test(shape[0])) { look.shapes = /add|show|bring/.test(shape[1]); said.push(look.shapes ? 'put the shapes back' : 'removed the shapes'); t = t.replace(shape[0], ' ').replace(/\bback\b/g, ' '); }
+  // fonts: a font's own name, or a kind of font next to the word "font"
+  const fontWord = /\b(font|typeface|typography|lettering|handwriting|handwritten)\b/.test(t);
+  const f = FONT_WORDS.slice(0, fontWord ? undefined : 9).find(([r]) => r.test(t));
+  if (f) {
+    const head = /\b(headings?|titles?|headers?|headlines?)\b/.test(t), body = /\b(body|texts?|bullets?|points?)\b/.test(t);
+    if (head || !body) look.headFont = f[1]; if (body || !head) look.bodyFont = f[1];
+    said.push(`set ${head && !body ? 'the headings' : body && !head ? 'the text' : 'the font'} in ${f[1]}`); t = t.replace(f[0], ' ').replace(/\b(font|typeface|typography|lettering)\b/g, ' ');
+  }
+  // colours, clause by clause: each belongs to the part named beside it
+  const found: string[] = []; t = t.replace(COLOUR_RE, (_m, _very, shade, name, h1, h2) => { found.push(colourOf(shade?.toLowerCase(), name, h1 ?? h2)); return ` §${found.length - 1}§ `; });
+  let whole = false; const loose: string[] = []; let waiting: ColourPart[] = [];
+  for (const clause of t.split(/,|;|\band\b|\bwith\b|\bbut\b|\bon (?:an? )?(?=§)/)) {
+    const cols = [...clause.matchAll(/§(\d+)§/g)].map((m) => found[Number(m[1])]); const part = TARGETS.find(([, r]) => r.test(clause))?.[0];
+    if (!cols.length) { if (part) waiting.push(part); continue; }
+    const parts = part ? [...waiting, part] : waiting; waiting = [];
+    if (parts.length) { for (const q of parts) look[q] = cols[0]; said.push(`made the ${parts.map((q) => PART_LABEL[q].toLowerCase()).join(' and ')} ${nameOf(cols[0])}`); loose.push(...cols.slice(1)); }
+    else loose.push(...cols);
+  }
+  // "a black background" means every slide, the cover included, unless the cover was named
+  if (look.page && !look.cover) look.cover = look.page;
+  const targeted = COLOUR_PARTS.some((q) => look[q]);
+  if (loose.length) {
+    if (targeted) { const free = (['accent', 'accent2'] as const).filter((q) => !look[q]); loose.slice(0, free.length).forEach((c, i) => { look[free[i]] = c; }); }
+    else { whole = true; Object.assign(look, paletteFrom(loose[0], loose[1])); if (loose[2]) look.accent = loose[2]; said.push(`changed the colours to ${loose.slice(0, 3).map(nameOf).join(' and ')}`); }
+  } else if (!targeted && !f && /\b(dark|night|black)(?: mode| theme| look| style| background)?\b/.test(t)) { whole = true; Object.assign(look, { cover: '0E1014', page: '15181E' }); said.push('switched to a dark look'); t = t.replace(/\b(dark|night|mode|background)\b/g, ' '); }
+  else if (!targeted && !f && /\b(light|bright)(?: mode| theme| look| style| background)\b/.test(t)) { whole = true; Object.assign(look, { cover: 'FFFFFF', page: 'FFFFFF' }); said.push('switched to a light look'); t = t.replace(/\b(light|bright|mode|background)\b/g, ' '); }
+  if (!said.length) return null;
+  // what is left must say nothing
+  let rest = t.replace(/§\d+§/g, ' ').replace(/\bslide\s*(?:number\s*)?#?\s*\d+\b|\b(?:last|closing)\s+slide\b/g, ' '); for (const [, r] of TARGETS) rest = rest.replace(new RegExp(r.source, 'g'), ' ');
+  if (rest.replace(FILLER, '') !== '') return null;
+  const say = said.join(', '); return { look, whole, colours: found.length, say: `${say.charAt(0).toUpperCase()}${say.slice(1)}.` };
+}
+/** the same change for a single slide: its background becomes the colour, not its accents */
+export function forSlide(c: LookChange): SlideLook {
+  const { headFont: _h, bodyFont: _b, shapes: _s, ...cols } = c.look;
+  if (!c.whole || !cols.cover) return cols;
+  if (c.colours === 0) return cols;
+  return slidePalette(cols.cover, cols.accent2 && c.colours > 1 ? (cols.accent !== cols.cover ? cols.accent : cols.accent2) : undefined);
+}
+/** a look asked for inside a request for something new ("a red presentation about bees", "… with a black background") */
+export function lookInRequest(text: string): Look | null {
+  const head = text.split(/\b(?:about|on|regarding|for|explaining|showing)\b/i)[0]; const out: Look = {};
+  const tail = /\b(?:in|with|using|use|make it)\s+((?:(?!\b(?:in|with|using)\b).)*(?:colou?rs?|theme|background|text|font|headings?|palette|look)\b.*|(?:(?:light|dark)\s+)?(?:[a-z]+)(?:\s+and\s+[a-z]+)?)[.!]?$/i.exec(text)?.[1];
+  const h = parseLook(head.replace(/\b(create|build|generate|prepare|write|draft|\d+)\b/gi, ' ').replace(/\s*-\s*/g, ' ')); if (h && !h.shuffle) Object.assign(out, h.look);
+  const x = tail ? parseLook(tail) : null; if (x && !x.shuffle) Object.assign(out, x.look);
+  return Object.keys(out).length ? out : null;
+}

@@ -7,6 +7,7 @@
  */
 import { convertSlide, exportIssues, newId, OutlineSchema, DeckBriefSchema, parseDeckCommand, slideRef, slideTexts, type DeckBrief, type Layout, type Outline } from '../../shared/deck';
 import { blocksToMd, DocBriefSchema, DocPlanSchema, parseDocCommand, type DocBrief, type DocPlan } from '../../shared/docDraft';
+import { LookSchema, lookForTopic, nextLook, parseLook } from '../../shared/look';
 import { formatFromText, secondsFromText, viewFromText } from '../../shared/media';
 import { CREATION_NOUN, type ChatCreation, type ChatCreationKind } from '../../shared/chatCreation';
 import { companion } from '../core/runtime';
@@ -203,6 +204,7 @@ class ChatCreate {
     await this.run(c.kind === 'deck' ? 'Writing the slides…' : 'Writing the document…', c, user, async () => {
       this.openOutline(c);
       if (c.kind === 'document') { await docCtl.write(); this.check('document'); return this.ready(c, docCtl.s.note ?? 'Your document is ready.'); }
+      deckCtl.nextLook = LookSchema.safeParse(c.look).data ?? null;
       await deckCtl.makeSlides(); this.check('deck');
       const fixed = await this.fillBlocked();
       const d = deckCtl.s.deck; if (!d) throw new Error('The slides were not written.');
@@ -223,6 +225,13 @@ class ChatCreate {
   }
   private async changeOutline(c: ChatCreation, text: string, user?: string) {
     const deck = c.kind === 'deck';
+    const lk = deck ? parseLook(text) : null;
+    if (lk) {
+      // colours and fonts are kept for the slides; the outline stays as it is
+      const now = LookSchema.safeParse(c.look).data ?? {}; const n = lk.shuffle ? nextLook((now.cover ?? lookForTopic(c.request).cover)!) : null;
+      const say = `${n ? `Okay, I'll use the ${n.name} colours.` : `Got it: ${lk.say.charAt(0).toLowerCase()}${lk.say.slice(1)}`} You'll see it once the slides are made. Say **yes** when the outline is right.`;
+      this.reply(say, user, { ...c, look: { ...now, ...(n?.look ?? lk.look) } }); this.speak(say); return;
+    }
     await this.run('Changing the outline…', c, user, async () => {
       this.openOutline(c);
       if (deck) {
@@ -291,6 +300,7 @@ class ChatCreate {
         const k = Number(new RegExp(`\\b${part}\\s+(\\d{1,2})\\b`, 'i').exec(text)?.[1] ?? 1); if (k < 1 || k > n) throw new Error(`There are only ${n} ${part}s, so I can't find ${part} ${k}.`);
       }
       if (c.kind === 'deck') {
+        if (deckCtl.restyle(text)) { await deckCtl.save(); return this.ready(c, deckCtl.s.note ?? 'Done.'); }
         const d = deckCtl.s.deck!; const parsed = parseDeckCommand(text, d, 0); const { n } = slideCount(text);
         if (n && n !== d.slides.length && !/\b(add|remove|delete)\b/i.test(text) && slideRef(text, d) === null) {
           // a different length is a different plan: back to an outline
@@ -310,7 +320,7 @@ class ChatCreate {
         return this.ready(c, `${note}${blocked ? ` Slide ${slide} still needs ${/image/.test(blocked) ? 'a picture, which you can add under **Edit in detail**' : `figures before I can make the PDF — tell me them, like “slide ${slide}: 2023 40, 2024 55”`}.` : ''}`);
       }
       if (c.kind === 'document') {
-        const d = docCtl.s.doc!; if (parseDocCommand(text, d, 0).kind === 'unknown') await docCtl.rewriteAll(text); else await docCtl.command(text);
+        const d = docCtl.s.doc!; if (parseDocCommand(text, d, 0).kind === 'unknown' && !parseLook(text)) await docCtl.rewriteAll(text); else await docCtl.command(text);
       } else await ctl.command(text);
       this.check(c.kind); const note = ctl.s.note ?? 'Done.'; await ctl.save();
       return this.ready(c, note);

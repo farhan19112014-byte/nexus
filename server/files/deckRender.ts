@@ -7,7 +7,8 @@ import { unzipSync, zipSync } from 'fflate';
 import type { Deck } from '../../shared/deck';
 import { themeFor, slideTexts } from '../../shared/deck';
 import { expandChart, layoutSlide, SLIDE_H, SLIDE_W, type Prim } from '../../shared/deckLayout';
-import { devanagariFonts, fallbackChar, loadFontkit, needsUnicodeFont } from './fonts';
+import { fontInfo } from '../../shared/look';
+import { devanagariFonts, lookFont, fallbackChar, loadFontkit, needsUnicodeFont } from './fonts';
 
 /* ------------------------------------------------------------------ PowerPoint */
 export async function deckToPptx(deck: Deck): Promise<Buffer> {
@@ -15,7 +16,7 @@ export async function deckToPptx(deck: Deck): Promise<Buffer> {
   const p = new PptxGenJS();
   p.layout = 'LAYOUT_WIDE'; p.title = deck.title; p.author = 'NEXUS Creation Studio'; p.company = 'NEXUS';
   if (deck.subtitle) p.subject = deck.subtitle;
-  const th = themeFor(deck.theme, deck.accent);
+  const th = themeFor(deck.theme, deck.accent, deck.look);
   const face = (f: 'head' | 'body') => (f === 'head' ? th.headFont : th.bodyFont);
   deck.slides.forEach((s, i) => {
     const L = layoutSlide(s, deck, i + 1, deck.slides.length);
@@ -71,7 +72,7 @@ function addPrim(p: Pres, sl: PSlide, q: Prim, face: (f: 'head' | 'body') => str
       sl.addImage({ data: q.data.replace(/^data:/, ''), x: q.x, y: q.y, w: q.w, h: q.h, sizing: { type: 'cover', w: q.w, h: q.h } });
       return;
     case 'table': {
-      const rows = q.rows.map((r, ri) => r.map((t) => ({ text: t, options: ri === 0 ? { bold: true, color: q.headColor, fill: { color: q.headFill } } : { color: q.color, fill: { color: ri % 2 === 0 ? q.stripe : 'FFFFFF' } } })));
+      const rows = q.rows.map((r, ri) => r.map((t) => ({ text: t, options: ri === 0 ? { bold: true, color: q.headColor, fill: { color: q.headFill } } : { color: q.color, fill: { color: ri % 2 === 0 ? q.stripe : q.base } } })));
       sl.addTable(rows, { x: q.x, y: q.y, w: q.w, colW: q.colW, rowH: q.rowH, fontFace: face('body'), fontSize: q.size, valign: 'middle', margin: [0.04, 0.1, 0.04, 0.1], border: { type: 'solid', pt: 0.75, color: q.line }, autoPage: false });
       return;
     }
@@ -100,7 +101,7 @@ export async function deckToPdf(deck: Deck): Promise<Buffer> {
   const pdf = await import('pdf-lib');
   const { PDFDocument, StandardFonts, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, LineCapStyle } = pdf;
   const doc = await PDFDocument.create(); doc.setTitle(deck.title); doc.setCreator('NEXUS Creation Studio'); doc.setProducer('NEXUS');
-  const th = themeFor(deck.theme, deck.accent);
+  const th = themeFor(deck.theme, deck.accent, deck.look);
   const uni = needsUnicodeFont([deck.title, ...deck.slides.flatMap(slideTexts)]) ? devanagariFonts() : null;
   type F = import('pdf-lib').PDFFont;
   let fonts: { head: F; headB: F; body: F; bodyB: F; bodyI: F; headI: F }, has: Set<number> | null = null;
@@ -110,7 +111,17 @@ export async function deckToPdf(deck: Deck): Promise<Buffer> {
     fonts = { head: r, headB: b, body: r, bodyB: b, bodyI: r, headI: r }; has = new Set(r.getCharacterSet());
   } else {
     const e = (f: (typeof StandardFonts)[keyof typeof StandardFonts]) => doc.embedFont(f);
-    fonts = th.serif
+    const F3 = StandardFonts; const std = { sans: [F3.Helvetica, F3.HelveticaBold, F3.HelveticaOblique], serif: [F3.TimesRoman, F3.TimesRomanBold, F3.TimesRomanItalic], mono: [F3.Courier, F3.CourierBold, F3.CourierOblique] };
+    /** regular, bold and italic of a chosen font: one every reader has, or a file embedded in the PDF */
+    const family = async (id: string): Promise<[F, F, F]> => {
+      const info = fontInfo(id); const file = info && 'file' in info ? lookFont(info.file) : null;
+      if (file) { doc.registerFontkit(await loadFontkit()); const r = await doc.embedFont(file.regular, { subset: true }), b = await doc.embedFont(file.bold, { subset: true }); return [r, b, r]; }
+      const s3 = std[info && 'pdf' in info ? info.pdf : 'sans']; return [await e(s3[0]), await e(s3[1]), await e(s3[2])];
+    };
+    if (deck.look?.headFont || deck.look?.bodyFont) {
+      const h = await family(deck.look.headFont ?? (th.serif ? 'Times New Roman' : 'Arial')), b = await family(deck.look.bodyFont ?? 'Arial');
+      fonts = { head: h[0], headB: h[1], headI: h[2], body: b[0], bodyB: b[1], bodyI: b[2] };
+    } else fonts = th.serif
       ? { head: await e(StandardFonts.TimesRoman), headB: await e(StandardFonts.TimesRomanBold), headI: await e(StandardFonts.TimesRomanItalic), body: await e(StandardFonts.Helvetica), bodyB: await e(StandardFonts.HelveticaBold), bodyI: await e(StandardFonts.HelveticaOblique) }
       : { head: await e(StandardFonts.Helvetica), headB: await e(StandardFonts.HelveticaBold), headI: await e(StandardFonts.HelveticaOblique), body: await e(StandardFonts.Helvetica), bodyB: await e(StandardFonts.HelveticaBold), bodyI: await e(StandardFonts.HelveticaOblique) };
   }
@@ -212,7 +223,7 @@ export async function deckToPdf(deck: Deck): Promise<Buffer> {
           const x0 = P(q.x); let y = H - P(q.y); const rh = P(q.rowH);
           for (const [ri, r] of q.rows.entries()) {
             const head = ri === 0;
-            page.drawRectangle({ x: x0, y: y - rh, width: P(q.w), height: rh, color: col(head ? q.headFill : ri % 2 === 0 ? q.stripe : 'FFFFFF'), borderColor: col(q.line), borderWidth: 0.6 });
+            page.drawRectangle({ x: x0, y: y - rh, width: P(q.w), height: rh, color: col(head ? q.headFill : ri % 2 === 0 ? q.stripe : q.base), borderColor: col(q.line), borderWidth: 0.6 });
             let cx = x0;
             for (const [ci, t] of r.entries()) {
               const cw = P(q.colW[ci]); const f = head ? fonts.bodyB : fonts.body; let size = q.size;

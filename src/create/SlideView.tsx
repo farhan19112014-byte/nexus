@@ -7,6 +7,8 @@ import { memo, type CSSProperties } from 'react';
 import type React from 'react';
 import type { Deck, Slide } from '../../shared/deck';
 import { themeFor } from '../../shared/deck';
+import { fontInfo } from '../../shared/look';
+import './lookFonts.css';
 import { expandChart, layoutSlide, SLIDE_H, SLIDE_W, type Prim } from '../../shared/deckLayout';
 
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
@@ -50,7 +52,7 @@ function Prims({ prims, fonts }: { prims: Prim[]; fonts: { head: string; body: s
         out.push(
           <table key={key} className="cs-table" style={{ ...box(q.x, q.y, q.w, q.rowH * n), fontSize: cq(q.size), fontFamily: fonts.body }}>
             <tbody>{q.rows.map((r, ri) => (
-              <tr key={ri} style={{ height: `${100 / n}%`, background: ri === 0 ? hex(q.headFill) : ri % 2 === 0 ? hex(q.stripe) : '#fff', color: ri === 0 ? hex(q.headColor) : hex(q.color), fontWeight: ri === 0 ? 700 : 400 }}>
+              <tr key={ri} style={{ height: `${100 / n}%`, background: ri === 0 ? hex(q.headFill) : ri % 2 === 0 ? hex(q.stripe) : hex(q.base), color: ri === 0 ? hex(q.headColor) : hex(q.color), fontWeight: ri === 0 ? 700 : 400 }}>
                 {r.map((c, ci) => <td key={ci} style={{ width: pct(q.colW[ci] ?? 0, q.w), borderColor: hex(q.line) }}>{c}</td>)}
               </tr>))}</tbody>
           </table>);
@@ -71,10 +73,10 @@ function Arrow({ q }: { q: Extract<Prim, { k: 'line' }> }) {
 }
 
 /** One slide, scaled to its container's width. */
-export const SlideView = memo(function SlideView({ slide, deck, index, label }: { slide: Slide; deck: Pick<Deck, 'title' | 'theme' | 'accent' | 'slides'>; index: number; label?: string }) {
+export const SlideView = memo(function SlideView({ slide, deck, index, label }: { slide: Slide; deck: Pick<Deck, 'title' | 'theme' | 'accent' | 'look' | 'slides'>; index: number; label?: string }) {
   const L = layoutSlide(slide, deck, index + 1, deck.slides.length);
-  const th = themeFor(deck.theme, deck.accent);
-  const fonts = { head: `${th.headFont}, ${th.serif ? 'Georgia, serif' : 'Arial, Helvetica, sans-serif'}`, body: `${th.bodyFont}, Carlito, Arial, Helvetica, sans-serif` };
+  const th = themeFor(deck.theme, deck.accent, { ...deck.look, ...slide.look });
+  const fonts = { head: fontInfo(th.headFont)?.css ?? `${th.headFont}, ${th.serif ? 'Georgia, serif' : 'Arial, Helvetica, sans-serif'}`, body: fontInfo(th.bodyFont)?.css ?? `${th.bodyFont}, Carlito, Arial, Helvetica, sans-serif` };
   return (
     <div className="cs-slide" style={{ background: hex(L.bg) }} role="img" aria-label={label ?? `Slide ${index + 1}: ${slide.title || slide.layout}`}>
       <Prims prims={L.prims} fonts={fonts} />
@@ -84,6 +86,6 @@ export const SlideView = memo(function SlideView({ slide, deck, index, label }: 
 
 /** A chart on its own (the spreadsheet maker's preview), drawn with the same chart geometry as the slides. */
 export const ChartBox = memo(function ChartBox({ type, labels, series, unit = '', label }: { type: 'column' | 'bar' | 'line' | 'pie' | 'doughnut'; labels: string[]; series: { name: string; values: number[] }[]; unit?: string; label: string }) {
-  const prim: Prim = { k: 'chart', x: 0.35, y: 0.3, w: SLIDE_W - 0.7, h: SLIDE_H - 0.6, type, labels, series, unit, colors: ['2563EB', '0EA5E9', 'F59E0B', '10B981', '8B5CF6', 'EF4444', '64748B', 'EC4899', '14B8A6', 'A3A3A3', '6366F1', 'F97316'], text: '333B47', grid: 'E5E7EB' };
+  const prim: Prim = { k: 'chart', x: 0.35, y: 0.3, w: SLIDE_W - 0.7, h: SLIDE_H - 0.6, type, labels, series, unit, colors: ['2563EB', '0EA5E9', 'F59E0B', '10B981', '8B5CF6', 'EF4444', '64748B', 'EC4899', '14B8A6', 'A3A3A3', '6366F1', 'F97316'], text: '333B47', grid: 'E5E7EB', bg: 'FFFFFF' };
   return <div className="cs-slide cs-chartbox" style={{ background: '#fff' }} role="img" aria-label={label}><Prims prims={[prim]} fonts={{ head: 'Arial, Helvetica, sans-serif', body: 'Calibri, Carlito, Arial, sans-serif' }} /></div>;
 });

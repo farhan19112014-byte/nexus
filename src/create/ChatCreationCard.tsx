@@ -15,7 +15,10 @@ import { clock, MediaPlanSchema, type MediaPlan } from '../../shared/media';
 import { chatCreate, CONTROLLERS, type ChatFormat } from './chatCreate';
 import { approveOutline, tryAgain } from './chatBridge';
 import { creations } from './store';
+import { deckCtl } from './deckController';
+import { designCtl } from './designController';
 import { SlideView } from './SlideView';
+import { DeckStyle, DesignStyle } from './StylePanel';
 import type { CreateTab } from './tabs';
 
 const TAB: Record<ChatCreationKind, CreateTab> = { deck: 'presentations', document: 'documents', sheet: 'spreadsheets', design: 'designs', media: 'media' };
@@ -23,8 +26,8 @@ const FILES: Record<ChatCreationKind, [ChatFormat, string][]> = { deck: [['pdf',
 const EXAMPLE: Record<ChatCreationKind, string> = { deck: 'Make slide 3 ', document: 'Make section 2 ', sheet: 'Add a column for ', design: 'Change the headline to ', media: 'Make scene 1 ' };
 
 /* ------------------------------------------------------------------ previews */
-function DeckPreview({ data }: { data: Deck }) {
-  const [at, setAt] = useState(0); const n = data.slides.length; const i = Math.min(at, n - 1);
+function DeckPreview({ data, at, setAt }: { data: Deck; at: number; setAt: (i: number) => void }) {
+  const n = data.slides.length; const i = Math.min(at, n - 1);
   return (
     <div className="cc-deck">
       <SlideView slide={data.slides[i]} deck={data} index={i} />
@@ -58,15 +61,15 @@ function DesignPreview({ d }: { d: Design }) {
 function MediaPreview({ p }: { p: MediaPlan }) {
   return <ol className="cc-list">{p.scenes.map((s, i) => <li key={s.id || i}><span className="cc-n">{i + 1}</span><span><b>{s.heading}</b> <span className="muted">{clock(s.seconds)}</span><small>{s.narration || s.visual}</small></span></li>)}</ol>;
 }
-function Preview({ kind, data }: { kind: ChatCreationKind; data: unknown }) {
+function Preview({ kind, data, at, setAt }: { kind: ChatCreationKind; data: unknown; at: number; setAt: (i: number) => void }) {
   // parsed again: what is saved in the browser may come from an older version
   const el = useMemo(() => {
-    if (kind === 'deck') { const p = DeckSchema.safeParse(tidyDeck(data as Deck)); return p.success ? <DeckPreview data={p.data} /> : null; }
+    if (kind === 'deck') { const p = DeckSchema.safeParse(tidyDeck(data as Deck)); return p.success ? <DeckPreview data={p.data} at={at} setAt={setAt} /> : null; }
     if (kind === 'document') { const p = DocDraftSchema.safeParse(data); return p.success ? <DocPreview d={p.data} /> : null; }
     if (kind === 'sheet') { const p = BookSchema.safeParse(data); return p.success ? <SheetPreview b={p.data} /> : null; }
     if (kind === 'design') { const p = DesignSchema.safeParse(data); return p.success ? <DesignPreview d={p.data} /> : null; }
     const p = MediaPlanSchema.safeParse(data); return p.success ? <MediaPreview p={p.data} /> : null;
-  }, [kind, data]);
+  }, [kind, data, at, setAt]);
   return el ?? <p className="muted">This can't be previewed.</p>;
 }
 
@@ -112,17 +115,22 @@ function OutlineCard({ c }: { c: ChatCreation }) {
   );
 }
 function ReadyCard({ c }: { c: ChatCreation }) {
-  const { data, missing } = useCreation(c); const [busy, setBusy] = useState<ChatFormat | null>(null); const [err, setErr] = useState<string | null>(null);
+  const { data, missing } = useCreation(c); const [busy, setBusy] = useState<ChatFormat | null>(null); const [err, setErr] = useState<string | null>(null); const [at, setAt] = useState(0); const [styling, setStyling] = useState(false);
   if (missing) return <p className="muted">This {CREATION_NOUN[c.kind]} is no longer saved in this browser. <button className="link" onClick={() => tryAgain(c)}>Make it again</button></p>;
   if (!data) return <p className="muted">Loading the preview…</p>;
   const locked = !!busy || !!chatCreate.job;
   const save = async (f: ChatFormat) => { setBusy(f); setErr(null); try { await chatCreate.download(c, f); } catch (e) { setErr((e as Error).message); } finally { setBusy(null); } };
+  // the maker must hold this creation before its look can be changed
+  const style = async () => { setErr(null); if (styling) { setStyling(false); return; } try { await chatCreate.open(c); setStyling(true); } catch (e) { setErr((e as Error).message); } };
   const edit = async () => { setErr(null); try { await chatCreate.open(c); navigate(`${PATHS.create}?tab=${TAB[c.kind]}`); } catch (e) { setErr((e as Error).message); } };
   return (
     <>
-      <Preview kind={c.kind} data={data} />
+      <Preview kind={c.kind} data={data} at={at} setAt={setAt} />
+      {styling && !locked && deckCtl.s.artifactId === c.id && c.kind === 'deck' && <DeckStyle deck={data as Deck} slide={Math.min(at, (data as Deck).slides.length - 1)} />}
+      {styling && !locked && designCtl.s.artifactId === c.id && c.kind === 'design' && <DesignStyle design={data as Design} />}
       <div className="cc-actions">
         {FILES[c.kind].map(([f, label], i) => <button key={f} className={i === 0 ? 'primary' : ''} disabled={locked} onClick={() => void save(f)} data-testid={`cc-get-${f}`}><Icon name="download" /> {busy === f ? 'Creating the file…' : label}</button>)}
+        {(c.kind === 'deck' || c.kind === 'design') && <button disabled={locked} aria-expanded={styling} onClick={() => void style()} data-testid="cc-style"><Icon name="palette" /> {styling ? 'Close colours' : c.kind === 'deck' ? 'Colours & fonts' : 'Colours'}</button>}
         <button disabled={locked} onClick={() => companion.suggestDraft(EXAMPLE[c.kind])}><Icon name="pen" /> Change something</button>
         <button className="link" disabled={locked} onClick={() => void edit()}>Edit in detail</button>
       </div>

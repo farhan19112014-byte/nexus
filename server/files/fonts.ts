@@ -34,6 +34,15 @@ export function devanagariFonts(): { regular: Uint8Array; bold: Uint8Array } | n
   return cache;
 }
 
+const looks = new Map<string, { regular: Uint8Array; bold: Uint8Array } | null>();
+/** a font a presentation can be set in (shared/look.ts), or null when its files are missing */
+export function lookFont(name: string): { regular: Uint8Array; bold: Uint8Array } | null {
+  const hit = looks.get(name); if (hit !== undefined) return hit;
+  const dir = fontDir(); const r = dir && join(dir, `${name}-Regular.ttf`), b = dir && join(dir, `${name}-Bold.ttf`);
+  const out = r && b && existsSync(r) && existsSync(b) ? { regular: readFileSync(r), bold: readFileSync(b) } : null;
+  looks.set(name, out); return out;
+}
+
 /** fontkit for pdf-lib. Its Indic shaper needs the regenerator runtime, loaded first. */
 export async function loadFontkit() {
   await import('regenerator-runtime/runtime.js');

@@ -1,0 +1,13 @@
+/* fonts a presentation can be set in; each downloads only when a slide uses it (SIL Open Font License, server/assets/fonts/OFL.txt) */
+@font-face { font-family: "NX Poppins"; font-weight: 400; font-display: swap; src: url("../../server/assets/fonts/Poppins-Regular.ttf") format("truetype"); }
+@font-face { font-family: "NX Poppins"; font-weight: 700; font-display: swap; src: url("../../server/assets/fonts/Poppins-Bold.ttf") format("truetype"); }
+@font-face { font-family: "NX Montserrat"; font-weight: 400; font-display: swap; src: url("../../server/assets/fonts/Montserrat-Regular.ttf") format("truetype"); }
+@font-face { font-family: "NX Montserrat"; font-weight: 700; font-display: swap; src: url("../../server/assets/fonts/Montserrat-Bold.ttf") format("truetype"); }
+@font-face { font-family: "NX Playfair"; font-weight: 400; font-display: swap; src: url("../../server/assets/fonts/PlayfairDisplay-Regular.ttf") format("truetype"); }
+@font-face { font-family: "NX Playfair"; font-weight: 700; font-display: swap; src: url("../../server/assets/fonts/PlayfairDisplay-Bold.ttf") format("truetype"); }
+@font-face { font-family: "NX Lora"; font-weight: 400; font-display: swap; src: url("../../server/assets/fonts/Lora-Regular.ttf") format("truetype"); }
+@font-face { font-family: "NX Lora"; font-weight: 700; font-display: swap; src: url("../../server/assets/fonts/Lora-Bold.ttf") format("truetype"); }
+@font-face { font-family: "NX Oswald"; font-weight: 400; font-display: swap; src: url("../../server/assets/fonts/Oswald-Regular.ttf") format("truetype"); }
+@font-face { font-family: "NX Oswald"; font-weight: 700; font-display: swap; src: url("../../server/assets/fonts/Oswald-Bold.ttf") format("truetype"); }
+@font-face { font-family: "NX Caveat"; font-weight: 400; font-display: swap; src: url("../../server/assets/fonts/Caveat-Regular.ttf") format("truetype"); }
+@font-face { font-family: "NX Caveat"; font-weight: 700; font-display: swap; src: url("../../server/assets/fonts/Caveat-Bold.ttf") format("truetype"); }

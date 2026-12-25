@@ -13,6 +13,8 @@ export const ChatCreationSchema = z.object({
   id: z.string().max(60).optional(),
   /** an outline waiting for a yes, with the brief it came from (validated by its maker before use) */
   plan: z.unknown().optional(), brief: z.unknown().optional(),
+  /** the look asked for before the slides exist (validated before use) */
+  look: z.unknown().optional(),
   /** what is in it, in words — given to the AI so questions about it can be answered */
   summary: z.string().max(3000).optional(),
 }).strip();

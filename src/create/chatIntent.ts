@@ -10,6 +10,7 @@ import { isDocumentRequest } from '../../shared/docDraft';
 import { isSheetRequest } from '../../shared/sheetBook';
 import { isDesignRequest } from '../../shared/design';
 import { isMediaRequest } from '../../shared/media';
+import { parseLook } from '../../shared/look';
 import type { ChatCreation, ChatCreationKind } from '../../shared/chatCreation';
 
 export type Route =
@@ -27,7 +28,7 @@ export interface RouteContext {
 }
 
 const NOUN: Record<ChatCreationKind, RegExp> = {
-  deck: /\b(presentations?|slide ?decks?|decks?|slides?|ppts?|pptx|power ?points?|outline|theme|colou?rs?|palette|cover|bullets?|charts?|tables?|timeline|titles?|headings?|pdf|file)\b/,
+  deck: /\b(presentations?|slide ?decks?|decks?|slides?|ppts?|pptx|power ?points?|outline|theme|colou?rs?|palette|fonts?|background|cover|bullets?|charts?|tables?|timeline|titles?|headings?|pdf|file)\b/,
   document: /\b(documents?|docs?|docx|word|reports?|proposals?|letters?|resumes?|résumés?|cv|notes|minutes|sections?|paragraphs?|outline|plan|headings?|font|intro(duction)?|conclusion|page numbers?|titles?|tables?|pdf|file)\b/,
   sheet: /\b(spreadsheets?|sheets?|excel|xlsx|csv|workbook|tracker|columns?|rows?|totals?|averages?|formulas?|charts?|graphs?|summary|budget|table|file)\b/,
   design: /\b(posters?|banners?|flyers?|infographics?|flow ?charts?|mind ?maps?|diagrams?|designs?|headlines?|heading|subhead|text|colou?rs?|theme|size|square|pictures?|images?|photos?|dates?|time|venue|steps?|branch(es)?|png|svg|file)\b/,
@@ -79,6 +80,8 @@ export function routeMessage(text: string, c: RouteContext): Route | null {
     const fresh = kind && (kind !== open.kind || asksForNew(text, kind));
     if (!fresh && !ELSEWHERE.test(t)) {
       if (DOWNLOAD.test(t)) return { type: 'change', text };
+      // "black and gold", "why is it always blue", "handwritten font": the look of what was just made
+      if ((open.kind === 'deck' || open.kind === 'design' || open.kind === 'document') && (c.fresh || NOUN[open.kind].test(t)) && parseLook(text)) return { type: 'change', text };
       const question = t.endsWith('?') && !/\b(can|could|would|will) you\b/.test(t);
       const names = NOUN[open.kind].test(t); const part = /\b(?:slide|section|scene|sheet)\s+\d{1,2}\b/.test(t);
       if (!question && ((VERB.test(t) && (c.fresh || names)) || (part && c.fresh) || (open.state === 'outline' && c.fresh && /\b(?:shorter|longer|simpler|fewer|more|less|instead)\b/.test(t) && !/^(what|why|how|who|when|where|tell)\b/.test(t)))) return { type: 'change', text };

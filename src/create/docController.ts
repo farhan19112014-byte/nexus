@@ -6,6 +6,7 @@ import { DOC_KIND_LABEL, DocDraftSchema, defaultStyle, docFileName, docPlacehold
   type DocBrief, type DocDraft, type DocKind, type DocPlan, type DocSection } from '../../shared/docDraft';
 import { DocSpecSchema, type DocStyle } from '../../shared/docSpec';
 import { newId } from '../../shared/deck';
+import { parseLook } from '../../shared/look';
 import { saveBlob, studioPost, StudioError } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
 import { creations, debouncedSave } from './store';
@@ -167,6 +168,8 @@ export class DocController {
       return '';
     }
     if (!c) return '';
+    const lk = parseLook(t); const colour = lk?.look.head ?? lk?.look.accent ?? lk?.look.cover ?? lk?.look.text;
+    if (colour && colour !== 'FFFFFF') { this.setStyle({ accent: colour }); this.say('Changed the heading colour.'); return ''; }
     switch (c.kind) {
       case 'export': await this.exportFile(c.format); return '';
       case 'font': this.setStyle({ font: c.font }); this.say(`Switched to ${c.font === 'serif' ? 'a serif' : 'a sans-serif'} font.`); return '';
