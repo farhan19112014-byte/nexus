@@ -19,3 +19,8 @@ it('the camera shows him in the free part of the stage, bigger when there is mor
 });
 it('small changes of the chat do not move him', () => { let n = 0; const off = staging.onSpot(() => n++); staging.stand({ x: -2, face: 0.1 }); staging.stand({ x: -2.01, face: 0.1 }); off(); expect(n).toBe(1); });
 it('what counts as big', () => { expect(isLong('Short answer.')).toBe(false); expect(isLong('x'.repeat(600))).toBe(true); expect(isLong('```js\n1\n```')).toBe(true); expect(isLong('| a | b |\n|---|---|')).toBe(true); });
+it('walks in real time also with two pictures a second', async () => {
+  const { Presence } = await import('../../character3d/body/presence');
+  const go = (dt: number) => { const p = new Presence(); p.setHome(0, 0); p.setHome(-2.6, 0.19); let t = 0; while (p.stageRoot().x > -2.5 && t < 20) { p.update(Math.min(0.25, dt), { elapsed: dt, state: 'IDLE', speaking: false, speech: 0, onset: 0, reduced: false, clipArms: 0, clipHead: 0, clipLegs: 0, clipRoot: 0, channelGesture: false } as Parameters<typeof p.update>[1]); t += dt; } return t; };
+  const smooth = go(1 / 60), slow = go(0.5); expect(smooth).toBeLessThan(4); expect(Math.abs(slow - smooth)).toBeLessThan(2.2);
+});

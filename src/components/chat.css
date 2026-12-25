@@ -59,9 +59,9 @@
 .talk { position: absolute; z-index: 2; left: 50%; bottom: 12px; width: min(720px, calc(100% - 24px)); max-height: calc(100% - 12px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; min-height: 0; pointer-events: none; transition: left 1.3s cubic-bezier(.45, .05, .2, 1); }
 .talk > * { pointer-events: auto; } .talk .type-bar, .talk .ai-note { flex: none; }
 .robot-view .captions, .robot-view .captions:has(.cc-card) { flex: 0 1 auto; min-height: 0; max-height: min(34vh, 330px); }
-@media (max-width: 1099px) { .robot-view .captions:has(.cc-card) { max-height: 58vh; } .robot-view .captions:has(.cc-card) :is(.cc-list, .cc-paper) { max-height: 26vh; } }
+@media (max-width: 899px) { .robot-view .captions:has(.cc-card) { max-height: 58vh; } .robot-view .captions:has(.cc-card) :is(.cc-list, .cc-paper) { max-height: 26vh; } }
 .app:not(.hc) .robot-layout .robot-view .stage-box::before { inset: 6% auto 10%; left: calc(var(--sx) - 32%); width: 64%; transition: left 2.6s ease-in-out; }
-@media (min-width: 1100px) {
+@media (min-width: 900px) {
   .robot-layout > div > .robot-view.aside { --sx: 23%; }
   .robot-view.aside .talk { left: calc(97% - min(720px, 54%) / 2); width: min(720px, 54%); }
   .robot-view.aside .captions, .robot-view.aside .captions:has(.cc-card) { max-height: none; }
@@ -89,7 +89,7 @@
 /* ---- status: a dot and a word until it is opened ---- */
 .system-panel:not(.open) { top: auto; width: auto; bottom: 14px; left: 16px; right: auto; border-color: transparent; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; opacity: .8; }
 .system-panel:not(.open) .sp-head { padding: 0 4px; } .system-panel:not(.open) .sp-title { display: none; }
-@media (max-width: 1099px) { .system-panel:not(.open) { top: 8px; right: 8px; left: auto; bottom: auto; } }
+@media (max-width: 899px) { .system-panel:not(.open) { top: 8px; right: 8px; left: auto; bottom: auto; } }
 
 /* ---- the whole conversation ---- */
 .chat .composer { gap: 4px; padding: 8px; border-radius: 22px; border: 1px solid rgb(var(--k-778394) / .3); }

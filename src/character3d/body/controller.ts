@@ -156,7 +156,7 @@ export class BodyController {
     let presence: PresenceOut | null = null;
     if (this.presence) {
       const mx = (j: Joint | 'root') => actionLayers.reduce((m, l) => Math.max(m, l.w[j]), 0);
-      presence = this.presence.update(Math.min(0.25, Math.max(0, dt)), { state: this.state, speaking: this.speaking, speech: this.envSlow, onset, reduced: this.reduced,
+      presence = this.presence.update(Math.min(0.25, Math.max(0, dt)), { elapsed: dt, state: this.state, speaking: this.speaking, speech: this.envSlow, onset, reduced: this.reduced,
         clipArms: Math.max(mx('Arm_L'), mx('Arm_R')), clipHead: mx('Head'), clipLegs: Math.max(mx('Leg_L'), mx('Leg_R')), clipRoot: mx('root'), channelGesture: this.channelGesture });
       const armPose = restBodyPose(); const w = zeroW();
       for (const s of ['L', 'R'] as const) {

@@ -30,11 +30,11 @@
 
 /* ---- placement: robot page ---- */
 .robot-layout .visual-panel { position: absolute; z-index: 3; }
-@media (min-width: 1100px) {
+@media (min-width: 900px) {
   /* the right 40% of the robot page (the robot owns the left 60%); above the system status panel */
   .robot-layout .visual-panel { top: 20px; right: 24px; width: min(560px, calc(40% - 40px)); max-height: calc(100% - 150px); }
 }
-@media (max-width: 1099px) {
+@media (max-width: 899px) {
   /* narrow: the panel sits above the robot and the robot shrinks below it — nothing overlaps */
   .robot-layout .visual-panel { top: 56px; left: 12px; right: 12px; max-height: 40vh; }
   .robot-layout.has-visual .robot-view { padding-top: calc(40vh + 64px); }

@@ -59,7 +59,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   useEffect(() => {
     const el = view.current, box = talk.current; if (!el || !box || typeof ResizeObserver !== 'function') return;
     const measure = () => {
-      const wide = matchMedia('(min-width: 1100px)').matches; const side = aside && wide;
+      const wide = matchMedia('(min-width: 900px)').matches; const side = aside && wide;
       const panel = visual && !wide ? document.querySelector('.robot-layout .visual-panel') : null; const at = el.getBoundingClientRect();
       const step = (v: number) => Math.round(v / 16) * 16;   // a line more or less does not move the camera
       staging.set({ x: side ? (visionOn ? 0.34 : 0.23) : 0.5, top: panel ? Math.max(0, step(panel.getBoundingClientRect().bottom - at.top)) : 0, bottom: side ? 16 : step(box.offsetHeight) });
