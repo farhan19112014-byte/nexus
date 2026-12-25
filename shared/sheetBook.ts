@@ -4,6 +4,7 @@
  * empty (and are highlighted) — nothing is filled in by guesswork. Formulas are parsed here (no eval) so the preview
  * computes the same results Excel will.
  */
+import { asEnglishAsk } from './hinglish';
 import { z } from 'zod';
 import type { DocBlock, DocSpec } from './docSpec';
 import { contrast, FONT_NAME, inkOn, mix } from './look';
@@ -283,7 +284,7 @@ export const SheetBriefSchema = z.object({
 }).strict();
 export type SheetBrief = z.infer<typeof SheetBriefSchema>;
 export function isSheetRequest(text: string): boolean {
-  const t = text.toLowerCase();
+  const t = asEnglishAsk(text).toLowerCase();
   if (/\bhow (do|can|to)\b/.test(t)) return false;
   return /\b(create|make|build|generate|prepare|set up|design)\b/.test(t) && /\b(spreadsheet|excel|xlsx|workbook|budget sheet|tracker|expense sheet|sheet)\b/.test(t) && !/\b(presentation|slides?|deck)\b/.test(t);
 }
@@ -307,7 +308,7 @@ export function parseSheetCommand(text: string): SheetCommand {
   if (/\b(add|show|include)\b.*\b(totals?|sum)\b/.test(t)) return { kind: 'totals', mode: 'sum' };
   if (/\b(add|show|include)\b.*\baverages?\b/.test(t)) return { kind: 'totals', mode: 'average' };
   if (/\bsummary\b/.test(t)) return { kind: 'summary', on: !/\b(remove|hide|no|without|delete)\b/.test(t) };
-  const rows = /\badd\s+(\d{1,3})\s+(?:more\s+|empty\s+|blank\s+)?rows?\b/.exec(t); if (rows) return { kind: 'addRows', n: Math.min(200, Number(rows[1])) };
+  const rows = /\badd\s+(\d{1,3})\s+(?:more\s+|empty\s+|blank\s+|new\s+)*rows?(?:\s+(?:please|at the end))?[\s.!]*$/.exec(t); if (rows) return { kind: 'addRows', n: Math.min(200, Number(rows[1])) };
   if (/\b(add|insert|create|change|rename|remove|delete|make|split|calculate|compute)\b/.test(t) && /\b(column|sheet|formula|tab|rows?|percentage|profit|margin|difference|growth)\b/.test(t)) return { kind: 'ai', instruction: text.trim().slice(0, 400) };
   return { kind: 'unknown', text };
 }

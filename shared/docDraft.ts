@@ -3,6 +3,7 @@
  * rewritten one at a time, plus the page style. It becomes a DocSpec (shared/docSpec.ts) for the Word and PDF files.
  * Section text is edited as light Markdown (## subheading, - bullet, 1. item, | table |) and converted both ways here.
  */
+import { asEnglishAsk } from './hinglish';
 import { z } from 'zod';
 import { DOC_KINDS, DocBlockSchema, DocStyleSchema, type DocBlock, type DocKind, type DocSpec, type DocStyle } from './docSpec';
 
@@ -148,7 +149,7 @@ const KIND_WORDS: [RegExp, DocKind][] = [
 export function kindFromText(text: string): DocKind { const t = text.toLowerCase(); return KIND_WORDS.find(([r]) => r.test(t))?.[1] ?? 'general'; }
 /** "NEXUS, write a project proposal for …" in the conversation → a document request (for the hand-off). */
 export function isDocumentRequest(text: string): boolean {
-  const t = text.toLowerCase();
+  const t = asEnglishAsk(text).toLowerCase();
   if (/\bhow (do|can|to)\b/.test(t) || /\b(presentation|slides?|deck|powerpoint|spreadsheet|excel|xlsx)\b/.test(t)) return false;
   return /\b(write|create|make|draft|prepare|generate|compose)\b/.test(t)
     && /\b(document|doc|pdfs?|word (file|document)|docx|report|proposal|letter|resume|résumé|cv|meeting (summary|minutes|notes)|minutes|project (document|plan|charter)|study notes|notes)\b/.test(t);
