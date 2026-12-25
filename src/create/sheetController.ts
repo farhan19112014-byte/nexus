@@ -3,12 +3,15 @@
  * designs structure: formula columns, totals, highlights, charts); without data the AI designs a template whose number
  * cells stay empty. Every edit is saved to My files.
  */
-import { BookSchema, bookFileName, bookIssues, parseDelimited, parseSheetCommand, sheetCsv, sheetFromRows, isSheetRequest,
-  type Book, type Cell, type Column, type Rule, type Sheet, type SheetBrief, type SheetChart } from '../../shared/sheetBook';
+import { BookSchema, bookToDoc, bookFileName, bookIssues, parseDelimited, parseSheetCommand, sheetCsv, sheetFromRows, isSheetRequest,
+  type Book, type BookStyle, type Cell, type Column, type Rule, type Sheet, type SheetBrief, type SheetChart } from '../../shared/sheetBook';
 import { newId } from '../../shared/deck';
+import { nextLook, parseLook } from '../../shared/look';
+import { missingFont } from './deckController';
 import { saveBlob, studioPost, StudioError, type Extracted } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
 import { creations, debouncedSave } from './store';
+import { specFile } from './specFile';
 
 export type SheetPhase = 'brief' | 'book';
 export interface SheetState { phase: SheetPhase; brief: SheetBrief; book: Book | null; selected: number; busy: string | null; error: string | null; note: string | null; artifactId: string | null; tables: { name: string; rows: string[][] }[] }
@@ -37,6 +40,8 @@ export class SheetController {
   subscribe(f: () => void) { this.subs.add(f); return () => { this.subs.delete(f); }; }
   private set(p: Partial<SheetState>) { this.s = { ...this.s, ...p }; this.version++; this.subs.forEach((f) => f()); }
   private say(t: string) { this.set({ note: t }); this.onAnnounce?.(t); }
+  /** forget the last message or error (the chat reads the next one as the answer to its own step) */
+  clearStatus() { this.set({ note: null, error: null }); }
   private async run<T>(label: string, f: () => Promise<T>): Promise<T | undefined> {
     this.set({ busy: label, error: null });
     try { return await f(); } catch (e) { this.set({ error: (e as Error).message }); return undefined; } finally { this.set({ busy: null }); }
@@ -150,9 +155,10 @@ export class SheetController {
   }
 
   /* -------------------------------------------------------------- files */
-  async exportFile(format: 'xlsx' | 'csv') {
+  async exportFile(format: 'xlsx' | 'csv' | 'pdf') {
     const b = this.s.book; if (!b) return;
     if (format === 'csv') { const s = b.sheets[this.s.selected] ?? b.sheets[0]; saveBlob(new Blob(['﻿', sheetCsv(s)], { type: 'text/csv;charset=utf-8' }), bookFileName(`${b.title} - ${s.name}`, 'csv')); this.say(`Downloaded “${s.name}” as CSV (values only — CSV files cannot keep formulas).`); return; }
+    if (format === 'pdf') { await this.run('Creating the PDF', async () => saveBlob(await specFile(bookToDoc(b), 'pdf'), bookFileName(b.title, 'pdf'))); if (!this.s.error) this.say(`Downloaded “${bookFileName(b.title, 'pdf')}”.`); return; }
     await this.run('Creating the Excel file', async () => saveBlob(await sheetFile(b), bookFileName(b.title, 'xlsx')));
     if (!this.s.error) this.say(`Downloaded “${bookFileName(b.title, 'xlsx')}”.`);
   }
@@ -169,6 +175,17 @@ export class SheetController {
     this.set({ book: p.data, brief: data.brief ?? { ...emptyBrief(), prompt: p.data.title }, phase: 'book', selected: 0, artifactId: id, error: null, note: null, tables: [] });
   }
 
+  setStyle(p: Partial<BookStyle>) { this.edit((b) => ({ ...b, style: { ...b.style, ...p } })); }
+  async restyle(text: string): Promise<boolean> {
+    const c = parseLook(text); const b = this.s.book; if (!b || !c) return false;
+    const font = await missingFont(c.look); if (font) { this.set({ error: `I couldn't find a font called “${font}”. Try its exact name from fonts.google.com.` }); return true; }
+    const l = c.shuffle ? nextLook(b.style?.head ?? '0B1433').look : c.look; const p: Partial<BookStyle> = {};
+    if (c.whole || c.shuffle) { p.head = l.cover; p.accent = l.accent; if (l.page && l.page !== 'FFFFFF') p.paper = l.page; else if (b.style?.paper) p.paper = 'FFFFFF'; }
+    else { if (l.head) p.head = l.head; if (l.accent) p.accent = l.accent; if (l.page) p.paper = l.page; if (l.text) p.ink = l.text; }
+    if (l.bodyFont ?? l.headFont) p.font = l.bodyFont ?? l.headFont;
+    if (!Object.keys(p).length) return false;
+    this.setStyle(p); this.say(c.shuffle ? 'Changed the colours.' : c.say); return true;
+  }
   /* -------------------------------------------------------------- voice / text */
   async command(text: string): Promise<string> {
     const t = text.trim(); if (!t) return '';
@@ -180,6 +197,7 @@ export class SheetController {
       await this.make(); return '';
     }
     const i = Math.min(this.s.selected, b.sheets.length - 1); const sh = b.sheets[i];
+    if (await this.restyle(t)) return '';
     const c = parseSheetCommand(t);
     switch (c.kind) {
       case 'export': await this.exportFile(c.format); return '';

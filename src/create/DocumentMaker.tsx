@@ -3,6 +3,8 @@
  * section → Word or PDF with headers, footers and page numbers. The page view is a faithful reading preview; page
  * breaks are decided when the file is built.
  */
+import { DocStylePanel } from './StylePanel';
+import { fontInfo } from '../../shared/look';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '../components/Icon';
 import { useStore } from '../components/hooks';
@@ -85,7 +87,7 @@ function Block({ b, shift }: { b: DocBlock; shift: number }) {
 function Page({ d, selected }: { d: DocDraft; selected: number }) {
   const st = d.style;
   return (
-    <article className={`cs-paper cs-paper-${st.font} cs-kind-${st.kind}`} style={{ ['--doc-accent' as string]: `#${st.accent}` }} aria-label="Document preview">
+    <article className={`cs-paper cs-paper-${st.font} cs-kind-${st.kind}`} style={{ ['--doc-accent' as string]: `#${st.accent}`, ...(st.paper ? { background: `#${st.paper}` } : {}), ...(st.ink ? { color: `#${st.ink}` } : {}), ...(st.face ? { fontFamily: fontInfo(st.face).css } : {}) }} aria-label="Document preview">
       {st.header && <div className="cs-paper-header">{st.header}</div>}
       {st.kind === 'letter' ? (
         <header className="cs-paper-letter">
@@ -149,6 +151,7 @@ function StyleBar({ d }: { d: DocDraft }) {
         <Field label="Heading colour"><input type="color" className="cs-color" value={`#${st.accent}`} onChange={(e) => docCtl.setStyle({ accent: e.target.value.slice(1).toUpperCase() })} /></Field>
         <label className="cs-check cs-check-field"><input type="checkbox" checked={st.pageNumbers} onChange={(e) => docCtl.setStyle({ pageNumbers: e.target.checked })} /> Page numbers</label>
       </div>
+      <DocStylePanel style={st} />
       <div className="cs-row">
         <Field label="Header text"><Txt max={120} value={st.header} onChange={(v) => docCtl.setStyle({ header: v })} placeholder="e.g. Confidential — draft" /></Field>
         <Field label="Footer text"><Txt max={120} value={st.footer} onChange={(v) => docCtl.setStyle({ footer: v })} placeholder="e.g. Your organisation" /></Field>

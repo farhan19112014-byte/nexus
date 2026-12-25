@@ -21,6 +21,8 @@ import { DesignStudio } from './DesignStudio';
 import { mediaCtl } from './mediaController';
 import { MediaStudio } from './MediaStudio';
 import { SlideView } from './SlideView';
+import { DeckStyle } from './StylePanel';
+import { DeckArrange } from './Arrange';
 import { CommandBar, Field, imageToDataUrl, SourcePick, Status, Txt, voiceTurn } from './ui';
 import { FilesPanel } from './FilesPanel';
 import { CREATE_TABS, type CreateTab } from './tabs';
@@ -255,9 +257,10 @@ function SlidePanel({ deck, i }: { deck: Deck; i: number }) {
 }
 
 function DeckEditor() {
+  const [arrange, setArrange] = useState(false);
   const s = deckCtl.s; const d = s.deck; if (!d) return null;
   const i = Math.min(s.selected, d.slides.length - 1); const issues = exportIssues(d); const busy = !!s.busy;
-  const th = themeFor(d.theme, d.accent);
+  const th = themeFor(d.theme, d.accent, d.look);
   return (
     <div className="cs-editor">
       <div className="cs-toolbar">
@@ -270,6 +273,7 @@ function DeckEditor() {
         <button className="btn" disabled={busy || issues.length > 0} onClick={() => void deckCtl.exportFile('pdf')} title={issues[0]}><Icon name="download" /> PDF</button>
         <button className="btn btn-ghost" disabled={busy} onClick={() => { if (confirm('Start a new presentation? This one stays in My files.')) deckCtl.reset(); }}><Icon name="plus" /> New</button>
       </div>
+      <details className="cs-style"><summary><Icon name="palette" /> Colours and fonts</summary><DeckStyle deck={d} slide={i} /></details>
       {issues.length > 0 && <ul className="cs-issues" role="note">{issues.map((x) => <li key={x}><button className="linkish" onClick={() => deckCtl.select(Number(/Slide (\d+)/.exec(x)?.[1] ?? 1) - 1)}>{x}</button></li>)}</ul>}
       <div className="cs-work">
         <ol className="cs-thumbs" aria-label="Slides">
@@ -290,7 +294,8 @@ function DeckEditor() {
           <li><button className="btn btn-ghost btn-sm cs-add" disabled={d.slides.length >= 40 || busy} onClick={() => deckCtl.addSlide(i)}><Icon name="plus" size={14} /> Add slide</button></li>
         </ol>
         <div className="cs-stage">
-          <SlideView slide={d.slides[i]} deck={d} index={i} />
+          {arrange ? <DeckArrange deck={d} slide={i} onClose={() => setArrange(false)} /> : <><SlideView slide={d.slides[i]} deck={d} index={i} /><button className="btn btn-sm" disabled={busy} onClick={() => setArrange(true)}><Icon name="layers" size={14} /> Arrange by hand</button></>}
+          {d.slides[i].free && !arrange && <p className="small muted">This slide has its own design, so change its words with “Arrange by hand” or by telling NEXUS. <button className="linkish" onClick={() => deckCtl.setFree(i, null)}>Back to the ready-made layout</button></p>}
           <p className="small muted cs-stage-cap">Slide {i + 1} of {d.slides.length} · the downloaded files are drawn from the same layout and stay editable in PowerPoint.</p>
         </div>
         <SlidePanel deck={d} i={i} />

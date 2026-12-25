@@ -16,8 +16,9 @@ import { fileURLToPath } from 'node:url';
  *  after their first module; vite.config.ts names body3d-* and outfit-*. */
 export const ON_DEMAND = /^(three\.module|Robot3D|presence-|body3d-|outfit-|ModeLauncher-|GLTFLoader|GLTFExporter|OrbitControls|RoomEnvironment|scene-|io-|HoloBuild-|holoInstance-|VisionPanel-|liveVision-|vision-|MotionLab-)/;
 export const LIMITS = {
-  /** raised from 900 KiB (Nov 2026): the old figure was set when the app was smaller; per-page caps below now guard load time */
-  totalKiB: 1200,
+  /** raised from 900 KiB (Nov 2026): the old figure was set when the app was smaller; per-page caps below now guard load time.
+   *  1200 → 1280 (Dec 2026): creating in the chat and arranging by hand, which download only when used */
+  totalKiB: 1280,
   /** initial JS per page, gzip KiB (measured Nov 2026: home 142, robot workspace 235, learning 202) */
   pageGzipKiB: { Landing: 190, App: 300, LearningPage: 260 },
 };

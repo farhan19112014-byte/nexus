@@ -4,6 +4,8 @@
  * every word stays editable and nothing depends on a drawing service. Text is escaped; pictures are PNG/JPEG data URLs.
  */
 import { z } from 'zod';
+import { FreeSchema, freeFonts, freeToSvg, type Free, type FreeEl } from './free';
+import { fontInfo, inkOn, LookSchema } from './look';
 import { DECK_THEMES, ImageSchema, THEME_IDS, themeFor } from './deck';
 
 export const DESIGN_KINDS = ['poster', 'banner', 'infographic', 'flowchart', 'mindmap', 'process'] as const;
@@ -15,7 +17,7 @@ export const DESIGN_SIZES = {
 } as const;
 
 const S = (n: number) => z.string().max(n);
-const base = { id: S(40).default(''), title: S(120).default(''), theme: z.enum(THEME_IDS).default('midnight'), accent: z.string().regex(/^[0-9A-Fa-f]{6}$/).optional(), image: ImageSchema.optional() };
+const base = { id: S(40).default(''), title: S(120).default(''), theme: z.enum(THEME_IDS).default('midnight'), accent: z.string().regex(/^[0-9A-Fa-f]{6}$/).optional(), look: LookSchema.optional(), /** arranged freely instead of by the ready-made layout */ free: FreeSchema.optional(), image: ImageSchema.optional() };
 const FLOW_SHAPES = ['start', 'process', 'decision', 'io', 'end'] as const;
 export const DesignSchema = z.discriminatedUnion('kind', [
   z.object({ ...base, kind: z.literal('poster'), size: z.enum(['a4', 'square']).default('a4'), headline: S(80).min(1), subhead: S(140).default(''), body: S(400).default(''), details: z.array(S(80).min(1)).max(4).default([]), cta: S(40).default(''), footer: S(80).default('') }).strict(),
@@ -54,7 +56,11 @@ export function fit(text: string, width: number, height: number, max: number, mi
   const l = wrap(text, width, min, bold); const n = Math.max(1, Math.floor(height / (min * lh)));
   return { size: min, lines: l.length > n ? [...l.slice(0, n - 1), `${l[n - 1].slice(0, Math.max(1, l[n - 1].length - 1))}…`] : l };
 }
-const FONT = "Inter, 'Segoe UI', Arial, Helvetica, sans-serif";
+const PLAIN = "Inter, 'Segoe UI', Arial, Helvetica, sans-serif";
+/** the font of the design being drawn (set by designToSvg) */
+let FONT = PLAIN;
+const designFont = (d: Design) => { const f = d.look?.headFont ?? d.look?.bodyFont; return f ? fontInfo(f).css : PLAIN; };
+export const designFonts = (d: Design) => [...new Set([d.look?.headFont, d.look?.bodyFont, ...(d.free ? freeFonts(d.free) : [])].filter((f): f is string => !!f && !fontInfo(f).pdf))];
 type TextOpt = { size: number; color: string; bold?: boolean; anchor?: 'start' | 'middle' | 'end'; lh?: number; weight?: number; italic?: boolean; spacing?: number; upper?: boolean };
 function text(x: number, y: number, lines: string[], o: TextOpt): string {
   const lh = o.size * (o.lh ?? 1.18);
@@ -73,7 +79,7 @@ const rect = (x: number, y: number, w: number, h: number, fill: string, r = 0, e
 
 /* ------------------------------------------------------------------ palette */
 function palette(d: Design) {
-  const t = themeFor(d.theme, d.accent);
+  const t = themeFor(d.theme, d.accent, d.look);
   return { ...t, light: 'FFFFFF' };
 }
 export const designThemes = DECK_THEMES.map((t) => ({ id: t.id, name: t.name }));
@@ -93,16 +99,16 @@ const image = (d: Design, x: number, y: number, w: number, h: number, r: number,
 function poster(d: DesignOf<'poster'>): string {
   const p = palette(d); const [W, H] = designSize(d); const M = W * 0.08; const out: string[] = []; const top: string[] = [];
   out.push(rect(0, 0, W, H, p.dark));
-  out.push(`<circle cx="${W * 0.92}" cy="${H * 0.08}" r="${W * 0.36}" fill="none" stroke="#${p.accent}" stroke-width="3" opacity=".55"/><circle cx="${W * 0.05}" cy="${H * 0.95}" r="${W * 0.28}" fill="none" stroke="#${p.accent2}" stroke-width="2" opacity=".45"/>`);
+  if (p.shapes) out.push(`<circle cx="${W * 0.92}" cy="${H * 0.08}" r="${W * 0.36}" fill="none" stroke="#${p.darkAccent}" stroke-width="3" opacity=".55"/><circle cx="${W * 0.05}" cy="${H * 0.95}" r="${W * 0.28}" fill="none" stroke="#${p.darkAccent2}" stroke-width="2" opacity=".45"/>`);
   // the bottom block (details, button, footer) is anchored to the foot of the page
   const foot = (d.cta ? 120 : 0) + (d.footer ? 70 : 0) + (d.details.length ? 90 : 0);
   let y = M;
   if (d.image) { const ih = H * (d.size === 'square' ? 0.36 : 0.4); out.push(image(d, M, y, W - 2 * M, ih, 28, 'poster-img')); y += ih + M * 0.6; }
-  top.push(rect(M, y, 120, 10, p.accent, 5)); y += 46;
+  top.push(rect(M, y, 120, 10, p.darkAccent, 5)); y += 46;
   const hh = (d.image ? 0.2 : 0.3) * H;
   const head = fit(d.headline, W - 2 * M, hh, d.size === 'square' ? 110 : 128, 44, true, 1.05);
   top.push(text(M, y, head.lines, { size: head.size, color: p.darkText, bold: true, lh: 1.05 })); y += head.lines.length * head.size * 1.05 + 30;
-  if (d.subhead) { const f = fit(d.subhead, W - 2 * M, H * 0.09, 52, 26); top.push(text(M, y, f.lines, { size: f.size, color: p.accent2 === p.accent ? p.darkMuted : p.accent2, weight: 600 })); y += f.lines.length * f.size * 1.18 + 28; }
+  if (d.subhead) { const f = fit(d.subhead, W - 2 * M, H * 0.09, 52, 26); top.push(text(M, y, f.lines, { size: f.size, color: p.darkAccent2 === p.darkAccent ? p.darkMuted : p.darkAccent2, weight: 600 })); y += f.lines.length * f.size * 1.18 + 28; }
   if (d.body) { const room = H - M - foot - y - 20; if (room > 60) { const f = fit(d.body, W - 2 * M, room, 36, 20); top.push(text(M, y, f.lines, { size: f.size, color: p.darkMuted, lh: 1.35 })); y += f.lines.length * f.size * 1.35; } }
   // without a picture the words sit in the middle of the free space instead of leaving a gap under them
   const spare = H - M - foot - y - 30; const shift = d.image ? 0 : Math.max(0, spare * 0.45);
@@ -110,10 +116,10 @@ function poster(d: DesignOf<'poster'>): string {
   let by = H - M - foot;
   if (d.details.length) {
     let x = M; const size = 26;
-    for (const t of d.details) { const tw = Math.min(W - 2 * M, t.length * size * 0.56 + 48); if (x + tw > W - M) break; out.push(rect(x, by, tw, 60, p.accent, 30, ' fill-opacity=".18"'), text(x + tw / 2, by + 15, [t], { size, color: p.darkText, anchor: 'middle', weight: 600 })); x += tw + 16; }
+    for (const t of d.details) { const tw = Math.min(W - 2 * M, t.length * size * 0.56 + 48); if (x + tw > W - M) break; out.push(rect(x, by, tw, 60, p.darkAccent, 30, ' fill-opacity=".18"'), text(x + tw / 2, by + 15, [t], { size, color: p.darkText, anchor: 'middle', weight: 600 })); x += tw + 16; }
     by += 90;
   }
-  if (d.cta) { const tw = Math.min(W - 2 * M, d.cta.length * 34 * 0.6 + 90); out.push(rect(M, by, tw, 88, p.accent, 44), box(M, by, tw, 88, d.cta, { max: 34, min: 20, color: 'FFFFFF', bold: true, anchor: 'middle', valign: 'middle' })); by += 120; }
+  if (d.cta) { const tw = Math.min(W - 2 * M, d.cta.length * 34 * 0.6 + 90); out.push(rect(M, by, tw, 88, p.darkAccent, 44), box(M, by, tw, 88, d.cta, { max: 34, min: 20, color: inkOn(p.darkAccent), bold: true, anchor: 'middle', valign: 'middle' })); by += 120; }
   if (d.footer) out.push(box(M, by + 10, W - 2 * M, 50, d.footer, { max: 24, min: 16, color: p.darkMuted }));
   return out.join('');
 }
@@ -122,17 +128,17 @@ function banner(d: DesignOf<'banner'>): string {
   const p = palette(d); const [W, H] = designSize(d); const out: string[] = [];
   const M = Math.min(W, H) * 0.12; const sq = d.size === 'square';
   out.push(rect(0, 0, W, H, p.dark));
-  out.push(`<circle cx="${W}" cy="0" r="${H * 0.9}" fill="#${p.accent}" opacity=".16"/><circle cx="${W * 0.86}" cy="${H}" r="${H * 0.55}" fill="none" stroke="#${p.accent2}" stroke-width="3" opacity=".6"/>`);
+  if (p.shapes) out.push(`<circle cx="${W}" cy="0" r="${H * 0.9}" fill="#${p.darkAccent}" opacity=".16"/><circle cx="${W * 0.86}" cy="${H}" r="${H * 0.55}" fill="none" stroke="#${p.darkAccent2}" stroke-width="3" opacity=".6"/>`);
   const imgW = d.image && !sq ? W * 0.38 : 0;
   if (d.image) out.push(sq ? image(d, M, M, W - 2 * M, H * 0.42, 24, 'banner-img') : image(d, W - imgW - M * 0.6, M * 0.6, imgW, H - M * 1.2, 24, 'banner-img'));
   const x = M, tw = W - 2 * M - (imgW ? imgW + M * 0.4 : 0);
   let y = sq && d.image ? M + H * 0.42 + M * 0.5 : M * (d.size === 'header' ? 0.7 : 1);
-  out.push(rect(x, y, 90, 8, p.accent, 4)); y += 30;
+  out.push(rect(x, y, 90, 8, p.darkAccent, 4)); y += 30;
   const ah = H - y - M * 0.8 - (d.cta ? 90 : 0) - (d.subhead ? H * 0.16 : 0);
   const head = fit(d.headline, tw, Math.max(60, ah), d.size === 'header' ? 84 : 96, 32, true, 1.05);
   out.push(text(x, y, head.lines, { size: head.size, color: p.darkText, bold: true, lh: 1.05 })); y += head.lines.length * head.size * 1.05 + 20;
   if (d.subhead) { const f = fit(d.subhead, tw, H * 0.16, 40, 20); out.push(text(x, y, f.lines, { size: f.size, color: p.darkMuted })); y += f.lines.length * f.size * 1.18 + 26; }
-  if (d.cta) { const cwid = Math.min(tw, d.cta.length * 28 * 0.6 + 70); out.push(rect(x, Math.min(y, H - M * 0.6 - 70), cwid, 70, p.accent, 35), box(x, Math.min(y, H - M * 0.6 - 70), cwid, 70, d.cta, { max: 28, min: 16, color: 'FFFFFF', bold: true, anchor: 'middle', valign: 'middle' })); }
+  if (d.cta) { const cwid = Math.min(tw, d.cta.length * 28 * 0.6 + 70); out.push(rect(x, Math.min(y, H - M * 0.6 - 70), cwid, 70, p.darkAccent, 35), box(x, Math.min(y, H - M * 0.6 - 70), cwid, 70, d.cta, { max: 28, min: 16, color: inkOn(p.darkAccent), bold: true, anchor: 'middle', valign: 'middle' })); }
   return out.join('');
 }
 
@@ -142,19 +148,19 @@ function infographic(d: DesignOf<'infographic'>): string {
   const headH = d.image ? 520 : 380;
   out.push(rect(0, 0, W, headH, p.dark));
   if (d.image) out.push(`<g opacity=".35">${image(d, 0, 0, W, headH, 0, 'info-img')}</g>`);
-  out.push(rect(M, 70, 100, 10, p.accent, 5));
+  out.push(rect(M, 70, 100, 10, p.darkAccent, 5));
   out.push(box(M, 110, W - 2 * M, headH - 230, d.headline, { max: 86, min: 40, color: p.darkText, bold: true, lh: 1.05, valign: 'bottom' }));
   out.push(box(M, headH - 110, W - 2 * M, 80, d.subhead, { max: 32, min: 20, color: p.darkMuted }));
   let y = headH + 56;
   if (d.stats.length) {
     const n = d.stats.length; const gap = 24; const bw = (W - 2 * M - gap * (n - 1)) / n;
-    d.stats.forEach((s, i) => { const x = M + i * (bw + gap); out.push(rect(x, y, bw, 220, p.surface, 22), box(x + 20, y + 26, bw - 40, 90, s.value, { max: 72, min: 30, color: p.accent, bold: true, anchor: 'middle', valign: 'middle' }), box(x + 20, y + 128, bw - 40, 72, s.label, { max: 22, min: 15, color: p.muted, anchor: 'middle' })); });
+    d.stats.forEach((s, i) => { const x = M + i * (bw + gap); out.push(rect(x, y, bw, 220, p.surface, 22), box(x + 20, y + 26, bw - 40, 90, s.value, { max: 72, min: 30, color: p.accentInk, bold: true, anchor: 'middle', valign: 'middle' }), box(x + 20, y + 128, bw - 40, 72, s.label, { max: 22, min: 15, color: p.muted, anchor: 'middle' })); });
     y += 220 + 56;
   }
   const foot = d.source ? 80 : 40; const ph = (H - y - foot) / d.points.length;
   d.points.forEach((pt, i) => {
     const py = y + i * ph;
-    out.push(`<circle cx="${M + 34}" cy="${py + 38}" r="34" fill="#${i % 2 ? p.accent2 : p.accent}"/>`, text(M + 34, py + 20, [String(i + 1)], { size: 34, color: 'FFFFFF', bold: true, anchor: 'middle' }));
+    out.push(`<circle cx="${M + 34}" cy="${py + 38}" r="34" fill="#${i % 2 ? p.accent2 : p.accent}"/>`, text(M + 34, py + 20, [String(i + 1)], { size: 34, color: i % 2 ? p.onAccent2 : p.onAccent, bold: true, anchor: 'middle' }));
     out.push(box(M + 96, py + 6, W - 2 * M - 96, 44, pt.heading, { max: 34, min: 22, color: p.text, bold: true }));
     out.push(box(M + 96, py + 54, W - 2 * M - 96, ph - 70, pt.text, { max: 24, min: 16, color: p.muted, lh: 1.3 }));
     if (i < d.points.length - 1) out.push(`<line x1="${M + 34}" y1="${py + 80}" x2="${M + 34}" y2="${py + ph}" stroke="#${p.line}" stroke-width="3"/>`);
@@ -174,7 +180,7 @@ function processDiagram(d: DesignOf<'process'>): string {
     const r = Math.floor(i / per); const c = r % 2 === 0 ? i % per : per - 1 - (i % per);
     const x = M + c * (bw + gap); const y = top + r * (bh + 90);
     out.push(rect(x, y, bw, bh, p.surface, 24), rect(x, y, bw, 10, i % 2 ? p.accent2 : p.accent, 5));
-    out.push(`<circle cx="${x + 54}" cy="${y + 74}" r="36" fill="#${p.accent}"/>`, text(x + 54, y + 56, [String(i + 1)], { size: 34, color: 'FFFFFF', bold: true, anchor: 'middle' }));
+    out.push(`<circle cx="${x + 54}" cy="${y + 74}" r="36" fill="#${p.accent}"/>`, text(x + 54, y + 56, [String(i + 1)], { size: 34, color: p.onAccent, bold: true, anchor: 'middle' }));
     out.push(box(x + 28, y + 130, bw - 56, 96, s.title, { max: 36, min: 20, color: p.text, bold: true }));
     out.push(box(x + 28, y + 232, bw - 56, bh - 256, s.text, { max: 24, min: 15, color: p.muted, lh: 1.3 }));
     if (i < d.steps.length - 1) {
@@ -207,7 +213,7 @@ function mindmap(d: DesignOf<'mindmap'>): string {
       out.push(`<circle cx="${kx}" cy="${ky}" r="7" fill="#${col}"/>`, box(right ? kx + 16 : kx - 16 - 190, ky - 24, 190, 48, c, { max: 22, min: 14, color: p.text, anchor: right ? 'start' : 'end', valign: 'middle' }));
     });
     const bw = 230, bh = 70;
-    out.push(rect(bx - bw / 2, by - bh / 2, bw, bh, col, 35), box(bx - bw / 2 + 16, by - bh / 2, bw - 32, bh, b.label, { max: 24, min: 15, color: 'FFFFFF', bold: true, anchor: 'middle', valign: 'middle' }));
+    out.push(rect(bx - bw / 2, by - bh / 2, bw, bh, col, 35), box(bx - bw / 2 + 16, by - bh / 2, bw - 32, bh, b.label, { max: 24, min: 15, color: inkOn(col), bold: true, anchor: 'middle', valign: 'middle' }));
   });
   out.push(`<ellipse cx="${cx}" cy="${cy}" rx="170" ry="90" fill="#${p.dark}"/>`, box(cx - 140, cy - 70, 280, 140, d.center, { max: 34, min: 18, color: p.darkText, bold: true, anchor: 'middle', valign: 'middle' }));
   return out.join('');
@@ -256,7 +262,7 @@ function flowchart(d: DesignOf<'flowchart'>): string {
   }
   for (const n of d.nodes) {
     const q = pos.get(n.id)!; const fill = n.shape === 'start' || n.shape === 'end' ? p.dark : n.shape === 'decision' ? p.accent : p.surface;
-    const ink = n.shape === 'process' || n.shape === 'io' ? p.text : 'FFFFFF';
+    const ink = n.shape === 'process' || n.shape === 'io' ? p.text : inkOn(fill);
     if (n.shape === 'decision') out.push(`<path d="M${q.x + q.w / 2} ${q.y} L${q.x + q.w} ${q.y + q.h / 2} L${q.x + q.w / 2} ${q.y + q.h} L${q.x} ${q.y + q.h / 2} Z" fill="#${fill}"/>`);
     else if (n.shape === 'io') out.push(`<path d="M${q.x + 26} ${q.y} L${q.x + q.w} ${q.y} L${q.x + q.w - 26} ${q.y + q.h} L${q.x} ${q.y + q.h} Z" fill="#${fill}" stroke="#${p.accent}" stroke-width="2"/>`);
     else out.push(rect(q.x, q.y, q.w, q.h, fill, n.shape === 'process' ? 16 : q.h / 2, n.shape === 'process' ? ` stroke="#${p.line}" stroke-width="2"` : ''));
@@ -267,17 +273,33 @@ function flowchart(d: DesignOf<'flowchart'>): string {
 }
 
 /** The whole design as a standalone SVG document. */
-export function designToSvg(d: Design): { svg: string; width: number; height: number } {
+/** `fontCss`: @font-face rules with the fonts inside, so the picture keeps them wherever it is opened */
+export function designToSvg(d: Design, fontCss = ''): { svg: string; width: number; height: number } {
   const [width, height] = designSize(d);
-  const body = d.kind === 'poster' ? poster(d) : d.kind === 'banner' ? banner(d) : d.kind === 'infographic' ? infographic(d) : d.kind === 'process' ? processDiagram(d) : d.kind === 'mindmap' ? mindmap(d) : flowchart(d);
+  FONT = designFont(d);
+  const body = d.free ? freeToSvg(d.free, palette(d), width, height, d.image?.data) : d.kind === 'poster' ? poster(d) : d.kind === 'banner' ? banner(d) : d.kind === 'infographic' ? infographic(d) : d.kind === 'process' ? processDiagram(d) : d.kind === 'mindmap' ? mindmap(d) : flowchart(d);
   const label = esc(d.title || (d.kind === 'poster' || d.kind === 'banner' || d.kind === 'infographic' ? d.headline : d.kind === 'mindmap' ? d.center : DESIGN_KIND_LABEL[d.kind]));
-  return { width, height, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}"><title>${label}</title>${body}</svg>` };
+  return { width, height, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}"><title>${label}</title>${fontCss ? `<style>${fontCss}</style>` : ''}${body}</svg>` };
+}
+
+/** a poster or banner as free elements, to arrange by hand (null: the other kinds are rearranged by the AI first) */
+export function designToFree(d: Design): Free | null {
+  if (d.free) return d.free; if (d.kind !== 'poster' && d.kind !== 'banner') return null;
+  const wide = d.kind === 'banner', pic = !!d.image; const els: FreeEl[] = [];
+  const say = (y: number, h: number, text: string, size: number, color: string, bold = false) => { if (text) els.push({ t: 'text', x: 7, y, w: pic && wide ? 48 : 86, h, text, size, color, font: 'head', bold, italic: false, align: 'left', valign: 'top', list: 'none' }); };
+  if (pic) els.push({ t: 'image', ...(wide ? { x: 60, y: 10, w: 33, h: 80 } : { x: 7, y: 6, w: 86, h: 34 }), r: 2 });
+  const y0 = wide ? 19 : pic ? 47 : 16;
+  els.push({ t: 'rect', x: 7, y: y0 - 4, w: 9, h: wide ? 1.4 : 0.6, fill: 'accent', lineW: 0, r: 0.4, o: 1 });
+  say(y0, wide ? 36 : 20, d.headline, wide ? 13 : 9.5, 'onCover', true); say(y0 + (wide ? 38 : 21), wide ? 14 : 6, d.subhead, wide ? 5.5 : 3.8, 'onCover', true);
+  if (d.kind === 'poster') { if (!pic) say(y0 + 29, 14, d.body, 2.8, 'onCover'); say(pic ? 75 : 74, 9, d.details.join('\n'), 2.8, 'onCover', true); say(95, 3, d.footer, 1.9, 'onCover'); }
+  if (d.cta) { const b = { x: 7, y: wide ? 76 : 86, w: wide ? 24 : 34, h: wide ? 14 : 6 }; els.push({ t: 'rect', ...b, fill: 'accent', lineW: 0, r: 4, o: 1 }, { t: 'text', ...b, text: d.cta, size: wide ? 5 : 3, color: 'onAccent', font: 'head', bold: true, italic: false, align: 'center', valign: 'middle', list: 'none' }); }
+  return { bg: 'cover', els };
 }
 
 /* ------------------------------------------------------------------ AI brief, requests and commands */
 export const DesignBriefSchema = z.object({ kind: z.enum(DESIGN_KINDS), prompt: z.string().trim().min(3).max(2000), details: z.string().max(3000).default('') }).strict();
 export type DesignBrief = z.infer<typeof DesignBriefSchema>;
-export const designFileName = (title: string, ext: 'svg' | 'png') => `${(title.normalize('NFKD').replace(/[^\p{L}\p{N} _-]/gu, '').trim().replace(/\s+/g, ' ').slice(0, 60) || 'NEXUS design')}.${ext}`;
+export const designFileName = (title: string, ext: 'svg' | 'png' | 'pdf') => `${(title.normalize('NFKD').replace(/[^\p{L}\p{N} _-]/gu, '').trim().replace(/\s+/g, ' ').slice(0, 60) || 'NEXUS design')}.${ext}`;
 export function kindFromRequest(text: string): DesignKind | null {
   const t = text.toLowerCase();
   if (/\bflow ?chart\b/.test(t)) return 'flowchart';
@@ -293,7 +315,7 @@ export function isDesignRequest(text: string): boolean {
   return /\b(create|make|design|draw|build|generate|prepare)\b/.test(t) && kindFromRequest(t) !== null && !/\bhow (do|can|to)\b/.test(t) && !/\b(presentation|slides?|deck|spreadsheet)\b/.test(t);
 }
 export type DesignCommand =
-  | { kind: 'export'; format: 'svg' | 'png' }
+  | { kind: 'export'; format: 'svg' | 'png' | 'pdf' }
   | { kind: 'theme'; theme: (typeof THEME_IDS)[number] }
   | { kind: 'size'; size: string }
   | { kind: 'image' }
@@ -304,6 +326,7 @@ const COLOUR: [RegExp, (typeof THEME_IDS)[number]][] = [[/\bnavy\b/, 'midnight']
 export function parseDesignCommand(text: string, d: Pick<Design, 'kind'>): DesignCommand {
   const t = text.toLowerCase().replace(/^(nexus|hey nexus|ok nexus)[,:]?\s*/, '').trim();
   if (/\b(export|download|save)\b/.test(t) && /\bsvg\b/.test(t)) return { kind: 'export', format: 'svg' };
+  if (/\b(export|download|save)\b/.test(t) && /\bpdf\b/.test(t)) return { kind: 'export', format: 'pdf' };
   if (/\b(export|download|save)\b/.test(t) && /\b(png|image|picture)\b/.test(t)) return { kind: 'export', format: 'png' };
   if (/\b(theme|colou?rs?|palette)\b/.test(t) || /\b(make|turn|change)\b.*\b(navy|blue|green|red|orange|purple|black|grey|gray)\b/.test(t)) { const c = COLOUR.find(([r]) => r.test(t)); if (c) return { kind: 'theme', theme: c[1] }; }
   if ((d.kind === 'poster' || d.kind === 'banner') && /\b(square|a4|portrait|header|social)\b/.test(t) && /\b(make|change|resize|switch|use)\b/.test(t)) return { kind: 'size', size: /\bsquare\b/.test(t) ? 'square' : /\bheader\b/.test(t) ? 'header' : /\bsocial\b/.test(t) ? 'social' : 'a4' };

@@ -34,6 +34,41 @@ export function devanagariFonts(): { regular: Uint8Array; bold: Uint8Array } | n
   return cache;
 }
 
+export interface FontFiles { regular: Uint8Array; bold: Uint8Array }
+/** the font files that come with NEXUS (trimmed to Latin letters) */
+function bundled(name: string): FontFiles | null {
+  const dir = fontDir(); const f = name.replace(/ /g, ''); const r = dir && join(dir, `${f}-Regular.ttf`), b = dir && join(dir, `${f}-Bold.ttf`);
+  return r && b && existsSync(r) && existsSync(b) ? { regular: readFileSync(r), bold: readFileSync(b) } : null;
+}
+const FONT_HOST = 'https://fonts.gstatic.com/', MAX_FONT = 6 * 1024 * 1024, KEEP = 14;
+const got = new Map<string, Promise<FontFiles | null>>();
+const isFont = (b: Uint8Array) => { const m = Buffer.from(b.subarray(0, 4)).toString('latin1'); return m === '\x00\x01\x00\x00' || m === 'OTTO' || m === 'true'; };
+/**
+ * A Google Font by its name: the stylesheet lists the font files, which are fetched from Google's font host only,
+ * checked and kept in memory. Null when there is no font of that name.
+ */
+async function googleFont(name: string, get: typeof fetch): Promise<FontFiles | null> {
+  // to a client that names no browser, this address answers with plain TrueType files holding every script of the font
+  const css = async (w: string) => { const r = await get(`https://fonts.googleapis.com/css?family=${encodeURIComponent(name).replace(/%20/g, '+')}${w}`, { signal: AbortSignal.timeout(10_000), headers: { 'user-agent': 'NEXUS' } }); return r.ok ? r.text() : null; };
+  const file = async (text: string | null, weight: number) => {
+    const block = (text ?? '').split('@font-face').find((x) => new RegExp(`font-weight:\\s*${weight}\\b`).test(x)); const url = /url\((https:[^)]+)\)/.exec(block ?? '')?.[1];
+    if (!url || !url.startsWith(FONT_HOST)) return null;
+    const r = await get(url, { signal: AbortSignal.timeout(20_000), redirect: 'error' }); if (!r.ok || Number(r.headers.get('content-length') ?? 0) > MAX_FONT) return null;
+    const b = new Uint8Array(await r.arrayBuffer()); return b.length <= MAX_FONT && isFont(b) ? b : null;
+  };
+  const both = await css(':400,700'); const regular = (await file(both, 400)) ?? (await file(await css(''), 400)); if (!regular) return null;
+  return { regular, bold: (await file(both, 700)) ?? regular };
+}
+/** a font by name: the one that comes with NEXUS, else a Google Font. `allScripts` skips the trimmed files (Hindi text). */
+export function fontFiles(name: string, o: { allScripts?: boolean; get?: typeof fetch } = {}): Promise<FontFiles | null> {
+  if (!/^[A-Za-z][A-Za-z0-9 ]{1,39}$/.test(name)) return Promise.resolve(null);
+  if (!o.allScripts) { const b = bundled(name); if (b) return Promise.resolve(b); }
+  const hit = got.get(name); if (hit) { got.delete(name); got.set(name, hit); return hit; }
+  const p = googleFont(name, o.get ?? fetch).catch(() => { got.delete(name); return null; });
+  got.set(name, p); if (got.size > KEEP) got.delete(got.keys().next().value!);
+  return p;
+}
+
 /** fontkit for pdf-lib. Its Indic shaper needs the regenerator runtime, loaded first. */
 export async function loadFontkit() {
   await import('regenerator-runtime/runtime.js');

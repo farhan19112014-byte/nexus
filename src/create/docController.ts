@@ -6,6 +6,8 @@ import { DOC_KIND_LABEL, DocDraftSchema, defaultStyle, docFileName, docPlacehold
   type DocBrief, type DocDraft, type DocKind, type DocPlan, type DocSection } from '../../shared/docDraft';
 import { DocSpecSchema, type DocStyle } from '../../shared/docSpec';
 import { newId } from '../../shared/deck';
+import { nextLook, parseLook } from '../../shared/look';
+import { missingFont } from './deckController';
 import { saveBlob, studioPost, StudioError } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
 import { creations, debouncedSave } from './store';
@@ -43,6 +45,8 @@ export class DocController {
   subscribe(f: () => void) { this.subs.add(f); return () => { this.subs.delete(f); }; }
   private set(p: Partial<DocState>) { this.s = { ...this.s, ...p }; this.version++; this.subs.forEach((f) => f()); }
   private say(t: string) { this.set({ note: t }); this.onAnnounce?.(t); }
+  /** forget the last message or error (the chat reads the next one as the answer to its own step) */
+  clearStatus() { this.set({ note: null, error: null }); }
   private async run<T>(label: string, f: () => Promise<T>): Promise<T | undefined> {
     this.set({ busy: label, error: null });
     try { return await f(); } catch (e) { if ((e as Error).name !== 'AbortError') this.set({ error: (e as Error).message }); return undefined; } finally { this.set({ busy: null, progress: null }); }
@@ -60,6 +64,8 @@ export class DocController {
     this.set({ plan: r.plan, phase: 'plan' });
     if (auto) await this.write(); else this.say(`Here is a ${r.plan.sections.length}-section plan for “${r.plan.title}”. Review it, then write the document.`);
   }
+  /** a plan kept elsewhere (the chat message that shows it) becomes the open one */
+  openPlan(brief: DocBrief, plan: DocPlan) { this.cancel(); this.set({ phase: 'plan', brief, plan, doc: null, selected: 0, error: null, note: null, artifactId: null }); }
   editPlan(f: (p: DocPlan) => DocPlan) { if (this.s.plan) this.set({ plan: f(this.s.plan) }); }
   planSection(i: number, p: Partial<DocPlan['sections'][number]>) { this.editPlan((x) => ({ ...x, sections: x.sections.map((s, k) => (k === i ? { ...s, ...p } : s)) })); }
   planAdd(after: number) { this.editPlan((x) => (x.sections.length >= 20 ? x : { ...x, sections: [...x.sections.slice(0, after + 1), { heading: 'New section', intent: '' }, ...x.sections.slice(after + 1)] })); }
@@ -144,21 +150,37 @@ export class DocController {
     this.set({ doc: p.data, brief: data.brief ?? { ...emptyBrief(), prompt: p.data.title, kind: p.data.style.kind }, plan: null, phase: 'doc', selected: 0, artifactId: id, error: null, note: null, rev: this.s.rev + 1 });
   }
 
+  /** "blue headings", "cream paper", "use the Lora font": true when the words were about the look */
+  async restyle(text: string): Promise<boolean> {
+    const c = parseLook(text); const st = this.s.doc?.style; if (!st || !c) return false;
+    const font = await missingFont(c.look); if (font) { this.set({ error: `I couldn't find a font called “${font}”. Try its exact name from fonts.google.com.` }); return true; }
+    const l = c.shuffle ? nextLook(st.accent).look : c.look; const p: Partial<DocStyle> = {};
+    const main = l.head ?? l.accent ?? (c.whole || c.shuffle ? l.cover : undefined); if (main && main !== 'FFFFFF') p.accent = main;
+    if (!c.whole && !c.shuffle && l.page) p.paper = l.page; if (c.whole && c.colours !== 1 && l.page && l.page !== 'FFFFFF') p.paper = l.page;
+    if (l.text) p.ink = l.text; if (l.bodyFont ?? l.headFont) p.face = l.bodyFont ?? l.headFont;
+    if (!Object.keys(p).length) return false;
+    this.setStyle(p); this.say(c.shuffle ? 'Changed the colours.' : c.say); return true;
+  }
   /* -------------------------------------------------------------- voice / text */
+  /** kind, length and tone as a request implies them */
+  briefFrom(t: string) {
+    const kind: DocKind = kindFromText(t);
+    this.setBrief({ prompt: t, kind, length: kind === 'letter' ? 'short' : /\b(detailed|long|comprehensive|in-depth)\b/i.test(t) ? 'long' : /\b(short|brief|one[- ]page|quick)\b/i.test(t) ? 'short' : 'medium', tone: kind === 'letter' || kind === 'proposal' || kind === 'resume' ? 'formal' : 'neutral' });
+  }
   async command(text: string): Promise<string> {
     const t = text.trim(); if (!t) return '';
     const d = this.s.doc;
     const c = d ? parseDocCommand(t, d, this.s.selected) : null;
     if (!d || (c?.kind === 'unknown' && isDocumentRequest(t))) {
-      const kind: DocKind = kindFromText(t);
-      if (!isDocumentRequest(t)) { this.setBrief({ prompt: t, kind }); return 'Got it — set the details and press “Plan the sections”.'; }
+      if (!isDocumentRequest(t)) { this.setBrief({ prompt: t, kind: kindFromText(t) }); return 'Got it — set the details and press “Plan the sections”.'; }
       this.reset();
-      this.setBrief({ prompt: t, kind, length: kind === 'letter' ? 'short' : /\b(detailed|long|comprehensive|in-depth)\b/i.test(t) ? 'long' : /\b(short|brief|one[- ]page|quick)\b/i.test(t) ? 'short' : 'medium', tone: kind === 'letter' || kind === 'proposal' || kind === 'resume' ? 'formal' : 'neutral' });
-      this.say(`Writing a ${DOC_KIND_LABEL[kind].toLowerCase()}. I'll plan the sections, then write each one.`);
+      this.briefFrom(t);
+      this.say(`Writing a ${DOC_KIND_LABEL[this.s.brief.kind].toLowerCase()}. I'll plan the sections, then write each one.`);
       await this.makePlan(true);
       return '';
     }
     if (!c) return '';
+    if (await this.restyle(t)) return '';
     switch (c.kind) {
       case 'export': await this.exportFile(c.format); return '';
       case 'font': this.setStyle({ font: c.font }); this.say(`Switched to ${c.font === 'serif' ? 'a serif' : 'a sans-serif'} font.`); return '';

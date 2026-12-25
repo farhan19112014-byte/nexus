@@ -3,7 +3,8 @@
  * Built in memory and streamed to the browser as a download; nothing is stored on the server.
  */
 import type { DocBlock, DocFormat, DocSpec } from '../../shared/docSpec';
-import { devanagariFonts, fallbackChar, loadFontkit, needsUnicodeFont } from './fonts';
+import { contrast, fontInfo, inkOn, mix } from '../../shared/look';
+import { fontFiles, devanagariFonts, fallbackChar, loadFontkit, needsUnicodeFont } from './fonts';
 
 const BLUE = '1E40AF', DARK = '0B1530', GREY = '5B6475';
 
@@ -14,13 +15,20 @@ export async function createFile(format: DocFormat, spec: DocSpec): Promise<Buff
   return pdf(spec);
 }
 
+/** text colours for a page: the chosen ones, and shades that stay readable on the chosen paper */
+function paperInks(st: DocSpec['style']) {
+  const paper = st?.paper?.toUpperCase(); if (!paper && !st?.ink) return { ink: '1F2937', soft: GREY, strong: DARK, paper: undefined };
+  const on = paper ?? 'FFFFFF'; const own = st?.ink?.toUpperCase(); const ink = own && contrast(own, on) >= 1.4 ? own : contrast('1F2937', on) >= 5 ? '1F2937' : inkOn(on);
+  return { ink, soft: mix(ink, on, 0.3), strong: ink, paper };
+}
 /* ------------------------------------------------------------------ Word */
 const lighten = (hex: string, k: number) => hex.match(/../g)!.map((h) => Math.round(parseInt(h, 16) + (255 - parseInt(h, 16)) * k).toString(16).padStart(2, '0')).join('').toUpperCase();
 async function docx(spec: DocSpec): Promise<Buffer> {
   const d = await import('docx');
   const { Document, Packer, Paragraph, HeadingLevel, TextRun, Table, TableRow, TableCell, WidthType, PageBreak, LevelFormat, AlignmentType, Header, Footer, PageNumber, ShadingType, BorderStyle, TabStopType } = d;
   const st = spec.style; const accent = (st?.accent ?? BLUE).toUpperCase(); const kind = st?.kind ?? 'general';
-  const body = st?.font === 'serif' ? 'Cambria' : 'Calibri', head = st?.font === 'serif' ? 'Cambria' : 'Calibri';
+  const { ink: INK, soft: GREY, strong: DARK, paper } = paperInks(st);
+  const body = st?.face ?? (st?.font === 'serif' ? 'Cambria' : 'Calibri'), head = body;
   const children: (InstanceType<typeof Paragraph> | InstanceType<typeof Table>)[] = [];
   if (kind === 'letter') {
     if (st?.author) children.push(new Paragraph({ children: [new TextRun({ text: st.author, bold: true })] }));
@@ -50,7 +58,7 @@ async function docx(spec: DocSpec): Promise<Buffer> {
         rows: all.map((r, i) => {
           const hdr = i === 0 && b.header.length > 0;
           return new TableRow({ tableHeader: hdr, cantSplit: true, children: Array.from({ length: cols }, (_, c) => new TableCell({
-            ...(hdr ? { shading: { type: ShadingType.CLEAR, color: 'auto', fill: lighten(accent, 0.85) } } : {}),
+            ...(hdr ? { shading: { type: ShadingType.CLEAR, color: 'auto', fill: paper ? mix(paper, accent, 0.2) : lighten(accent, 0.85) } } : {}),
             margins: { top: 60, bottom: 60, left: 100, right: 100 },
             children: [new Paragraph({ children: [new TextRun({ text: r[c] ?? '', bold: hdr, size: 20 })] })],
           })) });
@@ -66,9 +74,9 @@ async function docx(spec: DocSpec): Promise<Buffer> {
     ...((st?.pageNumbers ?? false) ? [new TextRun({ children: [st?.footer ? '\tPage ' : 'Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES], ...small })] : []),
   ];
   const doc = new Document({
-    creator: st?.author || 'NEXUS', title: spec.title,
+    creator: st?.author || 'NEXUS', title: spec.title, ...(paper ? { background: { color: paper } } : {}),
     styles: {
-      default: { document: { run: { font: body, size: 22, color: '1F2937' }, paragraph: { spacing: { line: 276 } } } },
+      default: { document: { run: { font: body, size: 22, color: INK }, paragraph: { spacing: { line: 276 } } } },
       paragraphStyles: [
         { id: 'Title', name: 'Title', basedOn: 'Normal', next: 'Normal', run: { font: head, size: 52, bold: true, color: accent }, paragraph: { spacing: { after: 120 } } },
         { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true, run: { font: head, size: 32, bold: true, color: accent }, paragraph: { spacing: { before: 320, after: 120 } } },
@@ -165,7 +173,12 @@ async function pdf(spec: DocSpec): Promise<Buffer> {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
   const doc = await PDFDocument.create(); doc.setTitle(spec.title); doc.setCreator('NEXUS'); doc.setProducer('NEXUS');
   const texts = [spec.title, spec.subtitle, ...spec.blocks.flatMap((b) => (b.type === 'heading' || b.type === 'paragraph' ? [b.text] : b.type === 'bullets' ? b.items : b.type === 'table' ? [...b.header, ...b.rows.flat()] : []))];
-  const uni = needsUnicodeFont(texts) ? devanagariFonts() : null;
+  const hindi = needsUnicodeFont(texts); const letters = hindi ? [...new Set(Array.from(texts.join('')).filter((ch) => /[\u0900-\u097F]/.test(ch)))] : [];
+  // a chosen font is embedded in the file; Hindi text needs one that has its letters
+  const face = spec.style?.face && !fontInfo(spec.style.face).pdf ? await fontFiles(spec.style.face, { allScripts: hindi }) : null;
+  let uni = hindi ? devanagariFonts() : null;
+  if (face) { const kit = await loadFontkit() as unknown as { create: (b: Uint8Array) => { characterSet: number[] } }; const set = new Set(kit.create(face.regular).characterSet); if (letters.every((ch) => set.has(ch.codePointAt(0)!))) uni = face; }
+  const std = spec.style?.face ? fontInfo(spec.style.face).pdf : undefined;
   let font: import('pdf-lib').PDFFont, bold: import('pdf-lib').PDFFont, safe = pdfSafe;
   if (uni) {
     doc.registerFontkit(await loadFontkit());
@@ -173,14 +186,16 @@ async function pdf(spec: DocSpec): Promise<Buffer> {
     // keep every character the font has (Latin + Devanagari); anything else (another script, emoji) becomes "?"
     const has = new Set(font.getCharacterSet());
     safe = (s: string) => Array.from(s.normalize('NFC')).map((ch) => (ch === '\n' || has.has(ch.codePointAt(0)!) ? ch : fallbackChar(ch))).join('');
-  } else if (spec.style?.font === 'serif') { font = await doc.embedFont(StandardFonts.TimesRoman); bold = await doc.embedFont(StandardFonts.TimesRomanBold); }
+  } else if (std === 'mono') { font = await doc.embedFont(StandardFonts.Courier); bold = await doc.embedFont(StandardFonts.CourierBold); }
+  else if (std ? std === 'serif' : spec.style?.font === 'serif') { font = await doc.embedFont(StandardFonts.TimesRoman); bold = await doc.embedFont(StandardFonts.TimesRomanBold); }
   else { font = await doc.embedFont(StandardFonts.Helvetica); bold = await doc.embedFont(StandardFonts.HelveticaBold); }
   const st = spec.style; const kind = st?.kind ?? 'general';
   const hexRgb = (h: string) => rgb(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255);
-  const W = 595.28, H = 841.89, M = 56, maxW = W - 2 * M;
-  let page = doc.addPage([W, H]); let y = H - M;
-  const ink = rgb(0.12, 0.16, 0.22), blue = st ? hexRgb(st.accent) : rgb(0.118, 0.251, 0.686), grey = rgb(0.36, 0.39, 0.46);
-  const newPage = () => { page = doc.addPage([W, H]); y = H - M; };
+  const wide = !!st?.landscape, W = wide ? 841.89 : 595.28, H = wide ? 595.28 : 841.89, M = wide ? 40 : 56, maxW = W - 2 * M;
+  const inks = paperInks(st); const sheet = () => { const p = doc.addPage([W, H]); if (inks.paper) p.drawRectangle({ x: 0, y: 0, width: W, height: H, color: hexRgb(inks.paper) }); return p; };
+  let page = sheet(); let y = H - M;
+  const ink = hexRgb(inks.ink), blue = st ? hexRgb(st.accent) : rgb(0.118, 0.251, 0.686), grey = hexRgb(inks.soft);
+  const newPage = () => { page = sheet(); y = H - M; };
   const wrap = (text: string, f: typeof font, size: number, width = maxW) => {
     const out: string[] = [];
     for (const para of safe(text).split('\n')) {
