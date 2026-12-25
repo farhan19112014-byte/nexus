@@ -56,7 +56,8 @@ async function googleFont(name: string, get: typeof fetch): Promise<FontFiles | 
     const r = await get(url, { signal: AbortSignal.timeout(20_000), redirect: 'error' }); if (!r.ok || Number(r.headers.get('content-length') ?? 0) > MAX_FONT) return null;
     const b = new Uint8Array(await r.arrayBuffer()); return b.length <= MAX_FONT && isFont(b) ? b : null;
   };
-  const both = await css(':400,700'); const regular = (await file(both, 400)) ?? (await file(await css(''), 400)); if (!regular) return null;
+  // Hindi letters and the rupee sign come only when asked for
+  const more = '&subset=latin,latin-ext,devanagari'; const both = (await css(`:400,700${more}`)) ?? (await css(':400,700')); const regular = (await file(both, 400)) ?? (await file((await css(more)) ?? (await css('')), 400)); if (!regular) return null;
   return { regular, bold: (await file(both, 700)) ?? regular };
 }
 /** a font by name: the one that comes with NEXUS, else a Google Font. `allScripts` skips the trimmed files (Hindi text). */

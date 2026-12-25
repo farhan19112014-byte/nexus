@@ -33,6 +33,7 @@ describe('answers to an outline', () => {
   const o = ctx(mk('deck', 'outline'));
   it.each(['yes', 'Yes, create it', 'ok looks good', 'Go ahead!', 'perfect 👍', 'haan', 'create the slides', 'generate the presentation'])('%s approves', (t) => { expect(type(t, o)).toBe('approve'); });
   it.each(['yes but make slide 3 about cost', 'remove slide 4', 'add a slide about safety', 'make it 8 slides', 'shorter please', 'can you change slide 2 to History?'])('%s changes it', (t) => { expect(type(t, o)).toBe('change'); });
+  it('an early yes, while it is still being planned', () => { expect(type('yes', ctx(mk('deck', 'working')))).toBe('approve'); expect(type('what is rain?', ctx(mk('deck', 'working')))).toBeNull(); });
   it('no and cancel', () => { expect(type('no', o)).toBe('decline'); expect(type('cancel', o)).toBe('cancel'); });
   it('a yes to something said later is not an approval', () => { expect(type('yes', ctx(mk('deck', 'outline'), false))).toBeNull(); expect(type('create the slides', ctx(mk('deck', 'outline'), false))).toBe('approve'); });
   it.each(['what is photosynthesis?', 'tell me a joke', 'wave', 'set a timer for 5 minutes', 'who are you'])('%s is still conversation', (t) => { expect(type(t, o)).toBeNull(); });

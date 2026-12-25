@@ -107,7 +107,7 @@ class ChatCreate {
     if (r.type === 'cancel') { this.cancel(cur, user); return; }
     // something that was stopped still has a request on its way; the next one waits for it
     if (this.job?.stopped) await this.job.done;
-    if (this.job) { this.reply(`I'm still working on the ${CREATION_NOUN[this.job.kind]} — ask me again when it's done, or say “stop”.`, user); return; }
+    if (this.job) { this.reply(`I'm still working on the ${CREATION_NOUN[this.job.kind]} — I'll show it here as soon as it's ready. Say “stop” to cancel.`, user); return; }
     if (r.type === 'new') return this.create(r.kind, r.text, user);
     if (r.type === 'answer-pdf') return this.answerPdf(user);
     if (!cur) return;
@@ -144,7 +144,10 @@ class ChatCreate {
         : { text: `I couldn't do that: ${(e as Error).message}${back.state === 'ready' ? ` Your ${CREATION_NOUN[c.kind]} is unchanged.` : back.state === 'outline' ? ' The outline is still here — say **yes** to try again.' : ''}`, creation: back };
     } finally { ctl.onAnnounce = announce; this.job = null; finish(); }
     end(ok ? 'done' : job.stopped ? 'cancelled' : 'failed');
-    const shown = companion.updateReply(msgId, { text: out.text, creation: out.creation });
+    // when something was said meanwhile, the result comes as a new message so it is not left behind further up
+    const all = companion.getSnapshot().messages; const here = all.some((m) => m.id === msgId); const buried = here && all.at(-1)?.id !== msgId;
+    if (buried) { companion.updateReply(msgId, { text: job.stopped ? 'Stopped.' : 'Done, see below.', creation: { ...out.creation, plan: undefined, brief: undefined, summary: undefined } }); this.reply(out.text, user, out.creation); }
+    const shown = buried || companion.updateReply(msgId, { text: out.text, creation: out.creation });
     if (!shown) { if (ok && out.creation.state === 'ready') companion.notifications.push('info', `Your ${CREATION_NOUN[c.kind]} is ready. It's in Create → My files.`, { react: false }); }
     else if (!job.stopped) this.speak(out.text);
     this.bump();

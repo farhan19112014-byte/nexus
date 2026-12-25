@@ -44,6 +44,7 @@ describe('a slide as free elements', () => {
     const [, a, b] = f.els; expect(a.x + a.w).toBeLessThanOrEqual(100); expect(a.t === 'text' && a.color).toBe('15171C'); expect(b.t === 'text' && b.color).toBe('FFFFFF');
     expect(clashes(FreeSchema.parse({ els: [el({}), el({ text: 'No', y: 12 })] }))).toMatch(/overlap/);
   });
+  it('equal percentages become a true circle; a meant oval stays', () => { const f = repair(FreeSchema.parse({ els: [{ t: 'ellipse', x: 60, y: 20, w: 32, h: 32 }, { t: 'ellipse', x: 0, y: 0, w: 80, h: 20 }] }), themeFor('midnight'), 1.6); const [a, b] = f.els; expect(a.w * 1.6).toBeCloseTo(a.h); expect(a.x + a.w / 2).toBeCloseTo(76); expect([b.w, b.h]).toEqual([80, 20]); });
   it('refuses bad input', () => { for (const x of [{ bg: 'url(x)', els: [el({})] }, { els: [] }, { els: [el({ color: 'red;' })] }, { els: [el({ font: 'a"b' })] }, { els: Array(61).fill(el({})) }]) expect(FreeSchema.safeParse(x).success).toBe(false); });
 });
 
@@ -89,7 +90,7 @@ describe('any font by name', () => {
   const google = (async (u: string) => { seen.push(u); if (u.includes('Nope')) return new Response('', { status: 400 }); if (u.startsWith('https://fonts.googleapis.com')) return new Response(`@font-face { font-weight: 400; src: url(${u.includes('Evil') ? 'https://evil.example/x.ttf' : 'https://fonts.gstatic.com/s/a.ttf'}) format('truetype'); }`); return new Response(new Uint8Array(ttf)); }) as unknown as typeof fetch;
   it('comes from Google, once, from its own font host only', async () => {
     expect((await fontFiles('Baloo 2', { get: google }))?.regular.length).toBe(ttf.length); const n = seen.length; await fontFiles('Baloo 2', { get: google }); expect(seen.length).toBe(n);
-    expect(await fontFiles('Nope', { get: google })).toBeNull(); expect(await fontFiles('Evil Font', { get: google })).toBeNull(); expect(seen.some((u) => u.includes('evil'))).toBe(false); expect(await fontFiles('../etc', { get: google })).toBeNull();
+    expect(await fontFiles('Nope', { get: google })).toBeNull(); expect(await fontFiles('Evil Font', { get: google })).toBeNull(); expect(seen[0]).toMatch(/subset=.*devanagari/); expect(seen.some((u) => u.includes('evil'))).toBe(false); expect(await fontFiles('../etc', { get: google })).toBeNull();
   });
   it('Hindi slides use the chosen font when it has the letters', async () => { const d = deck({ look: { headFont: 'Baloo 2', bodyFont: 'Baloo 2' } }); d.slides[1] = { ...d.slides[1], title: 'मधुमक्खी' }; expect((await deckToPdf(d)).length).toBeGreaterThan(8000); }, 30_000);
   it('is understood in words', () => {

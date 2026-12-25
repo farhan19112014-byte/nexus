@@ -19,7 +19,7 @@ Units: x, y, w, h are PERCENT of the canvas (0–100, x from the left, y from th
 ELEMENT is one of
 {"t":"text","x","y","w","h","text","size","color","font":"head"|"body"|a Google Font name,"bold","italic","align":"left"|"center"|"right","valign":"top"|"middle"|"bottom","list":"none"|"dot"|"num"|"check"}   (list: one item per line of text)
 {"t":"rect","x","y","w","h","fill","line","lineW","r","o"}   (r corner radius, o opacity 0–1)
-{"t":"ellipse","x","y","w","h","fill","line","lineW","o"}
+{"t":"ellipse","x","y","w","h","fill","line","lineW","o"}   (a true circle needs h = w × the width ÷ height of the canvas)
 {"t":"line","x","y","w","h","color","lineW","arrow","dash"}   (from x,y to x+w,y+h)
 {"t":"image","x","y","w","h","r"}   (the user's picture; only when the canvas has one)
 {"t":"data","x","y","w","h"}   (the chart or table; required when the canvas has one, at least 45 × 45)
@@ -46,7 +46,7 @@ export async function freeDesign(provider: LLMProvider, r: z.infer<typeof FreeDe
       if (!els.some((e) => e.t === 'text' || e.t === 'data')) return no(`design ${i + 1} has no text`);
       if (it.data && !els.some((e) => e.t === 'data')) return no(`design ${i + 1} must include the ${it.data} as a "data" element`);
       for (const e of els) if (e.t === 'text') for (const m of numbers(e.text)) if (!known.has(m)) return no(`the number ${m} is not in the content — remove it`);
-      const f = repair({ ...p.data, els }, th); const hit = clashes(f); if (hit && tries === 1) return no(`design ${i + 1}: ${hit}`);
+      const f = repair({ ...p.data, els }, th, r.ratio); const hit = clashes(f); if (hit && tries === 1) return no(`design ${i + 1}: ${hit}`);
       out.push(f);
     }
     return { value: out };
