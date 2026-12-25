@@ -20,7 +20,8 @@ export function interceptCreation(text: string): boolean {
   const said = snap.messages.filter((m) => m.role !== 'system'); const at = said.map((m) => !!m.creation).lastIndexOf(true);
   const cur = at < 0 ? null : said[at].creation!;
   const awaitingTopic = pending && said.at(-1)?.id === pending.msgId ? pending : null;
-  const r = routeMessage(text, { current: cur, fresh: at >= 0 && at === said.length - 1, awaitingTopic });
+  const r = routeMessage(text, { current: cur, fresh: at >= 0 && !said.slice(at + 1).some((m) => m.role === 'assistant' && m.meta?.provider !== 'on-device'),   // NEXUS's own notes ("still working on it") do not count as other talk
+    awaitingTopic });
   if (!r) return false;
   pending = null;
   if (r.type === 'ask-topic') {

@@ -80,6 +80,8 @@ export function routeMessage(text: string, c: RouteContext): Route | null {
   const open = cur && (cur.state === 'outline' || cur.state === 'ready' || cur.state === 'working') ? cur : null;
   if (open) {
     if (CANCEL.test(t) && open.state !== 'ready' && c.fresh) return { type: 'cancel' };
+    // an early "yes" or "go ahead" is about what is being made, not a question for the AI
+    if (open.state === 'working' && c.fresh && (YES.test(t) || APPROVE_NOUN.test(t))) return { type: 'approve' };
     if (open.state === 'outline') {
       if (APPROVE_NOUN.test(t) || (c.fresh && YES.test(t))) return { type: 'approve' };
       if (c.fresh && NO.test(t)) return { type: 'decline' };

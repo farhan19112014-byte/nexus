@@ -89,8 +89,11 @@ export function under(f: Free, i: number, th: LookTheme): string {
   return colourOf(f.bg, th);
 }
 /** text the AI placed off the canvas comes back onto it, and text that cannot be read gets a readable colour */
-export function repair(f: Free, th: LookTheme): Free {
-  const els = f.els.map((e): FreeEl => { if (e.t !== 'text' && e.t !== 'data') return e; const w = Math.min(e.w, 98), h = Math.min(e.h, 98); return { ...e, w, h, x: Math.max(1, Math.min(99 - w, e.x)), y: Math.max(1, Math.min(99 - h, e.y)) }; });
+export function repair(f: Free, th: LookTheme, ratio = 1): Free {
+  const els = f.els.map((e): FreeEl => {
+    // equal percentages are an oval on a wide canvas: a circle was meant (the smaller side decides, the centre stays)
+    if (e.t === 'ellipse' && ratio !== 1 && Math.abs(e.w - e.h) <= 0.15 * Math.max(e.w, e.h)) { const w = ratio > 1 ? e.h / ratio : e.w, h = ratio > 1 ? e.h : e.w * ratio; return { ...e, x: e.x + (e.w - w) / 2, y: e.y + (e.h - h) / 2, w, h }; }
+    if (e.t !== 'text' && e.t !== 'data') return e; const w = Math.min(e.w, 98), h = Math.min(e.h, 98); return { ...e, w, h, x: Math.max(1, Math.min(99 - w, e.x)), y: Math.max(1, Math.min(99 - h, e.y)) }; });
   const g = { ...f, els };
   return { ...g, els: els.map((e, i) => { if (e.t !== 'text') return e; const b = under(g, i, th); return contrast(colourOf(e.color, th), b) < 2.6 ? { ...e, color: inkOn(b) } : e; }) };
 }

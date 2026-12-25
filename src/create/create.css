@@ -328,8 +328,8 @@
 .captions:has(.cc-card) .cc-list, .captions:has(.cc-card) .cc-paper { max-height: 34vh; }
 .captions:has(.cc-card) .cc-deck { max-width: min(520px, 54vh); margin-inline: auto; }
 .captions:has(.cc-card) .cc-design img { max-height: 34vh; }
-/* on a phone the status panel would cover the creation */
-@media (max-width: 760px) { .robot-layout:has(.cc-card) .system-panel { display: none; } }
+/* on phones and smaller windows the status panel would cover the creation */
+@media (max-width: 1320px) { .robot-layout:has(.cc-card) .system-panel { display: none; } }
 
 /* colours and fonts (chat card and studio) */
 .lk-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--c-panel2); font-size: 13px; }
