@@ -3,6 +3,7 @@
  * Added to the model's own nodes and taken off again without a trace; its own small chunk, loaded only when it is worn.
  */
 import type * as T3 from 'three';
+import { buildSnowman } from './snowman3d';
 import { surfaceZ, TORSO } from '../character3d/outfits/kit';
 type THREE = typeof T3;
 export interface WalkInfo { root: number[]; yaw: number; roll: number; steps: number; feet: Record<'L' | 'R', { x: number; z: number; swinging: boolean }> }
@@ -46,14 +47,16 @@ export const drift = (x: number, z: number): number => {
   return Math.max(0, back * waves * 0.34);
 };
 
-export function dressForWinter(THREE: THREE, scene: T3.Scene, node: (name: string) => T3.Object3D | undefined, light: boolean): WinterLook {
+export function dressForWinter(THREE: THREE, scene: T3.Scene, node: (name: string) => T3.Object3D | undefined, light: boolean, snowman = false): WinterLook {
   const added: T3.Object3D[] = []; const trash: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(x: T) => { trash.push(x); return x; };
   const put = (parent: T3.Object3D | undefined, o: T3.Object3D) => { if (parent) { parent.add(o); added.push(o); } };
   const mesh = (geo: T3.BufferGeometry, mat: T3.Material, name: string) => { const m = new THREE.Mesh(keep(geo), mat); m.name = name; return m; };
 
+  const man = snowman ? buildSnowman(THREE, node) : null;
+
   // ---- the hat: a ribbed beanie fitted to his own head — its rim is measured on the shell, higher in front, lower behind
-  const shell = node('Head_Shell') as T3.Mesh | undefined; const probe = shell ? new THREE.Mesh(shell.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })) : null; const ray = new THREE.Raycaster(); const rim: { r: number; y: number }[] = []; const NR = 72;
+  const shell = man?.head ?? (node('Head_Shell') as T3.Mesh | undefined); const probe = shell ? new THREE.Mesh(shell.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })) : null; const ray = new THREE.Raycaster(); const rim: { r: number; y: number }[] = []; const NR = 72;
   for (let i = 0; i < NR; i++) {
     const a = (i / NR) * TAU; const y = 1.36 + 0.085 * Math.sin(a); let r = 0.8;   // sin = toward the front
     if (probe) { ray.set(new THREE.Vector3(Math.cos(a) * 3, y - 0.76, Math.sin(a) * 3), new THREE.Vector3(-Math.cos(a), 0, -Math.sin(a))); const hit = ray.intersectObject(probe)[0]; if (hit) r = 3 - hit.distance; }
@@ -61,10 +64,11 @@ export function dressForWinter(THREE: THREE, scene: T3.Scene, node: (name: strin
   }
   (probe?.material as T3.Material | undefined)?.dispose();
   const rimAt = (v: number) => { const t = (((v % 1) + 1) % 1) * NR, i = Math.floor(t), k = t - i; const a = rim[i % NR], b = rim[(i + 1) % NR]; return { r: mix(a.r, b.r, k), y: mix(a.y, b.y, k) }; };
+  const crownR = Math.min(0.76, rim.reduce((a, b) => a + b.r, 0) / NR);
   const RIBS = 44; const rib = (v: number) => Math.cos(v * TAU * RIBS);
   const hat = new THREE.Group(); hat.name = 'Winter_Hat';
   const crown = mesh(loft(THREE, 26, RIBS * 4, (u, v) => {
-    const a = v * TAU, m = rimAt(v); const k = Math.cos((u * Math.PI) / 2) ** 0.5; const round = mix(m.r, 0.76, smooth(0, 0.7, u));   // from the shape of the head to a round top
+    const a = v * TAU, m = rimAt(v); const k = Math.cos((u * Math.PI) / 2) ** 0.5; const round = mix(m.r, crownR, smooth(0, 0.7, u));   // from the shape of the head to a round top
     const r = (round + 0.035 + rib(v) * 0.011 * (1 - u * 0.6)) * k; const top = Math.sin((u * Math.PI) / 2); return [Math.cos(a) * r, mix(m.y, 1.4, top) + top * 0.54, Math.sin(a) * r - top * top * 0.05];
   }), wool(THREE, keep, RED, [RIBS / 4, 5]), 'Winter_Hat_Crown');
   const cuff = mesh(loft(THREE, 14, RIBS * 4, (u, v) => {
@@ -84,7 +88,7 @@ export function dressForWinter(THREE: THREE, scene: T3.Scene, node: (name: strin
   }), yarn, name);
   scarf.add(turn(0.41, 0.93, 0.098, -0.035, 0, 'Winter_Scarf_Turn_1'), turn(0.36, 1.0, 0.09, 0.02, 2, 'Winter_Scarf_Turn_2'));
   const knot = mesh(loft(THREE, 16, 28, (u, v) => { const a = v * TAU, b = u * Math.PI; const f = 1 + 0.07 * Math.sin(a * 4 + b * 2); return [0.35 + Math.sin(b) * Math.cos(a) * 0.1 * f, 0.885 + Math.cos(b) * 0.115, 0.37 + Math.sin(b) * Math.sin(a) * 0.085 * f]; }), wool(THREE, keep, RED, [3, 2]), 'Winter_Scarf_Knot'); scarf.add(knot);
-  const chest = (x: number, y: number) => surfaceZ(x, y - TORSO.cy, TORSO.a, TORSO.b, TORSO.c, TORSO.e1, TORSO.e2);
+  const chest = man ? man.chest : (x: number, y: number) => surfaceZ(x, y - TORSO.cy, TORSO.a, TORSO.b, TORSO.c, TORSO.e1, TORSO.e2);
   const fringeMat = keep(new THREE.MeshStandardMaterial({ color: CREAM, roughness: 1, metalness: 0, envMapIntensity: 0.4 }));
   /** one end: a flat soft tube from the knot down; `lay` puts it on his chest, bent by the swing (more toward the tip) */
   const end = (len: number, x0: number, lean: number, lift: number, name: string) => {
@@ -117,9 +121,12 @@ export function dressForWinter(THREE: THREE, scene: T3.Scene, node: (name: strin
 
   // ---- what swings: the scarf ends and the bobble follow his movement a little late
   const sw = { a: 0, v: 0, f: 0, fv: 0 }; let last: WalkInfo | null = null; const down = { L: true, R: true }; let flying = false; let laid = 0, laidF = 0;
+  if (man) for (let i = 0; i < 5; i++) puff(Math.cos(i * 1.26) * 0.7, Math.sin(i * 1.26) * 0.5 + 0.2);   // he arrives in a puff of snow
   return {
     step(dtIn, w) {
-      const dt = Math.min(0.05, Math.max(0, dtIn)); if (!dt) return;
+      const dt = Math.min(0.05, Math.max(0, dtIn));
+      if (man) { const v = w && last && dtIn > 0 ? ((w.root[0] - last.root[0]) * Math.sin(w.yaw) + (w.root[2] - last.root[2]) * Math.cos(w.yaw)) / dtIn : 0; man.step(dtIn, v); }
+      if (!dt) return;
       if (w) {
         const vx = last ? (w.root[0] - last.root[0]) / Math.max(dt, dtIn) : 0; const vz = last ? (w.root[2] - last.root[2]) / Math.max(dt, dtIn) : 0;
         const side = vx * Math.cos(w.yaw) - vz * Math.sin(w.yaw), fwd = vx * Math.sin(w.yaw) + vz * Math.cos(w.yaw);
@@ -135,6 +142,6 @@ export function dressForWinter(THREE: THREE, scene: T3.Scene, node: (name: strin
       if (any || flying) puffGeo.attributes.position.needsUpdate = true; flying = any;
     },
     scarf(on) { scarf.visible = on; },
-    dispose() { added.forEach((o) => o.removeFromParent()); trash.forEach((t) => t.dispose()); },
+    dispose() { man?.dispose(); added.forEach((o) => o.removeFromParent()); trash.forEach((t) => t.dispose()); },
   };
 }

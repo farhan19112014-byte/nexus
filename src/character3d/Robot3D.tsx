@@ -28,7 +28,7 @@ interface Ctx {
   thumbs: Partial<Record<'L' | 'R', { node: ThumbNode; rest: ThumbRest }>>; frame: number;
 }
 
-export interface Robot3DProps extends RobotProps { onFail?: (reason: string) => void; onReady?: () => void; /** the robot page: he stands where the page has room (staging.ts) */ staged?: boolean; /** the winter look: hat, scarf, snow on the ground */ winter?: boolean; /** viewing angle around the robot, radians (0 = front) */ orbit?: number }
+export interface Robot3DProps extends RobotProps { onFail?: (reason: string) => void; onReady?: () => void; /** the robot page: he stands where the page has room (staging.ts) */ staged?: boolean; /** the winter look: hat, scarf, snow on the ground */ winter?: boolean; /** he is a snowman (light mode in winter) */ snowman?: boolean; /** viewing angle around the robot, radians (0 = front) */ orbit?: number }
 
 /**
  * The model file is downloaded ONCE per page (shared by every 3D robot on it), with real byte progress for the loading
@@ -91,10 +91,11 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
       eye.updateWorldMatrix(true, false);
       const planes = (lid.material as import('three').Material).clippingPlanes ?? [];
       const up = new c.THREE.Vector3(0, 1, 0).transformDirection(eye.matrixWorld), side = new c.THREE.Vector3(1, 0, 0).transformDirection(eye.matrixWorld);
+      const [ex, ey] = (lid.userData.edge as [number, number] | undefined) ?? [0.165, 0.215];   // the snowman's lids cover the whole eye
       const at = (x: number, y: number) => new c.THREE.Vector3(x, y, 0).applyMatrix4(eye.matrixWorld);
-      planes[0]?.setFromNormalAndCoplanarPoint(up, at(0, -0.215));                    // nothing below the eye
-      planes[1]?.setFromNormalAndCoplanarPoint(side, at(-0.165, 0));                  // nor left of it
-      planes[2]?.setFromNormalAndCoplanarPoint(side.clone().negate(), at(0.165, 0));  // nor right of it
+      planes[0]?.setFromNormalAndCoplanarPoint(up, at(0, -ey));                    // nothing below the eye
+      planes[1]?.setFromNormalAndCoplanarPoint(side, at(-ex, 0));                  // nor left of it
+      planes[2]?.setFromNormalAndCoplanarPoint(side.clone().negate(), at(ex, 0));  // nor right of it
     }
   };
   const indicate = (i: Indicator) => {
@@ -372,19 +373,20 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
   }, [outfitId, outfitAcc, outfitReduced]);
 
   // winter: put on when it is asked for (its own small chunk), taken off without a trace
-  const winter = !!props.winter; const plain = outfitId === 'default';
+  const winter = !!props.winter, snowman = winter && !!props.snowman; const plain = outfitId === 'default';
   useEffect(() => {
     if (!winter) return; let off = false; const el = host.current;
     const id = setInterval(() => {
       const c = ctx.current; if (!c) return; clearInterval(id);
       void import('../winter/winter3d').then(({ dressForWinter }) => {
         if (off || ctx.current !== c) return;
-        winterLook.current = dressForWinter(c.THREE, c.scene, (n) => c.scene.getObjectByName(n), skin === 'light'); winterLook.current.scarf(plain);
-        if (el) el.dataset.winter = '1'; request();
+        winterLook.current = dressForWinter(c.THREE, c.scene, (n) => c.scene.getObjectByName(n), skin === 'light', snowman); winterLook.current.scarf(plain);
+        if (el) { el.dataset.winter = '1'; if (snowman) el.dataset.snowman = '1'; }
+        if (pending.current.v) { applyChannels(c.rig, c.rest, pending.current.v); clipLids(); } winterLook.current.step(0, null); request();
       }).catch(() => undefined);   // no hat then; nothing else depends on it
     }, 30);
-    return () => { off = true; clearInterval(id); winterLook.current?.dispose(); winterLook.current = null; if (el) delete el.dataset.winter; request(); };
-  }, [winter, skin]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { off = true; clearInterval(id); winterLook.current?.dispose(); winterLook.current = null; if (el) { delete el.dataset.winter; delete el.dataset.snowman; } request(); };
+  }, [winter, skin, snowman]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { winterLook.current?.scarf(plain); request(); }, [plain]);
 
   return <div ref={host} className={`robot3d ${props.className ?? ''}`} role="img" data-skin={skin} aria-label={props.title ?? (skin === 'light' ? 'NEXUS in 3D, a small white and light-blue robot' : 'NEXUS in 3D, a small blue and black robot')} />;

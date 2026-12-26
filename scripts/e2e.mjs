@@ -751,7 +751,7 @@ try {
   await page.waitForTimeout(6500);
   const fired = await N(() => ({ sys: [...document.querySelectorAll('.msg.system')].map((e) => e.textContent).filter((t) => t.includes('⏰')), toast: !!document.querySelector('.toast.t-reminder') }));
   check('[A109] the timer goes off: chat message, toast, and it moves to "Went off" with snooze', pendingShown === 1 && fired.sys.some((t) => t.includes('Timer finished')) && fired.toast && await page.getByRole('button', { name: /^Snooze/ }).count() >= 1, JSON.stringify(fired));
-  await page.locator('#rem-input').fill('in 2 hours to stretch'); await page.getByRole('button', { name: 'Add', exact: true }).click(); await idle();
+  await page.locator('#rem-input').fill('in 2 hours to stretch'); await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.locator('.rem-list .rem-pending').first().waitFor({ timeout: 8000 }).catch(() => undefined); await idle();
   check('[A109] reminders can be added from the panel and cancelled', await page.locator('.rem-list .rem-pending').count() === 1 && await (async () => { await page.getByRole('button', { name: 'Cancel stretch' }).click(); await page.waitForTimeout(600); return page.locator('.rem-list .rem-pending').count(); })() === 0);
 
   // saved chats

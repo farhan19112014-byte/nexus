@@ -42,3 +42,14 @@ describe('the waddle', () => {
 });
 it('winter runs from December to February by itself', async () => { const { isWinter } = await import('../../winter/season'); expect([11, 0, 1, 2, 6, 10].map((m) => isWinter('auto', new Date(2027, m, 10)))).toEqual([true, true, true, false, false, false]); expect(isWinter('on', new Date(2027, 6, 1))).toBe(true); expect(isWinter('off', new Date(2027, 0, 1))).toBe(false); });
 it('the snow is flat where he walks and rises only behind him', async () => { const { drift } = await import('../../winter/winter3d'); for (let x = -4; x <= 4; x += 0.25) { expect(drift(x, 0)).toBe(0); expect(drift(x, -0.4)).toBe(0); expect(drift(x, -1.8)).toBeGreaterThanOrEqual(0); expect(drift(x, -1.8)).toBeLessThan(0.4); } });
+it('the snowman leaves the robot exactly as it was', async () => {
+  const THREE = await import('three'); const { buildSnowman } = await import('../../winter/snowman3d'); const { vi } = await import('vitest');
+  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ({ createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData: () => undefined }) }) });
+  const root = new THREE.Group(); const add = (n: string, p: import('three').Object3D, mesh = false) => { const o = mesh ? new THREE.Mesh(new THREE.CircleGeometry(0.17), new THREE.MeshStandardMaterial({ color: 0x3399ff })) : new THREE.Group(); o.name = n; p.add(o); return o; };
+  const br = add('Body_Root', root), body = add('Body', br), head = add('Head', body), eye = add('Eye_L', head); add('Head_Shell', head, true); add('Eye_L_LED', eye, true); add('EyeLid_L', eye, true); const arm = add('Arm_L', body); add('Boot_L', body, true).visible = false;
+  const state = () => { const out: unknown[] = []; root.traverse((o) => { const m = o as import('three').Mesh; out.push([o.name, o.visible, m.isMesh ? [m.material, m.geometry] : 0]); }); return out; };
+  const before = state(); const man = buildSnowman(THREE, (n) => root.getObjectByName(n)); man.step(0.016, 1);
+  expect(root.getObjectByName('Head_Shell')!.visible).toBe(false); expect(root.getObjectByName('Eye_L_LED')!.visible).toBe(true); expect(root.getObjectByName('Snowman_Base')).toBeTruthy(); expect(arm.rotation.z).toBeGreaterThan(0.5);   // hanging arms stand out
+  arm.rotation.z = 2; man.step(0.016, 0); expect(arm.rotation.z).toBe(2);   // a raised arm is left alone
+  man.dispose(); const after = state(); expect(after.length).toBe(before.length); after.forEach((a, i) => { const [n, v, m] = a as [string, boolean, unknown[] | 0], [n2, v2, m2] = before[i] as [string, boolean, unknown[] | 0]; expect([n, v]).toEqual([n2, v2]); if (m && m2) { expect(m[0]).toBe(m2[0]); expect(m[1]).toBe(m2[1]); } }); vi.unstubAllGlobals();
+});

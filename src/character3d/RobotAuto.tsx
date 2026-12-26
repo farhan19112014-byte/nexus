@@ -13,7 +13,7 @@ import type { MotionState } from './motion3d';
 
 const Robot3D = lazy(() => import('./Robot3D').then((m) => ({ default: m.Robot3D })));
 
-export const RobotAuto = forwardRef<RigHandle, RobotProps & { staged?: boolean; winter?: boolean; onFallback?: (reason: string) => void; onReady3d?: () => void; orbit?: number }>(function RobotAuto({ onFallback, onReady3d, orbit, ...props }, ref) {
+export const RobotAuto = forwardRef<RigHandle, RobotProps & { staged?: boolean; winter?: boolean; snowman?: boolean; onFallback?: (reason: string) => void; onReady3d?: () => void; orbit?: number }>(function RobotAuto({ onFallback, onReady3d, orbit, ...props }, ref) {
   const inner = useRef<RigHandle | null>(null);
   const last = useRef<{ v: Record<Channel, number> | null; ind: Indicator; seat: boolean; motion: MotionState; reduced: boolean }>({ v: null, ind: 'idle', seat: false, motion: 'idle', reduced: false });
   const [failed, setFailed] = useState<string | null>(null);
