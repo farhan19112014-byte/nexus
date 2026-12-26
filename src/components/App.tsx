@@ -15,6 +15,7 @@ import StatusPanel from './StatusPanel';
 import { ChatsPanel, RemindersPanel } from './CompanionPanels';
 import { applyCssTokens } from '../character/tokens';
 import { ThemeToggle } from './ThemeToggle';
+import { FormToggle } from './FormToggle';
 import { StudioLink } from './StudioLink';
 import { SpaceField } from '../space/SpaceField';
 import { VisualPanel } from '../visual/VisualPanel';
@@ -127,7 +128,7 @@ export default function App() {
         </div>
         {workspaces('app-links')}
         <button className="btn btn-ghost new-chat-top" onClick={() => void companion.newChat()} title="Start a completely new chat (this one stays in Chats)" data-testid="new-chat-top"><Icon name="plus" /><span>New chat</span></button>
-        <span className="look-btns"><StudioLink /><ThemeToggle /></span>
+        <span className="look-btns"><StudioLink /><FormToggle /><ThemeToggle /></span>
         {robotMode
           ? <button className="menu-toggle" onClick={() => setSide(!side)} aria-expanded={side} aria-controls="side" title="Conversation, skills, memory, settings (Alt+P)"><Icon name="menu" /> Menu</button>
           : <button className="link" onClick={() => setSide(!side)} aria-expanded={side} aria-controls="side" title="Alt+P">{side ? 'Hide panel' : drawerMode ? 'Skills · Memory · Settings' : 'Show panel'}</button>}

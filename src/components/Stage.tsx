@@ -1,5 +1,5 @@
 /** Main companion stage: the robot, pointer-driven gaze (Asset 23), live status text and body controls. */
-import { isWinter } from '../winter/season';
+import { isWinter, snowmanAllowed } from '../winter/season';
 import { Icon } from './Icon';
 import { useCallback, useEffect, useRef } from 'react';
 import type { RigHandle } from '../character/Robot';
@@ -26,8 +26,8 @@ export default function Stage({ compact = false }: { compact?: boolean }) {
   const live = usePoll(useCallback(() => ({ acts: engine.active().filter((a) => a.phase !== 'out' && !a.preview).map((a) => a.name), expr: expressions.current(), pose: engine.getPose() }), []), 200);
   useEffect(() => { rig.current?.setSeat(live.pose === 'sitting'); }, [live.pose]);
   useEffect(() => () => runtime.set3d(false), []);
-  // light mode in winter: a snowman stands there instead of the robot (an outfit being tried on is shown on the robot)
-  const winter = isWinter(s.winter) && !s.highContrast; const snowman = winter && theme === 'light' && !snap.outfitPreview;
+  // Snowman NEXUS, in any season: chosen by the visitor, light mode only (an outfit being tried on is shown on the robot)
+  const winter = isWinter(s.winter) && !s.highContrast; const snowman = s.form === 'snowman' && snowmanAllowed(theme, s.highContrast) && !snap.outfitPreview;
   const onMove = (e: React.PointerEvent) => {
     if (snap.state === 'listening' || snap.state === 'responding') return;
     const r = box.current!.getBoundingClientRect();

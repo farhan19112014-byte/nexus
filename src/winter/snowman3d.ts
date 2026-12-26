@@ -1,5 +1,5 @@
 /**
- * NEXUS as a snowman (light mode, winter look). He is built on the robot's own joints, so everything he does — talking,
+ * Snowman NEXUS (chosen by the visitor, light mode only). He is built on the robot's own joints, so everything he does — talking,
  * blinking, waving, looking round, walking — works as before; only what is seen changes. The robot's parts are hidden,
  * his face is turned to coal, and all of it is put back when the snowman goes.
  */

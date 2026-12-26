@@ -28,7 +28,7 @@ interface Ctx {
   thumbs: Partial<Record<'L' | 'R', { node: ThumbNode; rest: ThumbRest }>>; frame: number;
 }
 
-export interface Robot3DProps extends RobotProps { onFail?: (reason: string) => void; onReady?: () => void; /** the robot page: he stands where the page has room (staging.ts) */ staged?: boolean; /** the winter look: hat, scarf, snow on the ground */ winter?: boolean; /** he is a snowman (light mode in winter) */ snowman?: boolean; /** viewing angle around the robot, radians (0 = front) */ orbit?: number }
+export interface Robot3DProps extends RobotProps { onFail?: (reason: string) => void; onReady?: () => void; /** the robot page: he stands where the page has room (staging.ts) */ staged?: boolean; /** the winter look: hat, scarf, snow on the ground */ winter?: boolean; /** Snowman NEXUS (light mode only) */ snowman?: boolean; /** viewing angle around the robot, radians (0 = front) */ orbit?: number }
 
 /**
  * The model file is downloaded ONCE per page (shared by every 3D robot on it), with real byte progress for the loading
@@ -373,7 +373,7 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
   }, [outfitId, outfitAcc, outfitReduced]);
 
   // winter: put on when it is asked for (its own small chunk), taken off without a trace
-  const winter = !!props.winter, snowman = winter && !!props.snowman; const plain = outfitId === 'default';
+  const snowman = !!props.snowman, winter = snowman || !!props.winter;   /* the snowman brings his own hat, scarf and snow */ const plain = outfitId === 'default';
   useEffect(() => {
     if (!winter) return; let off = false; const el = host.current;
     const id = setInterval(() => {

@@ -22,6 +22,18 @@ describe('[A123] light and dark robot', () => {
     expect(contrast(LIGHT_SKIN.brow, LIGHT_SKIN.screenTop)).toBeGreaterThan(4);
     expect(contrast(LIGHT_SKIN.pupil, LIGHT_SKIN.eyeMid)).toBeGreaterThan(3);
   });
+  it('Snowman NEXUS: off by default, one button in light mode, none in dark mode', async () => {
+    const { FormToggle } = await import('../../components/FormToggle'); const { memory } = await import('../../core/runtime'); await memory.ready;
+    document.documentElement.dataset.theme = 'light';
+    const el = document.createElement('div'); document.body.append(el); const root = createRoot(el); const btn = () => el.querySelector('[data-testid=form-toggle]') as HTMLButtonElement | null;
+    await act(async () => { root.render(<FormToggle />); });
+    expect(memory.settings.form).toBe('nexus'); expect(btn()!.getAttribute('aria-label')).toBe('Switch to Snowman NEXUS');
+    await act(async () => { btn()!.click(); await new Promise((r) => setTimeout(r, 30)); });
+    expect(memory.settings.form).toBe('snowman'); expect(btn()!.getAttribute('aria-label')).toBe('Switch to normal NEXUS');
+    await act(async () => { document.documentElement.dataset.theme = 'dark'; await new Promise((r) => setTimeout(r, 30)); });
+    expect(btn()).toBeNull(); expect(memory.settings.form).toBe('snowman');   // remembered for the next time in light mode
+    await act(async () => { await memory.updateSettings({ form: 'nexus' }); root.unmount(); });
+  });
   it('[A123] the toggle switches the page theme', async () => {
     document.documentElement.dataset.theme = 'dark';
     const el = document.createElement('div'); document.body.append(el); const root = createRoot(el);
