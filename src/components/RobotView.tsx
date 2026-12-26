@@ -3,6 +3,8 @@
  * exchange is shown as captions under the robot (so the app is usable without sound and for screen readers); typing
  * is a compact alternative; everything else (conversation history, skills, memory, settings) opens from the menu.
  */
+import { isWinter } from '../winter/season';
+import { Snow, SnowCap } from '../winter/Winter';
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Stage from './Stage';
 import { Message } from './ChatPanel';
@@ -55,6 +57,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   const big = !!showAsst && (showsCard(showAsst.creation) || isLong(showAsst.text)) || snap.visual?.status === 'ready';
   const [aside, setAside] = useState(big);
   useEffect(() => { if (big) { setAside(true); return; } const t = setTimeout(() => setAside(false), 900); return () => clearTimeout(t); }, [big]);   // no step back between two messages
+  const snow = isWinter(s.winter) && !s.highContrast;
   const talk = useRef<HTMLDivElement>(null); const visual = !!snap.visual;
   useEffect(() => {
     const el = view.current, box = talk.current; if (!el || !box || typeof ResizeObserver !== 'function') return;
@@ -78,7 +81,9 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
 
   return (
     <div className={`robot-view${aside ? ' aside' : ''}`} data-testid="robot-view" ref={view}>
+      {snow && <Snow />}
       <Stage compact />
+      {snow && <Snow near />}
       {lv && <Suspense fallback={null}><VisionPanel vision={lv} toggle={vToggle} /></Suspense>}
       <div className="talk" ref={talk}>
       <p className="maker-plate" data-testid="maker-plate"><span aria-hidden>◆</span> Made by Farhan</p>
@@ -109,6 +114,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
               ? <button type="submit" className="send-btn" aria-label="Send" title="Send"><Icon name="send" size={18} /></button>
               : <button type="button" className="mic-btn" onClick={() => companion.startListening()} disabled={micUnavailable} aria-label={micUnavailable ? 'Voice input unavailable' : 'Talk'} title={micUnavailable ? (companion.voiceIn?.isDesktop ? 'Voice input in the desktop app needs a transcription service (Settings → Voice)' : 'This browser has no speech recognition') : snap.mic === 'denied' ? 'Microphone blocked — allow it in settings' : 'Talk (asks for microphone permission the first time)'}><Icon name="mic" size={20} /></button>}
         </div>
+        {snow && <SnowCap />}
         {sent > 0 && <span className="send-flash" key={sent} aria-hidden />}
       </form>
       <p className="ai-note">{s.robotName} can make mistakes. Check important facts.</p>

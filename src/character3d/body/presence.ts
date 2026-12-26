@@ -61,7 +61,7 @@ export interface PresenceOut {
   suppressWalkChannels: boolean;
   /** the frame composition's collision memory (eases arm clearing in; dt of this frame) */
   mem: ClearMem;
-  info: { gesture: string | null; attention: TargetId | 'aside'; reaction: string | null; walking: boolean; steps: number; breath: number; weight: number; /** how far (rad) the eyes are off the attention target */ aim: number };
+  info: { gesture: string | null; attention: TargetId | 'aside'; reaction: string | null; walking: boolean; waddle: number; roll: number; steps: number; breath: number; weight: number; /** how far (rad) the eyes are off the attention target */ aim: number };
 }
 
 const deg = (d: number) => d * D2R;
@@ -107,6 +107,7 @@ export class Presence {
   private breathPh = 0; private breathRate = 0.22; private breathAmp = new SmoothNoise(seeded(3), 0.03); private inhaleKick = 0; private quietFor = 0;
   /* idle drift */
   private noise: Record<string, SmoothNoise>;
+  private nod = new Spring(0, 11);   // the head keeps level a moment later than the body rocks
   private hipX = new Cascade(0, 1.7); private hipTarget = 0;
   private headBias = new Cascade3([0, 0, 0], 2.2); private headBiasT: V3 = [0, 0, 0];
   private handBias: Record<Side, Cascade3> = { L: new Cascade3([0, 0, 0], 2.5), R: new Cascade3([0, 0, 0], 2.5) }; private handBiasT: Record<Side, V3> = { L: [0, 0, 0], R: [0, 0, 0] };
@@ -209,7 +210,7 @@ export class Presence {
   /** the engine's 2D "walk across" became a real walk: over to the side and back */
   startWalkSkill() { this.walkSkill = true; const h = this.home; this.walkRoute([{ x: h.x + (h.x < -0.5 ? 0.75 : -0.75), z: 0.15, pause: 0.3 }, { x: h.x, z: h.z, face: h.face }]); }
   endWalkSkill(completed: boolean) { this.walkSkill = false; if (!completed) { this.route = []; this.loco.stop(); } }
-  busy() { return this.loco.busy() || this.route.length > 0 || this.reactions.length > 0 || (['L', 'R'] as const).some((s) => this.arm[s].phase !== 'rest' || this.arm[s].w.x > 0.01); }
+  busy() { return this.loco.busy() || this.loco.rocking() || this.route.length > 0 || this.reactions.length > 0 || (['L', 'R'] as const).some((s) => this.arm[s].phase !== 'rest' || this.arm[s].w.x > 0.01); }
   stageRoot() { return { x: this.loco.x, z: this.loco.z, yaw: this.loco.yaw }; }
 
   private visibleTarget(): TargetId | null { return this.targets.visual ? 'visual' : this.targets.holo ? 'holo' : null; }
@@ -326,6 +327,8 @@ export class Presence {
    *  gestures and steps stay stable; only the last step's output is rendered */
   update(dtIn: number, inp: PresenceInput): PresenceOut {
     let left = clamp(dtIn, 0, 0.25);
+    // few pictures a second (a slow device): the walk still takes the time it should — what dt leaves out is walked first, once
+    let late = this.enabled && !inp.reduced ? clamp((inp.elapsed ?? 0) - left, 0, 0.75) : 0; while (late > 1e-4) { this.loco.update(Math.min(0.05, late)); late -= 0.05; }
     while (left > 0.05 + 1e-9) { this.frame(0.05, inp); left -= 0.05; }
     return this.frame(left, inp);
   }
@@ -349,10 +352,8 @@ export class Presence {
     this.idleSince = idleish && !this.loco.busy() && !this.route.length ? this.idleSince + dt : 0;
     if (this.idleSince > 2 && Math.hypot(this.loco.x - this.home.x, this.loco.z - this.home.z) > 0.08) { this.walkTo(this.home.x, this.home.z, this.home.face); this.idleSince = 0; }
     else if (this.idleSince > 2 && !this.loco.busy() && Math.abs(this.loco.yaw - this.home.face) > deg(8) && this.focus === 'user') { this.loco.turnTo(this.home.face); this.idleSince = 0; }
-    this.loco.pace = Math.hypot(this.loco.x - this.home.x, this.loco.z - this.home.z) > 1 ? 2 : this.loco.busy() ? this.loco.pace : 1;   // a long way: brisker
-    // few pictures a second (a slow device): the walk still takes the time it should, in small steps of its own
-    let left = clamp(inp.elapsed ?? dt, 0, 1); while (amp && left > 0.05) { this.loco.update(0.05); left -= 0.05; }
-    const lo = amp ? this.loco.update(left) : this.loco.update(0);
+    this.loco.pace = Math.hypot(this.loco.x - this.home.x, this.loco.z - this.home.z) > 1 ? 1.85 : this.loco.busy() ? this.loco.pace : 1;   // a long way: brisker
+    const lo = amp ? this.loco.update(dt) : this.loco.update(0);
 
     // ---------- breathing: rate drifts, an inhale after speech pauses, smaller while talking
     const pauseNow = inp.speaking && inp.speech < 0.05; this.quietFor = pauseNow ? this.quietFor + dt : 0;
@@ -429,10 +430,10 @@ export class Presence {
     // ---------- compose: idle life + attention + gait + reactions, weighted against the clip layers
     const headFree = 1 - inp.clipHead * (inp.clipRoot > 0.05 ? 1 : 0.6), bodyFree = 1 - inp.clipRoot, armFree = clamp(1 - inp.clipArms, 0, 1) * (1 - chan * 0.7);
     const weightRoll = hipX * 0.55;
-    const addBody: V3 = [(bp - breath * deg(0.6) + rb[0]) * bodyFree, (by + torso * att + lo.hipYaw + hipX * 0.6) * bodyFree, (br + weightRoll + rb[2]) * bodyFree];
-    const addHead: V3 = [(hp + hb[0] + breath * deg(0.45) + head[1] * att + rh[0] - addBody[0] * 0.5) * headFree, (hy + hb[1] + head[0] * att - lo.hipYaw * 0.8) * headFree, (hr + hb[2] - weightRoll * 0.8 + rh[2]) * headFree];
-    const armAdd = (s: Side): V3 => { this.handBias[s].step(this.handBiasT[s], dt); return [(aw[s][0] - (s === 'L' ? lo.armSwing.L : lo.armSwing.R)) * armFree, 0, (aw[s][2] + sgn(s) * breath * deg(0.9) + sgn(s) * settle * deg(1.5)) * armFree]; };
-    const handB = (s: Side): V3 => { const b = this.handBias[s].x; return [(b[0] + ww[s] * 0.5) * armFree, (b[1] + ww[s]) * armFree, b[2] * armFree]; };
+    const addBody: V3 = [(bp - breath * deg(0.6) + rb[0]) * bodyFree, (by + torso * att + lo.hipYaw + hipX * 0.6) * bodyFree, (br + weightRoll + rb[2] + lo.roll) * bodyFree];
+    const addHead: V3 = [(hp + hb[0] + breath * deg(0.45) + head[1] * att + rh[0] - addBody[0] * 0.5) * headFree, (hy + hb[1] + head[0] * att - lo.hipYaw * 0.8) * headFree, (hr + hb[2] - weightRoll * 0.8 + rh[2] - this.nod.step(lo.roll, dt) * 1.25) * headFree];
+    const armAdd = (s: Side): V3 => { this.handBias[s].step(this.handBiasT[s], dt); return [(aw[s][0] - (s === 'L' ? lo.armSwing.L : lo.armSwing.R)) * armFree, 0, (aw[s][2] + sgn(s) * breath * deg(0.9) + sgn(s) * settle * deg(1.5) + sgn(s) * lo.waddle * deg(30) - lo.roll * 0.9) * armFree]; };
+    const handB = (s: Side): V3 => { const b = this.handBias[s].x; return [(b[0] + ww[s] * 0.5) * armFree, (b[1] + ww[s]) * armFree, (b[2] + sgn(s) * lo.waddle * deg(38)) * armFree]; };
     const out: PresenceOut = {
       root: { pos: [lo.root.x + Math.cos(lo.root.yaw) * hipX, lo.root.y, lo.root.z - Math.sin(lo.root.yaw) * hipX], yaw: lo.root.yaw },
       feet: lo.feet, lock: clamp(1 - inp.clipLegs, 0, 1),
@@ -443,7 +444,7 @@ export class Presence {
       brow,
       suppressWalkChannels: this.walkSkill || lo.moving,
       mem: Object.assign(this.mem, { dt }),
-      info: { gesture: this.arm.R.form ?? this.arm.L.form, attention: this.focus, reaction: this.reactions[this.reactions.length - 1]?.kind ?? null, walking: lo.moving, steps: this.loco.steps, breath, weight: hipX, aim: Math.hypot(yaw - head[0] - torso - e[0], pitch - head[1] - e[1]) },
+      info: { gesture: this.arm.R.form ?? this.arm.L.form, attention: this.focus, reaction: this.reactions[this.reactions.length - 1]?.kind ?? null, walking: lo.moving, waddle: lo.waddle, roll: lo.roll, steps: this.loco.steps, breath, weight: hipX, aim: Math.hypot(yaw - head[0] - torso - e[0], pitch - head[1] - e[1]) },
     };
     return out;
   }

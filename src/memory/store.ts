@@ -66,6 +66,8 @@ export const SettingsSchema = z.object({
   historyLimit: z.number().int().min(2).max(40).default(16),
   environment: z.enum(['lab', 'grid', 'transparent']).default('lab'),
   effects: z.boolean().default(true),
+  /** snow, hat and scarf: from December to February by itself, or always / never */
+  winter: z.enum(['auto', 'on', 'off']).default('auto').catch('auto'),
   accessories: z.object({ antenna: z.boolean(), sidePanels: z.boolean(), chestLight: z.boolean(), cheekLights: z.boolean(), foreheadIndicator: z.boolean() })
     .default({ antenna: true, sidePanels: true, chestLight: true, cheekLights: true, foreheadIndicator: true }),
   diagnosticsIncludeContent: z.boolean().default(false),
