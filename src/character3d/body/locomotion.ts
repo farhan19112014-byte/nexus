@@ -67,7 +67,7 @@ export class Locomotion {
   private desired(s: 'L' | 'R', lead: number): { x: number; z: number; yaw: number } {
     const y = this.yaw; const fx = Math.sin(y), fz = Math.cos(y);     // forward
     const rx = Math.cos(y), rz = -Math.sin(y);                         // the robot's left (+x at yaw 0)
-    return { x: this.x + rx * sgn(s) * STANCE + fx * lead, z: this.z + rz * sgn(s) * STANCE + fz * lead, yaw: y };
+    return { x: this.x + rx * sgn(s) * STANCE + fx * lead, z: this.z + rz * sgn(s) * STANCE + fz * lead, yaw: y + sgn(s) * 0.24 * this.wad };
   }
   private stanceError(s: 'L' | 'R', lead = 0) { const f = this.feet[s]; const d = this.desired(s, lead); return Math.hypot(f.x - d.x, f.z - d.z) + Math.abs(wrap(f.yaw - d.yaw)) * 0.35; }
 

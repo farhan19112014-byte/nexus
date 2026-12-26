@@ -107,7 +107,7 @@ export class Presence {
   private breathPh = 0; private breathRate = 0.22; private breathAmp = new SmoothNoise(seeded(3), 0.03); private inhaleKick = 0; private quietFor = 0;
   /* idle drift */
   private noise: Record<string, SmoothNoise>;
-  private nod = new Spring(0, 11);   // the head keeps level a moment later than the body rocks
+  private proud = false; private nod = new Spring(0, 11);   // the head keeps level a moment later than the body rocks
   private hipX = new Cascade(0, 1.7); private hipTarget = 0;
   private headBias = new Cascade3([0, 0, 0], 2.2); private headBiasT: V3 = [0, 0, 0];
   private handBias: Record<Side, Cascade3> = { L: new Cascade3([0, 0, 0], 2.5), R: new Cascade3([0, 0, 0], 2.5) }; private handBiasT: Record<Side, V3> = { L: [0, 0, 0], R: [0, 0, 0] };
@@ -354,6 +354,7 @@ export class Presence {
     else if (this.idleSince > 2 && !this.loco.busy() && Math.abs(this.loco.yaw - this.home.face) > deg(8) && this.focus === 'user') { this.loco.turnTo(this.home.face); this.idleSince = 0; }
     this.loco.pace = Math.hypot(this.loco.x - this.home.x, this.loco.z - this.home.z) > 1 ? 1.85 : this.loco.busy() ? this.loco.pace : 1;   // a long way: brisker
     const lo = amp ? this.loco.update(dt) : this.loco.update(0);
+    if (lo.waddle > 0.6) this.proud = true; else if (this.proud && !lo.moving) { this.proud = false; this.react('acknowledge'); }   // there: a small contented nod
 
     // ---------- breathing: rate drifts, an inhale after speech pauses, smaller while talking
     const pauseNow = inp.speaking && inp.speech < 0.05; this.quietFor = pauseNow ? this.quietFor + dt : 0;

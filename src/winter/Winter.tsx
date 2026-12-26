@@ -20,8 +20,8 @@ function capPath(top: number, base: number, drip: number): string {
   const curve = (p: string[]) => { const q = p.map((v) => v.split(' ').map(Number)); let d = ''; for (let i = 1; i < q.length - 1; i++) d += `Q${q[i][0]} ${q[i][1]} ${(q[i][0] + q[i + 1][0]) / 2} ${((q[i][1] + q[i + 1][1]) / 2).toFixed(1)}`; const e = q[q.length - 1]; return `${d}L${e[0]} ${e[1]}`; };
   return `M0 13${curve(up)}${curve(low)}Z`;
 }
-const SHADE = capPath(6, 14.5, 6), TOP = capPath(5, 12, 5);
+const CAP = capPath(6, 13.5, 4.5);
 /** snow that has settled along the top of the input bar */
 export function SnowCap() {
-  return <svg className="snowcap" viewBox="0 0 720 26" preserveAspectRatio="none" aria-hidden><path className="sc-shade" d={SHADE} /><path className="sc-top" d={TOP} /></svg>;
+  return <svg className="snowcap" viewBox="0 0 720 26" preserveAspectRatio="none" aria-hidden><defs><linearGradient id="nx-snowcap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--cap-top)" /><stop offset=".45" stopColor="var(--cap-top)" /><stop offset="1" stopColor="var(--cap-low)" /></linearGradient></defs><path d={CAP} fill="url(#nx-snowcap)" /></svg>;
 }

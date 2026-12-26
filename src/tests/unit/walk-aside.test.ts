@@ -41,3 +41,4 @@ describe('the waddle', () => {
   it('short ways are walked as before', () => { const l = new Locomotion(); l.walkTo(-0.6, 0, 0); let m = 0; while (l.busy()) m = Math.max(m, Math.abs(l.update(1 / 60).roll)); expect(m).toBe(0); });
 });
 it('winter runs from December to February by itself', async () => { const { isWinter } = await import('../../winter/season'); expect([11, 0, 1, 2, 6, 10].map((m) => isWinter('auto', new Date(2027, m, 10)))).toEqual([true, true, true, false, false, false]); expect(isWinter('on', new Date(2027, 6, 1))).toBe(true); expect(isWinter('off', new Date(2027, 0, 1))).toBe(false); });
+it('the snow is flat where he walks and rises only behind him', async () => { const { drift } = await import('../../winter/winter3d'); for (let x = -4; x <= 4; x += 0.25) { expect(drift(x, 0)).toBe(0); expect(drift(x, -0.4)).toBe(0); expect(drift(x, -1.8)).toBeGreaterThanOrEqual(0); expect(drift(x, -1.8)).toBeLessThan(0.4); } });
