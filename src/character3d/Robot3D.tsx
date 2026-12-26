@@ -28,7 +28,7 @@ interface Ctx {
   thumbs: Partial<Record<'L' | 'R', { node: ThumbNode; rest: ThumbRest }>>; frame: number;
 }
 
-export interface Robot3DProps extends RobotProps { onFail?: (reason: string) => void; onReady?: () => void; /** the robot page: he stands where the page has room (staging.ts) */ staged?: boolean; /** viewing angle around the robot, radians (0 = front) */ orbit?: number }
+export interface Robot3DProps extends RobotProps { onFail?: (reason: string) => void; onReady?: () => void; /** the robot page: he stands where the page has room (staging.ts) */ staged?: boolean; /** the winter look: hat, scarf, snow on the ground */ winter?: boolean; /** Snowman NEXUS (light mode only) */ snowman?: boolean; /** viewing angle around the robot, radians (0 = front) */ orbit?: number }
 
 /**
  * The model file is downloaded ONCE per page (shared by every 3D robot on it), with real byte progress for the loading
@@ -70,7 +70,7 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
   const palRef = useRef(pal); palRef.current = pal;
   const env = props.environment ?? 'lab';
   const effects = props.effects ?? true;
-  const { onFail, onReady, staged } = props; const ring = useRef({ x: 0, k: 1 });
+  const { onFail, onReady, staged } = props; const ring = useRef({ x: 0, k: 1 }); const winterLook = useRef<import('../winter/winter3d').WinterLook | null>(null);
   const orbitRef = useRef(props.orbit ?? 0); orbitRef.current = props.orbit ?? 0;
 
   const request = () => { const c = ctx.current; if (!c || c.raf) return; c.raf = requestAnimationFrame(() => { c.raf = 0; c.renderer.render(c.scene, c.camera); }); };
@@ -91,10 +91,11 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
       eye.updateWorldMatrix(true, false);
       const planes = (lid.material as import('three').Material).clippingPlanes ?? [];
       const up = new c.THREE.Vector3(0, 1, 0).transformDirection(eye.matrixWorld), side = new c.THREE.Vector3(1, 0, 0).transformDirection(eye.matrixWorld);
+      const [ex, ey] = (lid.userData.edge as [number, number] | undefined) ?? [0.165, 0.215];   // the snowman's lids cover the whole eye
       const at = (x: number, y: number) => new c.THREE.Vector3(x, y, 0).applyMatrix4(eye.matrixWorld);
-      planes[0]?.setFromNormalAndCoplanarPoint(up, at(0, -0.215));                    // nothing below the eye
-      planes[1]?.setFromNormalAndCoplanarPoint(side, at(-0.165, 0));                  // nor left of it
-      planes[2]?.setFromNormalAndCoplanarPoint(side.clone().negate(), at(0.165, 0));  // nor right of it
+      planes[0]?.setFromNormalAndCoplanarPoint(up, at(0, -ey));                    // nothing below the eye
+      planes[1]?.setFromNormalAndCoplanarPoint(side, at(-ex, 0));                  // nor left of it
+      planes[2]?.setFromNormalAndCoplanarPoint(side.clone().negate(), at(ex, 0));  // nor right of it
     }
   };
   const indicate = (i: Indicator) => {
@@ -165,6 +166,7 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
         if (away && g.k < 0.04 && !P.info.walking) g.x = rx;
         for (const o of c.env.slice(1)) { const m = (o as import('three').Mesh).material as import('three').Material; o.userData.full ??= m.opacity; o.position.x = g.x; m.opacity = (o.userData.full as number) * g.k; }
       }
+      winterLook.current?.step(dt, P ? { root: P.root.pos, yaw: P.root.yaw, roll: P.info.roll, steps: P.info.steps, feet: P.feet } : null);
       clipLids(); request();
       // live measurements of the real scene for tests and the motion lab: palm distance, root rotation, lowest sole
       if (bodyOn && host.current && (B.out!.layers.length || c.frame % 6 === 0)) {
@@ -238,7 +240,7 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
       c.place = placeCamera;
       ctx.current = c;
       // the robot page: the canvas is the whole stage and never changes with the chat — the camera eases instead
-      const cam = { visible: 0, shift: 0 }; let easing = 0; let lastEase = 0;
+      const cam = { visible: 0, shift: 0 }; const camV = { visible: 0, shift: 0 }; let easing = 0; let lastEase = 0;
       const show = () => {
         const w = el.clientWidth || 300, h = el.clientHeight || 360;
         c.dist = cam.visible / 2 / Math.tan((camera.fov * Math.PI) / 360); camera.aspect = w / h; placeCamera(); camera.setViewOffset(w, h, 0, cam.shift, w, h); request();
@@ -249,12 +251,13 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
         el.dataset.stage = JSON.stringify({ x: s.x, top: s.top, free: Math.round(h - s.top - s.bottom) });   // for tests
         staging.stand({ x: wx, face: Math.atan2(-wx, d) * 0.8 });
         cancelAnimationFrame(easing);
-        if (!ease || !cam.visible || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) { Object.assign(cam, to); show(); return; }
+        if (!ease || !cam.visible || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) { Object.assign(cam, to); camV.visible = camV.shift = 0; show(); return; }
         lastEase = performance.now();
         const step = (t: number) => {
-          const k = 1 - Math.exp(-Math.min(0.1, (t - lastEase) / 1000) * 2.6); lastEase = t;
-          cam.visible += (to.visible - cam.visible) * k; cam.shift += (to.shift - cam.shift) * k;
-          const done = Math.abs(to.visible - cam.visible) < 0.004 && Math.abs(to.shift - cam.shift) < 0.4; if (done) Object.assign(cam, to);
+          // a critically damped spring: it starts and ends gently, also when the goal changes on the way
+          const d = Math.min(0.1, Math.max(0, (t - lastEase) / 1000)), w = 3.6; lastEase = t;
+          for (const k of ['visible', 'shift'] as const) { const x = cam[k] - to[k], q = (camV[k] + w * x) * d, e = Math.exp(-w * d); camV[k] = (camV[k] - w * q) * e; cam[k] = to[k] + (x + q) * e; }
+          const done = Math.abs(camV.visible) < 0.01 && Math.abs(to.visible - cam.visible) < 0.004 && Math.abs(to.shift - cam.shift) < 0.4; if (done) Object.assign(cam, to);
           show(); if (!done) easing = requestAnimationFrame(step);
         };
         easing = requestAnimationFrame(step);
@@ -368,6 +371,23 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
     }, 30);
     return () => { off = true; clearInterval(id); };
   }, [outfitId, outfitAcc, outfitReduced]);
+
+  // winter: put on when it is asked for (its own small chunk), taken off without a trace
+  const snowman = !!props.snowman, winter = snowman || !!props.winter;   /* the snowman brings his own hat, scarf and snow */ const plain = outfitId === 'default';
+  useEffect(() => {
+    if (!winter) return; let off = false; const el = host.current;
+    const id = setInterval(() => {
+      const c = ctx.current; if (!c) return; clearInterval(id);
+      void import('../winter/winter3d').then(({ dressForWinter }) => {
+        if (off || ctx.current !== c) return;
+        winterLook.current = dressForWinter(c.THREE, c.scene, (n) => c.scene.getObjectByName(n), skin === 'light', snowman); winterLook.current.scarf(plain);
+        if (el) { el.dataset.winter = '1'; if (snowman) el.dataset.snowman = '1'; }
+        if (pending.current.v) { applyChannels(c.rig, c.rest, pending.current.v); clipLids(); } winterLook.current.step(0, null); request();
+      }).catch(() => undefined);   // no hat then; nothing else depends on it
+    }, 30);
+    return () => { off = true; clearInterval(id); winterLook.current?.dispose(); winterLook.current = null; if (el) { delete el.dataset.winter; delete el.dataset.snowman; } request(); };
+  }, [winter, skin, snowman]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { winterLook.current?.scarf(plain); request(); }, [plain]);
 
   return <div ref={host} className={`robot3d ${props.className ?? ''}`} role="img" data-skin={skin} aria-label={props.title ?? (skin === 'light' ? 'NEXUS in 3D, a small white and light-blue robot' : 'NEXUS in 3D, a small blue and black robot')} />;
 });

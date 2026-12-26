@@ -1,4 +1,5 @@
 /** Asset 85 — main companion workspace; Asset 88 — accessibility; Asset 90 — responsive layout. */
+import { isWinter } from '../winter/season';
 import RobotView, { COMPOSE_EVENT } from './RobotView';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Icon } from './Icon';
@@ -14,6 +15,7 @@ import StatusPanel from './StatusPanel';
 import { ChatsPanel, RemindersPanel } from './CompanionPanels';
 import { applyCssTokens } from '../character/tokens';
 import { ThemeToggle } from './ThemeToggle';
+import { FormToggle } from './FormToggle';
 import { StudioLink } from './StudioLink';
 import { SpaceField } from '../space/SpaceField';
 import { VisualPanel } from '../visual/VisualPanel';
@@ -107,7 +109,7 @@ export default function App() {
   const workspaces = (cls: string) => <nav className={cls} aria-label="Workspaces"><Link to={PATHS.holobuild} className="btn btn-ghost" title="HOLOBUILD — build and explore 3D models" aria-label="HOLOBUILD"><Icon name="cube" /><span>HOLOBUILD</span></Link><Link to={PATHS.learning} className="btn btn-ghost" title="What NEXUS has learned, its research and skills" aria-label="Learning"><Icon name="book" /><span>Learning</span></Link><Link to={PATHS.studios} className="btn btn-ghost" title="Studios — documents, research, education, developer, data and creative tools" aria-label="Studios" data-testid={cls === 'app-links' ? 'studios-link' : undefined}><Icon name="grid" /><span>Studios</span></Link><Link to={PATHS.create} className="btn btn-ghost" title="Creation Studio — make presentations and other files" aria-label="Create" data-testid={cls === 'app-links' ? 'create-link' : undefined}><Icon name="spark" /><span>Create</span></Link></nav>;
   const llm = snap.capabilities.find((c) => c.id === 'llm');
   return (
-    <div className={`app ${s.highContrast ? 'hc' : ''} ${s.largeText ? 'lt' : ''} ${s.reducedMotion ? 'rm' : ''}`} data-mode={companion.mode.id}>
+    <div className={`app ${s.highContrast ? 'hc' : ''} ${s.largeText ? 'lt' : ''} ${s.reducedMotion ? 'rm' : ''}${isWinter(s.winter) && !s.highContrast ? ' winter' : ''}`} data-mode={companion.mode.id}>
       <a className="skip" href="#composer">Skip to message box</a>
       <header className="top">
         <Link to={PATHS.home} className="brand" aria-label={`${PRODUCT_NAME} home page`} title="Back to the home page"><Logo size={24} /><span>{PRODUCT_NAME}</span></Link>
@@ -126,7 +128,7 @@ export default function App() {
         </div>
         {workspaces('app-links')}
         <button className="btn btn-ghost new-chat-top" onClick={() => void companion.newChat()} title="Start a completely new chat (this one stays in Chats)" data-testid="new-chat-top"><Icon name="plus" /><span>New chat</span></button>
-        <span className="look-btns"><StudioLink /><ThemeToggle /></span>
+        <span className="look-btns"><StudioLink /><FormToggle /><ThemeToggle /></span>
         {robotMode
           ? <button className="menu-toggle" onClick={() => setSide(!side)} aria-expanded={side} aria-controls="side" title="Conversation, skills, memory, settings (Alt+P)"><Icon name="menu" /> Menu</button>
           : <button className="link" onClick={() => setSide(!side)} aria-expanded={side} aria-controls="side" title="Alt+P">{side ? 'Hide panel' : drawerMode ? 'Skills · Memory · Settings' : 'Show panel'}</button>}

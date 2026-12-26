@@ -131,3 +131,10 @@ button[aria-label="Details"] .icon, button[aria-label="More options"] .icon { st
 .robot-view .captions > * { flex: none; }
 /* opened, it hangs from the top corner, clear of the input bar */
 .system-panel.open { top: 14px; right: 16px; bottom: auto; }
+/* Snowman NEXUS button: filled while he is on */
+:root[data-theme="light"] .theme-toggle.form-toggle { color: #1D4ED8; }
+:root[data-theme="light"] .theme-toggle.form-toggle.on { background: #1D4ED8; border-color: #1D4ED8; color: #fff; }
+/* narrow phones: the logo without its word, so that every button of the top bar fits */
+@media (max-width: 389px) { .app:has(.robot-layout) .top .brand span { display: none; } .app:has(.robot-layout) .top .menu-toggle { padding-inline: 8px; } }
+/* small tablets: the name beside the logo gives way (rename is in Settings too) */
+@media (max-width: 860px) { .app:has(.robot-layout) .top .robot-id { display: none; } }
