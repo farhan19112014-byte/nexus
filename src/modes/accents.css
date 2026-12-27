@@ -1,9 +1,11 @@
 /* NEXUS modes — subtle accents only: the robot, layout and theme stay the original NEXUS. */
 .app { --mode-accent: var(--c-electric); }
+.app[data-mode="scientist"] { --mode-accent: #2fe0cc; }
 .app[data-mode="education"] { --mode-accent: #7cc4ff; }
 .app[data-mode="medical"] { --mode-accent: #67e8f9; }
 .app[data-mode="legal"] { --mode-accent: #b4c2dc; }
 .app[data-mode="it"] { --mode-accent: #4c8dff; }
+:root[data-theme="light"] .app[data-mode="scientist"] { --mode-accent: #0b7f78; }
 :root[data-theme="light"] .app[data-mode="education"] { --mode-accent: #1d6fd6; }
 :root[data-theme="light"] .app[data-mode="medical"] { --mode-accent: #0e7490; }
 :root[data-theme="light"] .app[data-mode="legal"] { --mode-accent: #44506a; }

@@ -21,6 +21,7 @@ export function speakable(text: string): string {
   t = t.replace(/^\s{0,3}#{1,6}\s+/gm, '');                              // headings
   t = t.replace(/^\s*[-*+]\s+/gm, '');                                   // bullets
   t = t.replace(/^\s*\d+[.)]\s+/gm, '');                                 // numbered lists
+  t = t.replace(/^\s*=\s+(.+)$/gm, (_, f: string) => f.replace(/\s=\s/g, ' equals ').replace(/\^2\b/g, ' squared').replace(/\^3\b/g, ' cubed'));   // formulas on the board
   t = t.replace(/^\s*>\s?/gm, '');                                       // quotes
   t = t.replace(/^\s*\|.*\|\s*$/gm, '');                                 // table rows
   t = t.replace(/(\*\*|__|~~)(.+?)\1/g, '$2').replace(/(^|\W)[*_](\S[^*_]*?)[*_](?=\W|$)/g, '$1$2');

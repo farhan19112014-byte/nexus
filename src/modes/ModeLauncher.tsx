@@ -1,5 +1,5 @@
 /**
- * Mode selector panel: the five modes as cards (icon, name, short description, active indicator) and the active
+ * Mode selector panel: the modes as cards (icon, name, short description, active indicator) and the active
  * mode's one setting (jurisdiction / language / learner level). Choosing a card switches at once — no reload, the
  * conversation stays. Loaded on demand.
  */

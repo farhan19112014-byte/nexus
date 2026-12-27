@@ -163,7 +163,7 @@ ok('errors', errs);
 
 const S = R;
 const checks = [
-  ['mode selector: five modes with name, icon, description and an active indicator (Default active), accessible radio group', S.selector.cards.length === 5 && S.selector.cards.map((c) => c.name).join() === 'Default,Educational,Medical,Legal,IT' && S.selector.cards.every((c) => c.icon && c.desc > 20) && S.selector.cards[0].on === 'true' && !!S.selector.group],
+  ['mode selector: six modes with name, icon, description and an active indicator (Default active), accessible radio group', S.selector.cards.length === 6 && S.selector.cards.map((c) => c.name).join() === 'Default,Scientist,Educational,Medical,Legal,IT' && S.selector.cards.every((c) => c.icon && c.desc > 20) && S.selector.cards[0].on === 'true' && !!S.selector.group],
   ['switching needs no reload; conversation kept (+1 switch note); active mode shown; accent and outfit change', S.switch.mode === 'education' && S.switch.noReload && S.switch.msgs === 1 && /Educational/.test(S.switch.label) && S.switch.active === 'true' && S.switch.accent !== 'none' && S.switch.outfit === 'education'],
   ['requests carry the mode and conversation id; Gemini receives only the active mode\'s instructions; default adds none; earlier answers labelled', S['education request'].hasEdu && !S['education request'].others && S['education request'].defaultHadNone && S['education request'].body.mode === 'education' && S['education request'].body.conv && S['education request'].labelledHistory && S['education request'].tag === 'Educational'],
   ['legal: jurisdiction reaches the model as fenced data; scope notice shown; no memory; no picture', S.legal.settings && /not legal advice/.test(S.legal.notice) && S.legal.mem === 0 && S.legal.visual === null],
@@ -174,7 +174,7 @@ const checks = [
   ['appearance: preview without saving, end preview, restore the original look in any mode', S.appearance.previewing.worn === 'medical' && S.appearance.previewing.saved.autoOutfit === true && S.appearance.afterPreview === 'default' && S.appearance.restored.worn === 'default' && S.appearance.restored.mode === 'legal' && S.appearance.restored.a.autoOutfit === false],
   ['voice: ElevenLabs speech in a mode with audio-driven lip-sync; an outfit change mid-speech does not interrupt it', S.voice.ttsCalls > 0 && S.voice.spoke > 5 && S.voice.levelDriven && S.voice.maxMouth > 0.3 && S.voice.switched && S.voice.speakAfterSwitch > 2 && S.voice.outfitAfter === 'it' && S.voice.endState === 'idle'],
   ['time-sensitive facts: research off, yet "who is the current governor" is checked live (today\'s date + current-vs-former rules reach Gemini; "Checked live on … · Source" shown); a timeless question is not searched', S.fresh.timelessSearches === 0 && S.fresh.searchedFor === 'Governor of Bihar' && S.fresh.sys.date && S.fresh.sys.fresh && S.fresh.sys.former && /^Checked live on .+ Source: Governor of Bihar \(reference source, page updated 2 October 2026\)/.test(S.fresh.line ?? '') && S.fresh.meta?.verified === true],
-  ['phone width: the selector fits the screen, no horizontal scroll', S.phone.sw <= 390 && S.phone.left >= 0 && S.phone.right <= S.phone.vw && S.phone.cards === 5],
+  ['phone width: the selector fits the screen, no horizontal scroll', S.phone.sw <= 390 && S.phone.left >= 0 && S.phone.right <= S.phone.vw && S.phone.cards === 6],
   ['no page errors', S.errors.length === 0],
 ];
 for (const [n, okk] of checks) console.log(`${okk ? '✔' : '✘'} [A150] ${n}`);

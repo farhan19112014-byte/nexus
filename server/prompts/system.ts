@@ -10,7 +10,7 @@ import { persona as editablePersona } from './persona';
 import { modeBlock } from '../modes/prompts';
 import { CAMERA_TAG } from '../../shared/visionContext';
 
-export const PROMPT_VERSION = 'nexus-presenter-creator-2026.12.01-1';
+export const PROMPT_VERSION = 'nexus-presenter-2026.12.27-1';
 
 /** The persona is rebuilt for every request so a rename takes effect immediately (no stale copies of the old name). */
 function persona(req: ChatRequest) {

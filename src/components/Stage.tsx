@@ -27,7 +27,7 @@ export default function Stage({ compact = false }: { compact?: boolean }) {
   useEffect(() => { rig.current?.setSeat(live.pose === 'sitting'); }, [live.pose]);
   useEffect(() => () => runtime.set3d(false), []);
   // Snowman NEXUS, in any season: chosen by the visitor, light mode only (an outfit being tried on is shown on the robot)
-  const winter = isWinter(s.winter) && !s.highContrast; const snowman = s.form === 'snowman' && snowmanAllowed(theme, s.highContrast) && !snap.outfitPreview;
+  const indoors = compact && companion.mode.id === 'scientist'; const winter = isWinter(s.winter) && !s.highContrast && !indoors; const snowman = !indoors && s.form === 'snowman' && snowmanAllowed(theme, s.highContrast) && !snap.outfitPreview;
   const onMove = (e: React.PointerEvent) => {
     if (snap.state === 'listening' || snap.state === 'responding') return;
     const r = box.current!.getBoundingClientRect();

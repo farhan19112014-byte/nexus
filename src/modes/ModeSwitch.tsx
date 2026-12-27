@@ -1,5 +1,5 @@
 /**
- * The mode selector button in the top bar: shows the active mode at all times. Its panel (five mode cards and the
+ * The mode selector button in the top bar: shows the active mode at all times. Its panel (the mode cards and the
  * active mode's setting) is a separate chunk loaded the first time it is opened.
  */
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';

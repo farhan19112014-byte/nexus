@@ -29,8 +29,8 @@ class FakeProvider implements LLMProvider {
 const STREAMED = 'HEAD {"expression":"happy","gesture":null,"pose":"neutral","speakingStyle":"warm","emotionIntensity":0.6,"visual":{"kind":"image","query":"Heart","caption":"A heart"}}\nThe heart pumps blood.\n<<<META>>>\n{"memoryCandidates":[{"text":"User likes hearts","category":"preference","explicit":false,"reason":"x"}],"skillProposal":{"format":"generator","spec":{"id":"heart_wave","name":"Heart wave","description":"x","motifs":[{"motif":"wave","intensity":0.6,"duration":1}]}}}';
 
 describe('[A150] mode registry and validation', () => {
-  it('[A150] five modes; an unknown mode identifier is rejected by the request schema and never trusted by the resolver', () => {
-    expect(MODE_IDS).toEqual(['default', 'education', 'medical', 'legal', 'it']);
+  it('[A150] six modes; an unknown mode identifier is rejected by the request schema and never trusted by the resolver', () => {
+    expect(MODE_IDS).toEqual(['default', 'scientist', 'education', 'medical', 'legal', 'it']);
     expect(ChatRequestSchema.safeParse({ messages: [{ role: 'user', content: 'hi' }], mode: 'root' }).success).toBe(false);
     expect(req().mode).toBe('default');                                             // older clients: default mode
     expect(resolveMode('root').id).toBe('default'); expect(resolveMode(undefined).id).toBe('default'); expect(resolveMode('legal').id).toBe('legal');
@@ -42,8 +42,8 @@ describe('[A150] mode registry and validation', () => {
   it('[A150] one shared prompt: default mode adds nothing; each mode adds only its own instructions (never another mode\'s)', () => {
     const base = buildSystemPrompt(req(), { streaming: true, sources: [] });
     expect(base).not.toMatch(/ACTIVE MODE/);
-    const marks = { education: /ACTIVE MODE: EDUCATIONAL/, medical: /ACTIVE MODE: MEDICAL/, legal: /ACTIVE MODE: LEGAL/, it: /ACTIVE MODE: IT/ } as const;
-    for (const m of ['education', 'medical', 'legal', 'it'] as const) {
+    const marks = { scientist: /ACTIVE MODE: SCIENTIST/, education: /ACTIVE MODE: EDUCATIONAL/, medical: /ACTIVE MODE: MEDICAL/, legal: /ACTIVE MODE: LEGAL/, it: /ACTIVE MODE: IT/ } as const;
+    for (const m of ['scientist', 'education', 'medical', 'legal', 'it'] as const) {
       const p = buildSystemPrompt(req({ mode: m }), { streaming: true, sources: [] });
       expect(p).toMatch(marks[m]);
       for (const other of Object.keys(marks) as (keyof typeof marks)[]) if (other !== m) expect(p).not.toMatch(marks[other]);

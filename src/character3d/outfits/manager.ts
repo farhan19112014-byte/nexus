@@ -15,7 +15,7 @@ import { COVERED_PARTS, type Piece } from './kit';
 export interface OutfitHost { THREE: typeof T3; scene: T3.Scene; render: () => void }
 type Builder = (THREE: typeof T3) => Piece[];
 const LOAD: Record<Exclude<OutfitId, 'default'>, () => Promise<{ build: Builder }>> = {
-  legal: () => import('./legal'), medical: () => import('./medical'), it: () => import('./it'), education: () => import('./education'),
+  legal: () => import('./legal'), medical: () => import('./medical'), it: () => import('./it'), education: () => import('./education'), scientist: () => import('./scientist'),
 };
 export const TRANSITION_MS = 400;
 

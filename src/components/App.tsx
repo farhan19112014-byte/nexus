@@ -28,6 +28,7 @@ import { SetupWizard } from './SetupWizard';
 import { Link, PATHS, navigate, useTitle } from '../router';
 import { isChatBuildRequest } from '../holobuild/intent';
 import { interceptCreation } from '../create/chatBridge';
+import { modeAsked, wantsLab } from '../../shared/scientist';
 import { Logo } from '../site/Site';
 import { PRODUCT_NAME } from '../../shared/identity';
 import { ModeSwitch } from '../modes/ModeSwitch';
@@ -75,6 +76,9 @@ export default function App() {
   // "build a 3D model of …" in the conversation opens HOLOBUILD and builds it there (the robot comes along)
   useEffect(() => {
     companion.intercept = (t) => {
+      const mode = modeAsked(t);
+      if (mode) { companion.localTurn(t); void companion.setMode(mode); return true; }
+      if (companion.mode.id === 'scientist' && wantsLab(t)) { companion.localTurn(t); void import('../scientist/journey').then((j) => j.journey.home(memory.settings.reducedMotion)); companion.announce('Back in the lab. What shall we look at next?'); return true; }
       if (interceptCreation(t)) return true;   // presentations, documents, spreadsheets, designs and video plans are made right here
       if (!isChatBuildRequest(t)) return false;
       companion.announce('Opening HOLOBUILD to build that…', { speak: false });
@@ -107,9 +111,10 @@ export default function App() {
   useEffect(() => { const sys = matchMedia('(prefers-reduced-motion: reduce)'); if (sys.matches && !s.reducedMotion) void memory.updateSettings({ reducedMotion: true }).then(() => companion.applySettings()); }, []);
   // in the top bar; on phones in the menu instead
   const workspaces = (cls: string) => <nav className={cls} aria-label="Workspaces"><Link to={PATHS.holobuild} className="btn btn-ghost" title="HOLOBUILD — build and explore 3D models" aria-label="HOLOBUILD"><Icon name="cube" /><span>HOLOBUILD</span></Link><Link to={PATHS.learning} className="btn btn-ghost" title="What NEXUS has learned, its research and skills" aria-label="Learning"><Icon name="book" /><span>Learning</span></Link><Link to={PATHS.studios} className="btn btn-ghost" title="Studios — documents, research, education, developer, data and creative tools" aria-label="Studios" data-testid={cls === 'app-links' ? 'studios-link' : undefined}><Icon name="grid" /><span>Studios</span></Link><Link to={PATHS.create} className="btn btn-ghost" title="Creation Studio — make presentations and other files" aria-label="Create" data-testid={cls === 'app-links' ? 'create-link' : undefined}><Icon name="spark" /><span>Create</span></Link></nav>;
+  const lab = companion.mode.id === 'scientist' && !s.highContrast;   // his lab replaces the space around him; pictures go on the whiteboard
   const llm = snap.capabilities.find((c) => c.id === 'llm');
   return (
-    <div className={`app ${s.highContrast ? 'hc' : ''} ${s.largeText ? 'lt' : ''} ${s.reducedMotion ? 'rm' : ''}${isWinter(s.winter) && !s.highContrast ? ' winter' : ''}`} data-mode={companion.mode.id}>
+    <div className={`app ${s.highContrast ? 'hc' : ''} ${s.largeText ? 'lt' : ''} ${s.reducedMotion ? 'rm' : ''}${isWinter(s.winter) && !s.highContrast && !(lab && robotMode) ? ' winter' : ''}`} data-mode={companion.mode.id}>
       <a className="skip" href="#composer">Skip to message box</a>
       <header className="top">
         <Link to={PATHS.home} className="brand" aria-label={`${PRODUCT_NAME} home page`} title="Back to the home page"><Logo size={24} /><span>{PRODUCT_NAME}</span></Link>
@@ -133,12 +138,12 @@ export default function App() {
           ? <button className="menu-toggle" onClick={() => setSide(!side)} aria-expanded={side} aria-controls="side" title="Conversation, skills, memory, settings (Alt+P)"><Icon name="menu" /> Menu</button>
           : <button className="link" onClick={() => setSide(!side)} aria-expanded={side} aria-controls="side" title="Alt+P">{side ? 'Hide panel' : drawerMode ? 'Skills · Memory · Settings' : 'Show panel'}</button>}
       </header>
-      <main className={`layout ${side && !drawerMode ? '' : 'no-side'}${robotMode ? ' robot-layout' : ''}${snap.visual ? ' has-visual' : ''}`}>
+      <main className={`layout ${side && !drawerMode ? '' : 'no-side'}${robotMode ? ' robot-layout' : ''}${snap.visual && !(lab && robotMode) ? ' has-visual' : ''}`}>
         {robotMode
           ? <>
-              {!s.highContrast && <SpaceField focus="right" className="robot-space" reducedMotion={s.reducedMotion} mood={spaceMood(snap.state, snap.listening)} />}
+              {!s.highContrast && !lab && <SpaceField focus="right" className="robot-space" reducedMotion={s.reducedMotion} mood={spaceMood(snap.state, snap.listening)} />}
               <ErrorBoundary area="robot view"><RobotView onOpenConversation={() => openTab('conversation')} /></ErrorBoundary>
-              <ErrorBoundary area="visual" compact><VisualPanel /></ErrorBoundary>
+              {!lab && <ErrorBoundary area="visual" compact><VisualPanel /></ErrorBoundary>}
               {!s.highContrast && <SystemPanel />}
             </>
           : <div className="companion"><ErrorBoundary area="robot view" compact><Stage /></ErrorBoundary><ErrorBoundary area="visual" compact><VisualPanel docked /></ErrorBoundary><ErrorBoundary area="chat"><ChatPanel /></ErrorBoundary></div>}
