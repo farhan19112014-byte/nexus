@@ -70,6 +70,8 @@ export const SettingsSchema = z.object({
   winter: z.enum(['auto', 'on', 'off']).default('auto').catch('auto'),
   /** who stands on the stage: NEXUS himself, or Snowman NEXUS (light mode only; dark mode always shows NEXUS) */
   form: z.enum(['nexus', 'snowman']).default('nexus').catch('nexus'),
+  /** the form worn in dark mode: himself, or Obsidian NEXUS in his black knight armour */
+  darkForm: z.enum(['nexus', 'obsidian']).default('nexus').catch('nexus'),
   accessories: z.object({ antenna: z.boolean(), sidePanels: z.boolean(), chestLight: z.boolean(), cheekLights: z.boolean(), foreheadIndicator: z.boolean() })
     .default({ antenna: true, sidePanels: true, chestLight: true, cheekLights: true, foreheadIndicator: true }),
   diagnosticsIncludeContent: z.boolean().default(false),

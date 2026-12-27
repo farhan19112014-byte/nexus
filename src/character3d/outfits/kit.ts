@@ -15,7 +15,7 @@ export const TORSO = { cy: 0.46, a: 0.59, b: 0.5, c: 0.43, e1: 0.55, e2: 0.5 };
 export const COVERED_PARTS = ['Chest_Panel', 'Chest_Ring', 'Chest_Light', 'Chest_Bar', 'Torso_Trim', 'Back_Panel', 'Back_Vent_1', 'Back_Vent_2', 'Back_Vent_3'];
 const sp = (w: number, m: number) => Math.sign(w) * Math.abs(w) ** m;
 
-export type Node = 'Torso' | 'Arm_L' | 'Arm_R' | 'Forearm_L' | 'Forearm_R' | 'Hand_R' | 'Leg_L' | 'Leg_R' | 'Shin_L' | 'Shin_R';
+export type Node = 'Torso' | 'Head' | 'Arm_L' | 'Arm_R' | 'Forearm_L' | 'Forearm_R' | 'Hand_L' | 'Hand_R' | 'Leg_L' | 'Leg_R' | 'Shin_L' | 'Shin_R';
 export interface Piece { attach: Node; object: T3.Object3D; accessory?: boolean }
 type Scale = [number, number, number];
 /** outer layer (jacket, coat, vest) and inner layer (shirt / scrub top) scales of the torso shape */
@@ -59,6 +59,23 @@ export function torsoLayer(THREE: THREE, mat: T3.Material, o: { scale?: Scale; c
     if (cz > 0 && o.cut?.(cx, cy)) continue;                                     // neckline
     idx.push(p0, p1, p2, p1, p3, p2);
   }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat); m.name = o.name ?? 'Outfit_Shell'; return m;
+}
+
+/**
+ * A coat worn open: the torso's shape with a clean opening at the front, `half(y)` wide to each side, from `hem` to the
+ * neck. Its rows start and end exactly on the opening, so the edge is a smooth line.
+ */
+export function openLayer(THREE: THREE, mat: T3.Material, half: (y: number) => number, o: { scale?: Scale; hem?: number; name?: string } = {}): T3.Mesh {
+  const [sx, sy, sz] = o.scale ?? JACKET; const a = TORSO.a * sx, b = TORSO.b * sy, c = TORSO.c * sz; const rows = 44, cols = 72, lo = o.hem ?? -0.02, hi = TORSO.cy + b * 0.93;
+  const pos: number[] = []; const idx: number[] = [];
+  for (let i = 0; i <= rows; i++) {
+    const y = lo + (hi - lo) * (i / rows); const sv = sp(Math.max(-1, Math.min(1, (y - TORSO.cy) / b)), 1 / TORSO.e1); const r = sp(Math.sqrt(Math.max(0, 1 - sv * sv)), TORSO.e1);
+    const u0 = Math.asin(Math.min(1, sp(Math.min(1, half(y) / Math.max(1e-6, a * r)), 1 / TORSO.e2)));
+    for (let j = 0; j <= cols; j++) { const u = u0 + ((2 * Math.PI - 2 * u0) * j) / cols; pos.push(a * r * sp(Math.sin(u), TORSO.e2), y, c * r * sp(Math.cos(u), TORSO.e2)); }
+  }
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) { const p0 = i * (cols + 1) + j, p1 = p0 + 1, p2 = p0 + cols + 1, p3 = p2 + 1; idx.push(p0, p1, p2, p1, p3, p2); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   const m = new THREE.Mesh(g, mat); m.name = o.name ?? 'Outfit_Shell'; return m;
 }
@@ -140,3 +157,10 @@ export function buttons(THREE: THREE, mat: T3.Material, x: number, ys: number[])
 export const cloth = (THREE: THREE, color: number, o: Partial<T3.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0.02, side: THREE.DoubleSide, ...o });
 export const glow = (THREE: THREE, color: number, k = 1.2) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: k, roughness: 0.35, metalness: 0 });
 export const metal = (THREE: THREE, color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.28, metalness: 0.85 });
+
+/** the head's radius (measured on the model) at the angle a round it and the height y */
+const HEAD = [0.727, 0.752, 0.835, 0.973, 1.036, 0.987, 0.956, 0.987, 1.036, 0.946, 0.808, 0.727, 0.703], NARROW: [number, number][] = [[1, 1.022], [1.1, 1.016], [1.2, 1], [1.3, 0.963], [1.4, 0.893], [1.5, 0.736]];
+export function headAt(a: number, y: number): number {
+  const d = Math.abs(((a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) / (Math.PI / 12); const i = Math.min(11, Math.floor(d)); const base = HEAD[i] + (HEAD[i + 1] - HEAD[i]) * (d - i);
+  const j = Math.max(1, NARROW.findIndex(([h]) => y <= h) < 0 ? NARROW.length - 1 : NARROW.findIndex(([h]) => y <= h)); const u = Math.max(0, Math.min(1, (y - NARROW[j - 1][0]) / (NARROW[j][0] - NARROW[j - 1][0]))); return base * (NARROW[j - 1][1] + (NARROW[j][1] - NARROW[j - 1][1]) * u);
+}

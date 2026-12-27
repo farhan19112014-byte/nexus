@@ -157,8 +157,10 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
     const parts = [g?.configured().ok ? g : null, base, wiki].filter(Boolean) as ResearchProvider[];
     return parts.length > 1 ? new Combined(parts) : parts[0] ?? research;
   };
-  let brain = new BrainService(cfg, provider, research, makeFresh());
-  const rebuild = () => { cfg = applyRuntime(base, runtime); provider = makeRouted(cfg, 'chat', opts.log); visionProvider = makeRouted(cfg, 'vision', opts.log); taskProvider = makeRouted(cfg, 'tasks', opts.log); research = makeResearch(cfg.research); brain = new BrainService(cfg, provider, research, makeFresh()); };
+  /** references for scientist mode: the configured research provider, else Wikipedia (free, no key) */
+  const makeScholar = () => (research?.configured().ok ? research : makeResearch({ ...cfg.research, provider: 'wikipedia' }));
+  let brain = new BrainService(cfg, provider, research, makeFresh(), makeScholar());
+  const rebuild = () => { cfg = applyRuntime(base, runtime); provider = makeRouted(cfg, 'chat', opts.log); visionProvider = makeRouted(cfg, 'vision', opts.log); taskProvider = makeRouted(cfg, 'tasks', opts.log); research = makeResearch(cfg.research); brain = new BrainService(cfg, provider, research, makeFresh(), makeScholar()); };
 
   const app = express();
   app.disable('x-powered-by');

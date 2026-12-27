@@ -57,3 +57,8 @@
 /* the text stays clear: the snow thins out over the chat when it stands beside him */
 .robot-view .snow { transition: opacity .8s ease; }
 @media (min-width: 900px) { .robot-view.aside .snow { -webkit-mask-image: linear-gradient(90deg, #000 34%, rgb(0 0 0 / .22) 48%); mask-image: linear-gradient(90deg, #000 34%, rgb(0 0 0 / .22) 48%); } }
+/* the snow can be picked up (Snowballs.tsx) */
+.app .type-bar .snow-grab, .app:not(.hc) .type-bar .snow-grab { position: absolute; z-index: 2; left: 14px; right: 14px; top: -20px; width: auto; height: 24px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0 !important; border-radius: 14px; background: none !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; opacity: 1; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.app .type-bar .snow-grab:active { cursor: grabbing; transform: none; } .app .type-bar .snow-grab:focus-visible { outline: 2px solid var(--c-cyan); outline-offset: 1px; }
+.type-bar:has(.snow-grab:hover) .snowcap { --cap-low: #DCEBFC; filter: drop-shadow(0 0 6px rgb(190 225 255 / .75)); }
+.snow-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 30; pointer-events: none; transition: opacity .5s ease; }

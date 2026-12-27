@@ -1,14 +1,14 @@
 /**
- * NEXUS modes — the mode registry shared by the browser and the server (one NEXUS, five operational modes).
+ * NEXUS modes — the mode registry shared by the browser and the server (one NEXUS, six operational modes).
  * The SERVER enforces it: a chat request's mode is validated against this table, selects that mode's instructions,
  * and its permissions decide which parts of the model's answer may take effect (server/modes/permissions.ts).
  * The browser uses the same table for the mode selector, accents and the robot's outfit.
  */
 import { z } from 'zod';
 
-export const MODE_IDS = ['default', 'education', 'medical', 'legal', 'it'] as const;
+export const MODE_IDS = ['default', 'scientist', 'education', 'medical', 'legal', 'it'] as const;
 export type ModeId = (typeof MODE_IDS)[number];
-export const OUTFIT_IDS = ['default', 'education', 'medical', 'legal', 'it'] as const;
+export const OUTFIT_IDS = ['default', 'scientist', 'education', 'medical', 'legal', 'it'] as const;
 export type OutfitId = (typeof OUTFIT_IDS)[number];
 
 /** What a mode may do beyond answering in text. Enforced on the server, whatever the model outputs. */
@@ -38,6 +38,10 @@ export const MODES: Record<ModeId, ModeDef> = {
   default: {
     id: 'default', name: 'Default', tagline: 'Your everyday companion', description: 'Conversation, reasoning, ideas, writing and research — the original NEXUS.',
     icon: 'robot', outfit: 'default', permissions: { research: true, visuals: 'all', skills: true, memory: true }, notice: null, option: null, enabled: true,
+  },
+  scientist: {
+    id: 'scientist', name: 'Scientist', tagline: 'Explained on the whiteboard', description: 'NEXUS in his lab: explains everything on a whiteboard, with real references. Say “deep dive” and he flies there.',
+    icon: 'flask', outfit: 'scientist', permissions: { research: true, visuals: 'all', skills: false, memory: true }, notice: null, option: 'level', enabled: true,
   },
   education: {
     id: 'education', name: 'Educational', tagline: 'Learn, step by step', description: 'Explains concepts at your level, works through exercises and builds revision material.',

@@ -1,0 +1,77 @@
+/** [A200] Scientist mode: the words that start a deep dive, the whiteboard's text, the places, and real references for every question. */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+import { build } from '../../character3d/outfits/scientist';
+import { isDeepDive, modeAsked, scholarQuery, subjectOf, wantsLab } from '../../../shared/scientist';
+import { citedIn, pagesOf, parseBoard } from '../../scientist/board';
+import { PLACES, PLACE_NAME, journey, placeFor } from '../../scientist/journey';
+import { BrainService } from '../../../server/brainService';
+import { readConfig } from '../../../server/config';
+import { ChatRequestSchema, type StreamEvent } from '../../../shared/schema';
+import { speakable } from '../../voice/speakable';
+import type { CompletionRequest, LLMProvider } from '../../../server/providers/types';
+import type { ResearchProvider } from '../../../server/research';
+
+const user = (...t: string[]) => t.map((content) => ({ role: 'user' as const, content }));
+const plain = (b: ReturnType<typeof parseBoard>[number]) => b.words.map((w) => w.bits.map((x) => x.t).join('')).join(' ');
+
+describe('[A200] what the user says', () => {
+  it('[A200] a deep dive is heard, and its subject is found (or taken from the question before)', () => {
+    for (const t of ['deep dive in black holes', 'Nexus, do a deep dive on volcanoes', 'can you dive deeper into quantum entanglement?', 'explain vaccines in depth']) expect(isDeepDive(t), t).toBe(true);
+    for (const t of ['what is gravity?', 'how deep is the ocean', 'scuba diving tips']) expect(isDeepDive(t), t).toBe(false);
+    expect(subjectOf('deep dive in black holes')).toMatch(/^black holes$/i); expect(subjectOf('deep dive into this')).toBeNull();
+    expect(scholarQuery(user('what is photosynthesis?', 'deep dive into this'))).toMatch(/photosynthesis/i); expect(scholarQuery(user('why?'))).toBeNull();
+  });
+  it('[A200] modes and the way home can be asked for in words; ordinary questions are left alone', () => {
+    expect(modeAsked('scientist mode')).toBe('scientist'); expect(modeAsked('switch to normal mode')).toBe('default'); expect(modeAsked('what is dark mode')).toBeNull(); expect(modeAsked('how does scientist mode work?')).toBeNull();
+    expect(wantsLab('go back to the lab')).toBe(true); expect(wantsLab('what is a lab')).toBe(false);
+  });
+});
+
+describe('[A200] the whiteboard', () => {
+  const text = '# Black Holes\nGravity so strong that light stays in. [1]\n## How they form\n- A **massive star** runs out of fuel [2, 3]\n1. It collapses\n= r = 2GM/c^2\n> Nothing gets out\n## Size\n- About 3 km per solar mass\n\nReferences:\n1. A book I made up';
+  it('[A200] marks become titles, points, steps, formulas and the key idea; a reference list written by the AI is dropped', () => {
+    const b = parseBoard(text); expect(b.map((x) => x.k)).toEqual(['title', 'p', 'head', 'li', 'step', 'formula', 'key', 'head', 'li']);
+    expect(b.map(plain).join(' ')).not.toMatch(/made up|References/); expect([...citedIn(b)]).toEqual([1, 2, 3]);
+    expect(b[5].words.flatMap((w) => w.bits).some((x) => x.m === 'sup' && x.t === '2')).toBe(true); expect(b[3].words.flatMap((w) => w.bits).some((x) => x.m === 'b')).toBe(true);
+    b.forEach((x, i) => { expect(x.to - x.from).toBe(x.words.length); if (i) expect(x.from).toBe(b[i - 1].to); });            // every word has its turn
+  });
+  it('[A200] a deep dive has one board per section, a normal answer one board', () => { const b = parseBoard(text); expect(pagesOf(b, false)).toHaveLength(1); const p = pagesOf(b, true); expect(p).toHaveLength(2); expect(p[1].blocks[0].k).toBe('head'); expect(p[0].to).toBe(p[1].from); });
+  it('[A200] LaTeX is written as plain characters; formulas are read aloud, other text stays as it is', () => {
+    expect(plain(parseBoard('= $E = mc^2$')[0])).toBe('E = mc2'); expect(speakable('= E = mc^2')).toBe('E equals mc squared'); expect(speakable('Sure: 3 + 4 = 7.')).toBe('Sure: 3 + 4 = 7.');
+  });
+});
+
+describe('[A200] the spaceship', () => {
+  afterEach(() => { journey.home(true); vi.useRealTimers(); });
+  it('[A200] every subject has a place', () => {
+    for (const [t, p] of [['black holes', 'blackhole'], ['the human cell', 'cell'], ['photosynthesis', 'forest'], ['quantum entanglement', 'atoms'], ['the roman empire', 'temple'], ['machine learning', 'circuit'], ['volcanoes', 'volcano'], ['Mars', 'planet'], ['sky blue', 'earth'], ['DNA', 'dna'], ['something else', 'galaxy']] as const) expect(placeFor(t), t).toBe(p);
+    for (const p of PLACES) expect(PLACE_NAME[p]).toBeTruthy();
+  });
+  it('[A200] boarding, warp, landing, there; and home again', () => {
+    vi.useFakeTimers(); journey.dive('black holes'); expect(journey.get()).toMatchObject({ at: 'ship', phase: 'boarding' }); vi.advanceTimersByTime(1000); expect(journey.get().phase).toBe('warp'); vi.advanceTimersByTime(5000); expect(journey.get()).toMatchObject({ phase: 'here', place: 'blackhole' });
+    journey.home(); vi.advanceTimersByTime(3000); expect(journey.get()).toMatchObject({ at: 'lab', phase: 'here' });
+    journey.dive('the sun', true); expect(journey.get()).toMatchObject({ at: 'ship', phase: 'here', place: 'sun' });             // reduced motion: no flight
+  });
+});
+
+describe('[A200] the outfit', () => {
+  it('[A200] a coat, belt, badge, gloves and goggles made of few parts, with no broken numbers in their shapes', () => {
+    const pieces = build(THREE); const names = pieces.map((p) => p.object.name); for (const n of ['Outfit_Scientist', 'Outfit_Badge', 'Outfit_Vials', 'Outfit_Goggles', 'Outfit_Glove_L', 'Outfit_Glove_R']) expect(names).toContain(n);
+    let meshes = 0; for (const p of pieces) p.object.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; meshes++; const a = m.geometry.getAttribute('position').array; for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) throw new Error(`${m.name}: broken point ${i}`); });
+    expect(meshes).toBeLessThan(75);
+  });
+});
+
+describe('[A200] references', () => {
+  class Fake implements LLMProvider { readonly id = 'fake'; readonly model = 'f'; readonly supportsStreaming = true; readonly supportsVision = false; calls: CompletionRequest[] = []; configured() { return { ok: true }; } label() { return 'fake'; } async complete(r: CompletionRequest) { this.calls.push(r); return '# x'; } async stream(r: CompletionRequest, _s: AbortSignal, on: (t: string) => void) { this.calls.push(r); on('# Black Holes\nLight stays in. [1]'); return ''; } }
+  const looked: string[] = []; const lib: ResearchProvider = { id: 'wikipedia', configured: () => ({ ok: true }), search: async (q) => { looked.push(q); return [{ id: 1, title: 'Black hole', url: 'https://en.wikipedia.org/wiki/Black_hole', snippet: 'A black hole is …', provider: 'wikipedia', retrievedAt: new Date().toISOString() }] as never; } };
+  const cfg = readConfig({ LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'k' } as NodeJS.ProcessEnv);
+  const ask = (mode: string, ...t: string[]) => ChatRequestSchema.parse({ messages: user(...t), mode });
+  it('[A200] scientist mode looks sources up for a real question without being asked, once per subject, and gives the board more room; other modes do not', async () => {
+    const p = new Fake(); const b = new BrainService(cfg, p, null, null, lib); const s = () => new AbortController().signal;
+    const events: StreamEvent[] = []; await b.handle(ask('scientist', 'deep dive in black holes'), s(), (e) => events.push(e)); expect(looked).toEqual([expect.stringMatching(/^black holes$/i)]); expect(events.some((e) => e.type === 'sources' && e.sources.length === 1)).toBe(true); expect(p.calls[0].maxTokens).toBeGreaterThanOrEqual(2600);
+    await b.handle(ask('scientist', 'deep dive in black holes'), s(), () => undefined); expect(looked).toHaveLength(1);
+    await b.handle(ask('scientist', 'thanks!'), s(), () => undefined); await b.handle(ask('default', 'what is a black hole?'), s(), () => undefined); expect(looked).toHaveLength(1);
+  });
+});

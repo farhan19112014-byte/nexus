@@ -20,6 +20,12 @@ import type { LiveVision } from '../vision/liveVision';
 const VisionPanel = lazy(() => import('../vision/VisionPanel'));
 import { engine } from '../core/runtime';
 import { staging } from '../character3d/staging';
+import { isDeepDive, subjectOf } from '../../shared/scientist';
+// scientist mode: the lab, the ship and the whiteboard download when the mode is first used
+/** the snowman on the type box: only in winter, so it is its own small download */
+const Snowballs = lazy(() => import('../winter/Snowballs').then((m) => ({ default: m.Snowballs })));
+const room = () => import('../scientist/Room');
+const Behind = lazy(() => room().then((m) => ({ default: m.Behind }))), Front = lazy(() => room().then((m) => ({ default: m.Front }))), Board = lazy(() => room().then((m) => ({ default: function Board(p: { m: Parameters<typeof m.Whiteboard>[0]['m']; asked?: string }) { return m.Whiteboard({ ...p, at: m.useJourney() }); } })));
 
 /** long enough to need the room beside the robot: about eight lines, or code or a table */
 export const isLong = (t: string) => t.length > 520 || t.split('\n').length > 9 || /```|^\s*\|.+\|/m.test(t);
@@ -57,19 +63,35 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   const big = !!showAsst && (showsCard(showAsst.creation) || isLong(showAsst.text)) || snap.visual?.status === 'ready';
   const [aside, setAside] = useState(big);
   useEffect(() => { if (big) { setAside(true); return; } const t = setTimeout(() => setAside(false), 900); return () => clearTimeout(t); }, [big]);   // no step back between two messages
-  const snow = isWinter(s.winter) && !s.highContrast;
+  const [ship, setShip] = useState(false);   // in the spaceship he sits: lower, in his seat
+  const lab = companion.mode.id === 'scientist' && !s.highContrast;
+  const snow = isWinter(s.winter) && !s.highContrast && !lab;
+  // "deep dive in …": into the spaceship and off to that place ("deep dive" alone: the subject before it)
+  const heard = useRef(lastUser?.id);
+  useEffect(() => {
+    if (!lastUser || heard.current === lastUser.id) return; heard.current = lastUser.id; if (!lab || !isDeepDive(lastUser.text)) return;
+    const said = companion.getSnapshot().messages.filter((m) => m.role === 'user').map((m) => m.text).reverse(); let topic: string | null = null; for (const t of said.slice(0, 5)) { topic = subjectOf(t); if (topic) break; }
+    void room().then((r) => r.journey.dive(topic ?? 'space', s.reducedMotion));
+  }, [lastUser?.id, lab]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!lab) void import('../scientist/journey').then((j) => j.journey.home(true)); }, [lab]);
+  // the board shows the answers; files being made, failed answers and safety notices keep their own card
+  const onBoard = lab && (!showAsst || (!showsCard(showAsst.creation) && !showAsst.error && !showAsst.safety && showAsst.status !== 'cancelled'));
   const talk = useRef<HTMLDivElement>(null); const visual = !!snap.visual;
   useEffect(() => {
     const el = view.current, box = talk.current; if (!el || !box || typeof ResizeObserver !== 'function') return;
     const measure = () => {
-      const wide = matchMedia('(min-width: 900px)').matches; const side = aside && wide;
+      const wide = matchMedia('(min-width: 900px)').matches;
+      if (lab) {   // behind his table: the legs are below its edge
+        const h = el.clientHeight; if (wide) { const sit = ship ? 0.03 * h : 0; staging.set({ x: 0.225, top: 0.2 * h + sit, bottom: -0.045 * h - sit }); } else { const b = h * 0.36; staging.set({ x: 0.5, top: 0.1 * b, bottom: h - 1.12 * b - (ship ? 0.04 * b : 0) }); } return;
+      }
+      const side = aside && wide;
       const panel = visual && !wide ? document.querySelector('.robot-layout .visual-panel') : null; const at = el.getBoundingClientRect();
       const step = (v: number) => Math.round(v / 16) * 16;   // a line more or less does not move the camera
       staging.set({ x: side ? (visionOn ? 0.34 : 0.23) : 0.5, top: panel ? Math.max(0, step(panel.getBoundingClientRect().bottom - at.top)) : 0, bottom: side ? 16 : step(box.offsetHeight) });
     };
     const ro = new ResizeObserver(measure); ro.observe(el); ro.observe(box); const p = document.querySelector('.robot-layout .visual-panel'); if (p) ro.observe(p); measure();
     return () => ro.disconnect();
-  }, [aside, visual, visionOn]);
+  }, [aside, visual, visionOn, lab, ship]);
   const submit = () => { const t = text.trim(); if (!t && !snap.attachment) return; setText(''); setSent((n) => n + 1); void companion.send(t); };
   const writing = !!text.trim() || !!snap.attachment;   // the microphone makes way for Send
   const micUnavailable = !companion.stt.supported || snap.mic === 'unsupported';
@@ -80,10 +102,12 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   const toggleVoice = () => void memory.updateSettings({ voiceOutput: !s.voiceOutput }).then(() => { companion.applySettings(); if (s.voiceOutput) companion.stopSpeaking(); companion.acknowledgeVoice(!s.voiceOutput); });
 
   return (
-    <div className={`robot-view${aside ? ' aside' : ''}`} data-testid="robot-view" ref={view}>
+    <div className={`robot-view${aside || lab ? ' aside' : ''}${lab ? ` sci${onBoard ? ' boarded' : ''}` : ''}`} data-testid="robot-view" ref={view}>
+      {lab && <Suspense fallback={null}><Behind onShip={setShip} /></Suspense>}
       {snow && <Snow />}
       <Stage compact />
       {snow && <Snow near />}
+      {lab && <Suspense fallback={null}><Front />{onBoard && <Board m={showAsst?.role === 'assistant' ? showAsst : null} asked={showAsst?.role === 'assistant' ? snap.messages.find((x) => x.id === showAsst.replyTo)?.text : undefined} />}</Suspense>}
       {lv && <Suspense fallback={null}><VisionPanel vision={lv} toggle={vToggle} /></Suspense>}
       <div className="talk" ref={talk}>
       <p className="maker-plate" data-testid="maker-plate"><span aria-hidden>◆</span> Made by Farhan</p>
@@ -92,9 +116,9 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
         {snap.listening && <VoiceScope source="mic" label="Your voice" />}
         {!snap.listening && snap.speaking && <VoiceScope source="voice" label={`${s.robotName} is speaking`} />}
         {snap.listening && <p className="cap-interim" role="status"><Icon name="mic" /> {snap.interim || 'Listening…'}</p>}
-        {!snap.listening && lastUser && <p className="cap-user"><span className="sr-only">You said: </span>{lastUser.text}</p>}
-        {showAsst && <div className="cap-reply"><Message m={showAsst} lastAssistant={!snap.busy} /></div>}
-        {!snap.messages.length && !snap.listening && <p className="cap-hint">{micUnavailable ? `Type to talk to ${s.robotName}.` : `Press the microphone and talk to ${s.robotName} — or type.`}</p>}
+        {!snap.listening && lastUser && !onBoard && <p className="cap-user"><span className="sr-only">You said: </span>{lastUser.text}</p>}
+        {showAsst && !onBoard && <div className="cap-reply"><Message m={showAsst} lastAssistant={!snap.busy} /></div>}
+        {!snap.messages.length && !snap.listening && !onBoard && <p className="cap-hint">{micUnavailable ? `Type to talk to ${s.robotName}.` : `Press the microphone and talk to ${s.robotName} — or type.`}</p>}
       </div>
       <form className="type-bar" data-sent={sent} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <AttachImage />
@@ -114,7 +138,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
               ? <button type="submit" className="send-btn" aria-label="Send" title="Send"><Icon name="send" size={18} /></button>
               : <button type="button" className="mic-btn" onClick={() => companion.startListening()} disabled={micUnavailable} aria-label={micUnavailable ? 'Voice input unavailable' : 'Talk'} title={micUnavailable ? (companion.voiceIn?.isDesktop ? 'Voice input in the desktop app needs a transcription service (Settings → Voice)' : 'This browser has no speech recognition') : snap.mic === 'denied' ? 'Microphone blocked — allow it in settings' : 'Talk (asks for microphone permission the first time)'}><Icon name="mic" size={20} /></button>}
         </div>
-        {snow && <SnowCap />}
+        {snow && <><SnowCap /><Suspense fallback={null}><Snowballs /></Suspense></>}
         {sent > 0 && <span className="send-flash" key={sent} aria-hidden />}
       </form>
       <p className="ai-note">{s.robotName} can make mistakes. Check important facts.</p>

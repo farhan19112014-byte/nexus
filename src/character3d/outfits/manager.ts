@@ -9,13 +9,15 @@
  *  - parts of the robot under the clothes (chest panel and light, back vents) are hidden while clothed, shown again after.
  */
 import type * as T3 from 'three';
-import type { OutfitId } from '../../../shared/modes';
+import type { OutfitId as ModeOutfit } from '../../../shared/modes';
 import { COVERED_PARTS, type Piece } from './kit';
 
+/** a mode's outfit, or the armour of Obsidian NEXUS (a form of his own, not tied to a mode) */
+export type OutfitId = ModeOutfit | 'obsidian';
 export interface OutfitHost { THREE: typeof T3; scene: T3.Scene; render: () => void }
 type Builder = (THREE: typeof T3) => Piece[];
 const LOAD: Record<Exclude<OutfitId, 'default'>, () => Promise<{ build: Builder }>> = {
-  legal: () => import('./legal'), medical: () => import('./medical'), it: () => import('./it'), education: () => import('./education'),
+  legal: () => import('./legal'), medical: () => import('./medical'), it: () => import('./it'), education: () => import('./education'), scientist: () => import('./scientist'), obsidian: () => import('./obsidian'),
 };
 export const TRANSITION_MS = 400;
 
