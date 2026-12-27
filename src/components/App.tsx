@@ -80,7 +80,8 @@ export default function App() {
       if (mode) { companion.localTurn(t); void companion.setMode(mode); return true; }
       const stone = obsidianAsked(t);
       if (stone !== null) {   // the armour is a dark-mode form: it brings the dark theme with it
-        companion.localTurn(t); void memory.updateSettings(stone ? { darkForm: 'obsidian', theme: 'dark' } : { darkForm: 'nexus' });
+        companion.localTurn(t); void memory.updateSettings({ darkForm: stone ? 'obsidian' : 'nexus' });
+        if (stone && document.documentElement.dataset.theme === 'light') void import('../theme').then(({ chooseTheme }) => chooseTheme('dark', (theme) => memory.updateSettings({ theme })));
         companion.announce(!stone ? 'The armour is off.' : companion.mode.id === 'scientist' ? 'My obsidian armour is ready. You will see it when I am out of the lab: say "normal mode".' : 'Obsidian armour on.'); return true;
       }
       if (companion.mode.id === 'scientist' && wantsLab(t)) { companion.localTurn(t); void import('../scientist/journey').then((j) => j.journey.home(memory.settings.reducedMotion)); companion.announce('Back in the lab. What shall we look at next?'); return true; }

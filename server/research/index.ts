@@ -69,7 +69,13 @@ class Wikipedia implements ResearchProvider {
   async search(q: string, signal: AbortSignal, o: { fresh?: boolean } = {}) {
     const base = `${this.baseUrl ?? `https://${this.lang}.wikipedia.org`}/w/api.php`;
     const s = await getJSON(`${base}?action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=4&format=json&origin=*`, {}, signal) as { query?: { search?: { pageid: number; title: string }[] } };
-    const hits = s.query?.search ?? [];
+    let hits = s.query?.search ?? [];
+    // a short subject ("volcanoes") has a main article ("Volcano"): full-text search often misses it, so it is asked for by name
+    if (q.trim().split(/\s+/).length <= 5) {
+      const m = await getJSON(`${base}?action=query&titles=${encodeURIComponent(q.trim().replace(/[|#<>[\]{}]/g, ' '))}&redirects=1&prop=pageprops&ppprop=disambiguation&format=json&origin=*`, {}, signal).catch(() => null) as { query?: { pages?: Record<string, { pageid?: number; title: string; pageprops?: { disambiguation?: string } }> } } | null;
+      const main = Object.values(m?.query?.pages ?? {}).find((p) => p.pageid && p.pageprops?.disambiguation === undefined);
+      if (main?.pageid) hits = [{ pageid: main.pageid, title: main.title }, ...hits.filter((h) => h.pageid !== main.pageid)].slice(0, 4);
+    }
     if (!hits.length) return [];
     const ids = hits.map((h) => h.pageid).join('|');
     const e = await getJSON(`${base}?action=query&prop=extracts|info|revisions&rvprop=timestamp&inprop=url&exintro=1&explaintext=1&exsentences=${o.fresh ? 10 : 6}&pageids=${ids}&format=json&origin=*`, {}, signal) as { query?: { pages?: Record<string, { title: string; extract?: string; fullurl?: string; touched?: string; revisions?: { timestamp?: string }[] }> } };

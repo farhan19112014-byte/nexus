@@ -47,7 +47,7 @@
 
 .snowcap { position: absolute; left: 18px; right: 18px; top: -13px; width: calc(100% - 36px); height: 24px; pointer-events: none; overflow: visible; animation: snow-settle 1.6s ease-out both; }
 .snowcap { --cap-top: #F7FBFF; --cap-low: #B4CDEB; filter: drop-shadow(0 1.5px 2px rgb(20 50 100 / .28)); }
-:root[data-theme="light"] .snowcap { --cap-top: #FFFFFF; --cap-low: #CFE0F3; filter: drop-shadow(0 1px 1.5px rgb(70 110 160 / .4)); }
+:root[data-theme="light"] .snowcap { --cap-top: #FFFFFF; --cap-low: #8FB6E2; filter: drop-shadow(0 0 1px rgb(50 100 165 / .75)) drop-shadow(0 2px 3px rgb(50 95 155 / .5)); }
 @keyframes snow-settle { from { opacity: 0; transform: translateY(-8px) scaleY(.3); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .snowcap { animation: none; } }
 .app.rm .snowcap { animation: none; }
