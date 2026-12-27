@@ -5,7 +5,8 @@ import { build } from '../../character3d/outfits/scientist';
 import { isDeepDive, modeAsked, scholarQuery, subjectOf, wantsLab } from '../../../shared/scientist';
 import { citedIn, pagesOf, parseBoard } from '../../scientist/board';
 import { PLACES, PLACE_NAME, journey, placeFor } from '../../scientist/journey';
-import { BOLTS, FILM, FILM_MS, shake, shield } from '../../scientist/flight';
+import { BOLT, CUT, cutAt, FULL, lengthOf, PANEL_AT, SAYS, shake, shield, SHORT, startOf, type CutId } from '../../scientist/cutscene/script';
+import { between, FACES } from '../../scientist/cutscene/actor';
 import { BrainService } from '../../../server/brainService';
 import { readConfig } from '../../../server/config';
 import { ChatRequestSchema, type StreamEvent } from '../../../shared/schema';
@@ -49,16 +50,23 @@ describe('[A200] the spaceship', () => {
     for (const [t, p] of [['black holes', 'blackhole'], ['the human cell', 'cell'], ['photosynthesis', 'forest'], ['quantum entanglement', 'atoms'], ['the roman empire', 'temple'], ['machine learning', 'circuit'], ['volcanoes', 'volcano'], ['Mars', 'planet'], ['sky blue', 'earth'], ['DNA', 'dna'], ['something else', 'galaxy']] as const) expect(placeFor(t), t).toBe(p);
     for (const p of PLACES) expect(PLACE_NAME[p]).toBeTruthy();
   });
-  it('[A200] take-off, jump, storm, burning approach, touchdown, there; it can be skipped; and home again', () => {
-    vi.useFakeTimers(); journey.dive('black holes'); const seen = [journey.get().phase]; const off = journey.subscribe(() => seen.push(journey.get().phase)); vi.advanceTimersByTime(FILM_MS + 10); off();
-    expect(seen).toEqual(['boarding', 'warp', 'storm', 'entry', 'landing', 'here']); expect(journey.get()).toMatchObject({ at: 'ship', place: 'blackhole' }); expect(FILM_MS).toBeLessThan(14_000);
-    journey.dive('volcanoes'); expect(journey.get().phase).toBe('warp'); journey.skip(); expect(journey.get()).toMatchObject({ phase: 'here', place: 'volcano' }); vi.advanceTimersByTime(20_000); expect(journey.get().phase).toBe('here');   // from place to place without the take-off; nothing comes back after a skip
+  it('[A200] the film runs until it says that it is over; it can be skipped; and home again', () => {
+    vi.useFakeTimers(); journey.dive('black holes'); expect(journey.get()).toMatchObject({ at: 'ship', phase: 'film', film: 'full', place: 'blackhole' }); vi.advanceTimersByTime(lengthOf('full') * 1000); expect(journey.get().phase).toBe('film'); journey.skip(); expect(journey.get().phase).toBe('here');
+    journey.dive('volcanoes'); expect(journey.get()).toMatchObject({ phase: 'film', film: 'short' }); vi.advanceTimersByTime(lengthOf('short') * 1000 + 18_100); expect(journey.get()).toMatchObject({ phase: 'here', place: 'volcano' });   // from place to place only the flight; and never stuck in it
     journey.home(); vi.advanceTimersByTime(3000); expect(journey.get()).toMatchObject({ at: 'lab', phase: 'here' });
     journey.dive('the sun', true); expect(journey.get()).toMatchObject({ at: 'ship', phase: 'here', place: 'sun' });             // reduced motion: no flight
   });
-  it('[A200] the shaking grows through the storm and dies away on the ground; lightning never flickers', () => {
-    const at = (s: string, t: number) => shake(s, t); expect(at('here', 0.5)).toBe(0); expect(at('warp', 0.5)).toBeLessThan(0.25); expect(at('storm', 0.67)).toBeGreaterThan(at('storm', 0.07)); expect(at('storm', 1)).toBe(0); expect(at('landing', 0)).toBe(1); expect(at('landing', 1)).toBeLessThan(0.01);
-    for (let i = 1; i < BOLTS.length; i++) expect((BOLTS[i] - BOLTS[i - 1]) * FILM.storm).toBeGreaterThan(900); expect(shield(0)).toBe(100); expect(shield(1)).toBe(31);
+  it('[A200] boarding, the storm, the fall as a comic page, the floor, the whiteboard: every moment belongs to one cut', () => {
+    const order = ['walk', 'cockpit', 'liftoff', 'jump', 'bolts', 'panels', 'crash', 'floor', 'rise', 'wheel', 'ready'] as CutId[]; expect(order.map((c) => startOf('full', c))).toEqual([...order.map((c) => startOf('full', c))].sort((x, y) => x - y));
+    for (const f of ['full', 'short'] as const) { let last = -1; for (let t = 0; t < lengthOf(f); t += 0.05) { const c = cutAt(f, t)!; const i = (f === 'full' ? FULL : SHORT).indexOf(c.id); expect(i).toBeGreaterThanOrEqual(last); expect(c.u).toBeGreaterThanOrEqual(0); expect(c.u).toBeLessThan(1); last = i; } expect(cutAt(f, lengthOf(f) + 0.01)).toBeNull(); }
+    expect(lengthOf('full')).toBeLessThan(45); expect(lengthOf('short')).toBeLessThan(10); expect(PANEL_AT.at(-1)!).toBeLessThan(CUT.panels - 1.5); for (const c of Object.keys(SAYS)) expect(CUT[c as CutId]).toBeGreaterThan(1.2);
+  });
+  it('[A200] lightning never flickers, the shield only goes down, and the ground does not shake', () => {
+    const at = (Object.entries(BOLT) as [CutId, number][]).map(([c, u]) => startOf('full', c) + u * CUT[c]); for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1]).toBeGreaterThan(1);
+    const s = (['jolt', 'bolts', 'wrestle', 'eyes'] as CutId[]).flatMap((c) => [0, 0.3, 0.6, 1].map((u) => shield(c, u))); expect(s[0]).toBe(100); expect(s.at(-1)).toBe(0); s.reduce((x, y) => { expect(y).toBeLessThanOrEqual(x); return y; }); for (const c of ['floor', 'rise', 'ready'] as CutId[]) expect(shake(c, 0.5)).toBe(0);
+  });
+  it('[A200] a pose between two keys is a real pose, and starts and ends at the keys', () => {
+    const keys = [[0, { hip: [0, 0.58, 0], rot: [-88, 0, 0], sit: 0 }], [1, { hip: [0, 1.34, 0], rot: [0, 0, 0], aL: { at: [0.3, 0.6, 0.6] }, sit: 80 }]] as Parameters<typeof between>[0]; expect(between(keys, 0).hip[1]).toBe(0.58); expect(between(keys, 9).sit).toBe(80); const m = between(keys, 0.5); expect(m.rot[0]).toBeCloseTo(-44); for (const a of m.arms) for (const q of a) expect(Math.hypot(...q)).toBeCloseTo(1, 5); expect(Object.keys(FACES).length).toBeGreaterThan(5);
   });
 });
 

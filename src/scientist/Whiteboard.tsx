@@ -68,6 +68,8 @@ export function Whiteboard({ m, asked, at }: { m: UIMessage | null; asked?: stri
     if (!writing || away) return; if (calm) { setPen(1e9); return; }
     const t = setInterval(() => setPen((p) => { const left = goal.current - p; return left <= 0 ? p : p + (left > 160 ? 3 : left > 50 ? 2 : 1); }), TICK); return () => clearInterval(t);
   }, [writing, away, calm]);
+  // while he explains he puts his coat straight: at the start, and now and then after that
+  const explaining = writing && !away && !calm && !!m; useEffect(() => { if (!explaining) return; const tug = () => void companion.playSkill('adjust_outfit'); const a = setTimeout(tug, 1400), b = setInterval(tug, 15_000); return () => { clearTimeout(a); clearInterval(b); }; }, [explaining, m?.id]);
   // the board in view follows the pen, until the reader turns to another one
   const [turned, setTurned] = useState<number | null>(null); const [forMsg, setForMsg] = useState(m?.id); if (forMsg !== m?.id) { setForMsg(m?.id); setTurned(null); }
   const under = pages.findIndex((p) => pen <= p.to); const page = Math.min(pages.length - 1, turned ?? (pen >= 1e9 ? 0 : under < 0 ? pages.length - 1 : under)); const P = pages[page];

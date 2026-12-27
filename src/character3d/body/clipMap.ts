@@ -9,5 +9,5 @@ export const CLIP_FOR_SKILL: Record<string, string> = {
   excited: 'excited', celebrate: 'celebrate', confused: 'confused', curious: 'curious', disappointed: 'disappointed', think_chin: 'think', think: 'think',
   laugh: 'laugh', surprised: 'surprised', backflip: 'backflip', forward_roll: 'forward_roll', dance_sway: 'dance_sway', dance: 'dance',
   jump: 'jump', squat: 'squat', balance: 'balance', turn_around: 'turn_around', sit: 'sit',
-  point_right: 'point_right', point_left: 'point_left', compare: 'compare', explain: 'explain',
+  point_right: 'point_right', point_left: 'point_left', compare: 'compare', explain: 'explain', adjust_outfit: 'adjust_outfit',
 };

@@ -73,7 +73,7 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
   const { onFail, onReady, staged } = props; const ring = useRef({ x: 0, k: 1 }); const winterLook = useRef<import('../winter/winter3d').WinterLook | null>(null);
   const orbitRef = useRef(props.orbit ?? 0); orbitRef.current = props.orbit ?? 0;
 
-  const request = () => { const c = ctx.current; if (!c || c.raf) return; c.raf = requestAnimationFrame(() => { c.raf = 0; c.renderer.render(c.scene, c.camera); }); };
+  const request = () => { const c = ctx.current; if (!c || c.raf) return; c.raf = requestAnimationFrame(() => { c.raf = 0; if (!staging.covered()) c.renderer.render(c.scene, c.camera); }); };
   const glowTo = (g: Glow) => {
     const c = ctx.current; if (!c) return;
     const boost = skin3d(skinRef.current, palRef.current).glow;

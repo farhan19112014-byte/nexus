@@ -83,7 +83,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
     const measure = () => {
       const wide = matchMedia('(min-width: 900px)').matches;
       if (lab) {   // behind his table: the legs are below its edge
-        const h = el.clientHeight; if (wide) { const sit = ship ? 0.03 * h : 0; staging.set({ x: 0.225, top: 0.2 * h + sit, bottom: -0.045 * h - sit }); } else { const b = h * (flying ? 0.8 : 0.36); staging.set({ x: 0.5, top: 0.1 * b, bottom: h - 1.12 * b - (ship ? 0.04 * b : 0) }); } return;
+        const h = el.clientHeight; if (wide) { const sit = ship ? 0.03 * h : 0; staging.set({ x: 0.225, top: 0.2 * h + sit, bottom: -0.045 * h - sit }); } else { const b = h * 0.36; staging.set({ x: 0.5, top: 0.1 * b, bottom: h - 1.12 * b - (ship ? 0.04 * b : 0) }); } return;
       }
       const side = aside && wide;
       const panel = visual && !wide ? document.querySelector('.robot-layout .visual-panel') : null; const at = el.getBoundingClientRect();

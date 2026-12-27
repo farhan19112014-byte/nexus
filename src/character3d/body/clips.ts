@@ -130,6 +130,14 @@ export const CLIPS: Clip[] = [
       hold(1.6, { armL: mirrorArm(PRESENT_LOW), body: [0, 6, 0], head: [0, 2, 0] }), hold(2.4, N())],
   },
   {
+    id: 'adjust_outfit', name: 'Adjust the outfit', kind: 'basic', mask: 'armsHead', duration: 3,
+    doc: 'Straightens his coat: both hands take the lapels and tug twice, then the left hand brushes the chest; he glances down and looks up again.',
+    keys: [k(0, N()), k(0.4, both(ik([-0.3, 0.62, 0.64], [-1, -0.7, -0.1], [-20, 0, 0])), { protract: 0.6, head: [7, 0, 0] }), k(0.7, both(ik([-0.3, 0.44, 0.64], [-1, -0.7, -0.1], [-20, 0, 0])), { protract: 0.6, head: [9, 0, 0] }),
+      k(0.98, both(ik([-0.3, 0.62, 0.64], [-1, -0.7, -0.1], [-20, 0, 0])), { protract: 0.6, head: [6, -5, -3] }), k(1.26, both(ik([-0.3, 0.44, 0.64], [-1, -0.7, -0.1], [-20, 0, 0])), { protract: 0.6, head: [3, 4, 3] }),
+      k(1.5, { armR: ik([-0.68, 0.42, 0.62], [-1, -0.7, -0.1], [-20, 0, 0]), armL: ik([0.3, 0.56, 0.68], [1, -0.7, -0.1], [-20, 0, 0]), protract: 0.6, head: [5, -2, 0] }),
+      k(1.85, { armR: ik([-0.76, 0.32, 0.4], [-0.6, -1, -0.3], [-10, 0, 0]), armL: ik([0.34, 0.62, 0.66], [1, -0.8, -0.1], [-20, 0, 0]), protract: 0.4, head: [6, -6, 0] }), k(2.1, { armR: ik([-0.76, 0.32, 0.4], [-0.6, -1, -0.3], [-10, 0, 0]), armL: ik([0.48, 0.5, 0.66], [1, -0.8, -0.1], [-20, 0, 0]), protract: 0.4, head: [4, -4, 0] }), k(2.45, both(LOWERED), { head: [-2, 2, 2] }), hold(3, N())],
+  },
+  {
     id: 'point_left', name: 'Point left', kind: 'basic', mask: 'full', duration: 2.4,
     doc: 'The same presenter cue toward the viewer\'s left (the robot\'s right arm).',
     keys: [k(0, N()), k(0.45, { armR: PRESENT, body: [0, -12, 0], head: [-2, -18, 0] }),

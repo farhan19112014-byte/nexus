@@ -1007,7 +1007,7 @@ export class Companion {
   private held: [string, BrainResponse['speakingStyle']][] | null = null; private heldFor: ReturnType<typeof setTimeout> | undefined;
   private voice(text: string, style: BrainResponse['speakingStyle']) { if (this.held) this.held.push([text, style]); else this.tts.enqueue(text, style); }
   holdSpeech(on: boolean) {
-    clearTimeout(this.heldFor); if (on) { this.held ??= []; this.heldFor = setTimeout(() => this.holdSpeech(false), 20_000); return; }   // never for ever
+    clearTimeout(this.heldFor); if (on) { this.held ??= []; this.heldFor = setTimeout(() => this.holdSpeech(false), 70_000); return; }   // never for ever
     const q = this.held; this.held = null; if (!q) return; if (!q.length) return; if (!this.settings.voiceOutput) { this.speechDone?.(); return; } for (const [t, s] of q) this.tts.enqueue(t, s); if (this.speechDone && this.sm.state !== 'speaking') this.go('speaking');
   }
   stopSpeaking() { if (this.held) this.held = []; this.tts.stop(); this.engine.cancelTag('speech'); this.engine.setSpeaking(false); }

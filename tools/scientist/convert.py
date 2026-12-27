@@ -5,9 +5,7 @@ for f in sorted(os.listdir(src)):
     n,_=os.path.splitext(f)
     if n=='ship': continue
     im=Image.open(f'{src}/{f}')
-    if n in('ship-back','ship-front'):
-        im=im.convert('RGBA'); a=im.getchannel('A'); im=ImageEnhance.Color(ImageEnhance.Contrast(ImageEnhance.Brightness(im.convert('RGB')).enhance(1.1)).enhance(1.12)).enhance(1.3); im.putalpha(a); im.save(f'{dst}/{n}.webp',quality=86,method=6)
-    elif n in('hull','seat','table','table-m','console','console-m'):
+    if n in('hull','seat','table','table-m','console','console-m'):
         im=im.convert('RGBA'); im.save(f'{dst}/{n}.webp',quality=84,alpha_quality=88,method=6)
     else:
         im=im.convert('RGB'); 

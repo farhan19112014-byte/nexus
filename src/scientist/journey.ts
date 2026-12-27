@@ -1,4 +1,4 @@
-import { FILM, SHOTS, type Shot } from './flight';
+import { lengthOf, type Film } from './cutscene/script';
 /** Where NEXUS the scientist is: in his lab, or in the spaceship at the place a deep dive is about. */
 export const PLACES = ['moon', 'planet', 'ocean', 'cell', 'neurons', 'atoms', 'dna', 'volcano', 'forest', 'temple', 'circuit', 'blackhole', 'sun', 'galaxy', 'earth'] as const;
 export type Place = (typeof PLACES)[number];
@@ -22,22 +22,21 @@ const ABOUT: [RegExp, Place][] = [
 ];
 export const placeFor = (topic: string): Place => ABOUT.find(([r]) => r.test(topic))?.[1] ?? 'galaxy';
 
-export type Phase = 'here' | Shot;
-export interface Journey { at: 'lab' | 'ship'; phase: Phase; place: Place; topic: string }
-const subs = new Set<() => void>(); let now: Journey = { at: 'lab', phase: 'here', place: 'galaxy', topic: '' }; let timers: ReturnType<typeof setTimeout>[] = [];
+/** `film` = the film of the flight is running; `warp` and `landing` = the short way home */
+export type Phase = 'here' | 'film' | 'warp' | 'landing';
+export interface Journey { at: 'lab' | 'ship'; phase: Phase; place: Place; topic: string; film: Film }
+const subs = new Set<() => void>(); let now: Journey = { at: 'lab', phase: 'here', place: 'galaxy', topic: '', film: 'full' }; let timers: ReturnType<typeof setTimeout>[] = [];
 const set = (p: Partial<Journey>) => { now = { ...now, ...p }; subs.forEach((f) => f()); };
 const later = (ms: number, p: Partial<Journey>) => timers.push(setTimeout(() => set(p), ms));
 const stop = () => { timers.forEach(clearTimeout); timers = []; };
-/** plays the film from one of its shots on, then he is there */
-const film = (from: Shot, p: Partial<Journey>) => { set({ ...p, at: 'ship', phase: from }); let t = 0; for (const s of SHOTS.slice(SHOTS.indexOf(from))) { t += FILM[s]; const next = SHOTS[SHOTS.indexOf(s) + 1]; later(t, { phase: next ?? 'here' }); } };
 export const journey = {
   get: () => now, subscribe: (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; },
-  /** into the ship, through space and a storm, to the place the topic belongs to; from place to place without the take-off */
+  /** into the ship, through space and a storm, to the place the topic belongs to; from place to place only the flight. The film itself says when it is over (skip) */
   dive(topic: string, calm = false) {
     stop(); const place = placeFor(topic);
     if (calm) { set({ at: 'ship', phase: 'here', place, topic }); return; }
     if (now.at === 'ship' && place === now.place) { set({ topic, phase: 'here' }); return; }
-    film(now.at === 'ship' ? 'warp' : 'boarding', { topic, place });
+    const film: Film = now.at === 'ship' ? 'short' : 'full'; set({ at: 'ship', phase: 'film', topic, place, film }); later(lengthOf(film) * 1000 + 18_000, { phase: 'here' });   // never stuck in it, whatever happens to the picture
   },
   /** straight to the end of the film */
   skip() { if (now.at === 'ship' && now.phase !== 'here') { stop(); set({ phase: 'here' }); } },
