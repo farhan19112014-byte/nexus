@@ -25,7 +25,8 @@ describe('[A202] Obsidian NEXUS', () => {
     expect(obsidianAllowed('dark', false)).toBe(true); expect(obsidianAllowed('light', false)).toBe(false); expect(obsidianAllowed('dark', true)).toBe(false);
     expect(skin3d('dark', null, true)).toBe(OBSIDIAN_3D); expect(skin3d('dark', null)).toBe(SKIN_3D.dark); expect(Object.keys(OBSIDIAN_3D.materials).sort()).toEqual(Object.keys(SKIN_3D.dark.materials).sort());
   });
-  it('[A202] the armour: whole numbers of faces, nothing broken, few parts', () => {
-    let meshes = 0; for (const p of build(THREE)) p.object.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; meshes++; const a = m.geometry.getAttribute('position'); expect(a.count % 3).toBe(0); for (let i = 0; i < a.array.length; i++) if (!Number.isFinite(a.array[i])) throw new Error(`${m.name}: broken point`); }); expect(meshes).toBeLessThan(50);
+  it('[A202] the armour: nothing broken, few parts, and nothing sticks out like legs or feelers', () => {
+    let meshes = 0; for (const p of build(THREE)) p.object.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; meshes++; const a = m.geometry.getAttribute('position'); for (let i = 0; i < a.array.length; i++) if (!Number.isFinite(a.array[i])) throw new Error(`${m.name}: broken point`); }); expect(meshes).toBeLessThan(70);
+    const names = build(THREE).map((p) => p.object.name).join(' '); expect(names).toMatch(/Cape/); expect(names).not.toMatch(/Wing|Crown/); const helm = new THREE.Box3().setFromObject(build(THREE).find((p) => p.object.name === 'Outfit_Helm')!.object); expect(helm.max.y).toBeLessThan(1.6); expect(helm.max.x).toBeLessThan(1.15);
   });
 });

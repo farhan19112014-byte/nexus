@@ -1,105 +1,65 @@
-/** Obsidian NEXUS (dark mode): an original guardian's armour of black volcanic glass. Large cut plates lie over a body of
- * violet light, which shines through the gaps between them; crystals crown the head and shoulders and float behind his back. */
+/** Obsidian NEXUS (dark mode): an original night knight. Smooth, rounded plates of polished black over a dark suit, broad
+ * layered shoulders, a close helm, a few thin lines of violet light and a long cape lined in violet. Nothing on him sticks out. */
 import type * as T3 from 'three';
 import { TORSO, headAt, type Node, type Piece } from './kit';
 
-type Three = typeof T3; type P3 = [number, number, number]; type P2 = [number, number]; type Surface = (a: number, y: number, lift: number) => P3;
-const sp = (w: number, m: number) => Math.sign(w) * Math.abs(w) ** m; const TAU = Math.PI * 2; const lerp = (a: P2, b: P2, t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-const SHADES: P3[] = [[0.0032, 0.0034, 0.0056], [0.0042, 0.0042, 0.0084], [0.0056, 0.0044, 0.0125]];
-
-/** collects the cut faces of one body part, and the light under them */
-class Stone {
-  pos: number[] = []; col: number[] = []; light: number[] = []; private n: number;
-  constructor(private THREE: Three, seed: number) { this.n = seed; }
-  private rnd() { this.n = (this.n * 1664525 + 1013904223) >>> 0; return this.n / 4294967296; }
-  private tri(a: P3, b: P3, c: P3, s: P3, k: number) { this.pos.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) this.col.push(s[0] * k, s[1] * k, s[2] * k); }
-  /** one cut plate: an outline on a surface, a bevelled rim and a slightly raised middle */
-  plate(f: Surface, outline: P2[], o: { lift?: number; rim?: number; mirror?: boolean } = {}) {
-    const lift = o.lift ?? 0.036, rim = o.rim ?? 0.17; const line = outline.flatMap((p, i) => [p, lerp(p, outline[(i + 1) % outline.length], 0.5)]); const c: P2 = [outline.reduce((s, p) => s + p[0], 0) / outline.length, outline.reduce((s, p) => s + p[1], 0) / outline.length];
-    const shade = SHADES[Math.floor(this.rnd() * SHADES.length)]; const n = line.length;
-    for (const m of o.mirror ? [1, -1] : [1]) {
-      const at = (p: P2, h: number) => f(p[0] * m, p[1], h); const foot = line.map((p) => at(p, 0)), low = line.map((p) => at(p, lift * 0.55)), top = line.map((p) => at(lerp(p, c, rim), lift)), mid = at(c, lift * 1.3);
-      for (let i = 0; i < n; i++) { const j = (i + 1) % n; const T = (a: P3, b: P3, d: P3, k: number) => (m > 0 ? this.tri(a, b, d, shade, k) : this.tri(a, d, b, shade, k)); T(foot[i], foot[j], low[i], 0.7); T(foot[j], low[j], low[i], 0.7); T(low[i], low[j], top[i], 2.1); T(low[j], top[j], top[i], 2.1); T(top[i], top[j], mid, 1 + 0.35 * Math.floor(i / 2) % 2); }
-    }
-    return this;
-  }
-  /** plates round a limb: `n` of them, each drawn down to a point */
-  sleeve(f: Surface, n: number, y0: number, y1: number, turn = 0, o: { lift?: number; point?: number; gap?: number } = {}) {
-    const g = o.gap ?? 0.07, w = TAU / n, tip = o.point ?? 0.22, h = y1 - y0; for (let i = 0; i < n; i++) { const a = turn + i * w; this.plate(f, [[a - w / 2 + g, y0], [a + w / 2 - g, y0], [a + w / 2 - g, y1 - h * tip], [a, y1], [a - w / 2 + g, y1 - h * tip]], o); } return this;
-  }
-  /** a clean six-sided crystal */
-  shard(at: P3, dir: P3, h: number, r: number, flat = 1) {
-    const T = this.THREE; const q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(...dir).normalize()), o = new T.Vector3(...at); const shade = SHADES[Math.floor(this.rnd() * 3)]; const put = (x: number, y: number, z: number) => new T.Vector3(x, y, z).applyQuaternion(q).add(o).toArray() as P3;
-    const ring = (y: number, k: number) => Array.from({ length: 6 }, (_, i) => put(Math.cos((i / 6) * TAU) * r * k, y * h, Math.sin((i / 6) * TAU) * r * k * flat)); const A = ring(0, 0.55), B = ring(0.3, 1), C = ring(0.66, 0.72), tip = put(0, h, 0), foot = put(0, -h * 0.14, 0);
-    for (let i = 0; i < 6; i++) { const j = (i + 1) % 6, k = [1, 2, 1.3, 1, 1.8, 1.2][i]; this.tri(A[i], B[i], A[j], shade, k); this.tri(A[j], B[i], B[j], shade, k); this.tri(B[i], C[i], B[j], shade, k * 1.4); this.tri(B[j], C[i], C[j], shade, k * 1.4); this.tri(C[i], tip, C[j], shade, k * 2); this.tri(foot, A[i], A[j], shade, k); }
-    return this;
-  }
-  /** the body of light under the plates */
-  core(f: Surface, y0: number, y1: number, rows = 8, cols = 32) { const P = (i: number, j: number) => f((j / cols) * TAU, y0 + ((y1 - y0) * i) / rows, 0); for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) this.light.push(...P(i, j), ...P(i, j + 1), ...P(i + 1, j), ...P(i, j + 1), ...P(i + 1, j + 1), ...P(i + 1, j)); return this; }
-  /** a vein of light along a path, thin at its ends */
-  vein(path: P3[], w: number) {
-    const T = this.THREE; for (let i = 0; i + 1 < path.length; i++) {
-      const a = new T.Vector3(...path[i]), b = new T.Vector3(...path[i + 1]), d = b.clone().sub(a), e1 = new T.Vector3(0, 0, 1).cross(d).normalize(), e2 = d.clone().cross(e1).normalize(); const wa = i ? w : w * 0.15, wb = i + 2 === path.length ? w * 0.15 : w;
-      const R = (p: T3.Vector3, k: number, s: number) => p.clone().addScaledVector(e1, Math.cos((s / 4) * TAU) * k).addScaledVector(e2, Math.sin((s / 4) * TAU) * k).toArray() as P3; for (let s = 0; s < 4; s++) this.light.push(...R(a, wa, s), ...R(a, wa, s + 1), ...R(b, wb, s), ...R(a, wa, s + 1), ...R(b, wb, s + 1), ...R(b, wb, s));
-    }
-    return this;
-  }
-  build(name: string, stone: T3.Material, lamp: T3.Material): T3.Group {
-    const T = this.THREE; const g = new T.Group(); g.name = name; const add = (pos: number[], mat: T3.Material, n: string, col?: number[]) => { if (!pos.length) return; const b = new T.BufferGeometry(); b.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); if (col) b.setAttribute('color', new T.Float32BufferAttribute(col, 3)); b.computeVertexNormals(); const m = new T.Mesh(b, mat); m.name = n; g.add(m); };
-    add(this.pos, stone, `${name}_Stone`, this.col); add(this.light, lamp, `${name}_Light`); return g;
-  }
-}
+type Three = typeof T3; type P3 = [number, number, number]; type Surface = (a: number, y: number, lift: number) => P3;
+const sp = (w: number, m: number) => Math.sign(w) * Math.abs(w) ** m; const TAU = Math.PI * 2; const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const ease = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); }; const steps = (n: number, a: number, b: number) => Array.from({ length: n + 1 }, (_, i) => mix(a, b, i / n));
 
 /** round the chest by t: 0 = the middle of the front, 1 = the middle of the back, minus = his right */
 const chestAt: Surface = (t, y, lift) => {
-  const s = sp(Math.max(-0.999, Math.min(0.999, (y - TORSO.cy) / (TORSO.b * 1.03))), 1 / TORSO.e1), r = sp(Math.sqrt(1 - s * s), TORSO.e1) * 1.045 + lift; const u = Math.abs(t); const g = Math.min(1, Math.sin(Math.PI * Math.min(1, u)) ** 0.9); const a = Math.asin(g ** (1 / 0.55)); const k = u > 0.5 ? Math.PI - a : a;
+  const s = sp(Math.max(-0.999, Math.min(0.999, (y - TORSO.cy) / (TORSO.b * 1.03))), 1 / TORSO.e1), r = sp(Math.sqrt(1 - s * s), TORSO.e1) * 1.03 + lift; const u = Math.abs(t); const g = Math.min(1, Math.sin(Math.PI * Math.min(1, u)) ** 0.9); const a = Math.asin(g ** (1 / 0.55)); const k = u > 0.5 ? Math.PI - a : a;
   return [Math.sign(t) * TORSO.a * r * sp(Math.sin(k), 0.55), y, TORSO.c * r * 1.05 * sp(Math.cos(k), 0.55)];
 };
-const limb = (r: (y: number) => number): Surface => (a, y, lift) => { const R = r(y) + lift * 0.62; return [Math.sin(a) * R, y, Math.cos(a) * R]; };
-const headOn: Surface = (a, y, lift) => { const R = headAt(a, y) + 0.008 + lift; return [Math.sin(a) * R, y, Math.cos(a) * R]; };
+const limb = (r: (y: number) => number): Surface => (a, y, lift) => { const R = r(y) + lift; return [Math.sin(a) * R, y, Math.cos(a) * R]; };
+const headOn: Surface = (a, y, lift) => { const R = headAt(a, y) + lift; return [Math.sin(a) * R, y, Math.cos(a) * R]; };
 
 export function build(THREE: Three): Piece[] {
-  const stone = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, metalness: 0, clearcoat: 0.34, clearcoatRoughness: 0.1, specularIntensity: 0.3, side: THREE.DoubleSide });
-  const lamp = new THREE.MeshStandardMaterial({ color: 0x12042a, emissive: 0x7a34ff, emissiveIntensity: 1.35, roughness: 1, side: THREE.DoubleSide }); lamp.toneMapped = false;
-  const out: Piece[] = []; let seed = 7; const S = () => new Stone(THREE, (seed += 13)); const put = (attach: Node, s: Stone, name: string, accessory = false) => out.push({ attach, object: s.build(`Outfit_${name}`, stone, lamp), accessory });
-  // --- chest and back
-  const chest = S(); for (const [y0, y1] of [[0.02, 0.93]]) { const P = (i: number, j: number) => chestAt(-1 + (2 * j) / 48, y0 + ((y1 - y0) * i) / 14, 0); for (let i = 0; i < 14; i++) for (let j = 0; j < 48; j++) chest.light.push(...P(i, j), ...P(i, j + 1), ...P(i + 1, j), ...P(i, j + 1), ...P(i + 1, j + 1), ...P(i + 1, j)); }
-  const both = { mirror: true };
-  chest.plate(chestAt, [[0, 0.9], [0.066, 0.7], [0, 0.35], [-0.066, 0.7]], { lift: 0.075, rim: 0.3 });
-  chest.plate(chestAt, [[0.022, 0.915], [0.2, 0.935], [0.305, 0.75], [0.235, 0.5], [0.03, 0.385], [0.088, 0.7]], { ...both, lift: 0.075, rim: 0.14 });
-  chest.plate(chestAt, [[0.225, 0.925], [0.46, 0.91], [0.475, 0.5], [0.258, 0.49], [0.325, 0.75]], { ...both, lift: 0.05 });
-  chest.plate(chestAt, [[0.03, 0.345], [0.225, 0.462], [0.245, 0.31], [0.098, 0.2]], { ...both, lift: 0.055 }); chest.plate(chestAt, [[0.252, 0.455], [0.475, 0.462], [0.47, 0.24], [0.268, 0.3]], { ...both, lift: 0.045 });
-  chest.plate(chestAt, [[0, 0.315], [0.084, 0.185], [0.058, 0.03], [-0.058, 0.03], [-0.084, 0.185]], { lift: 0.06, rim: 0.24 }); chest.plate(chestAt, [[0.108, 0.17], [0.26, 0.27], [0.47, 0.205], [0.47, 0.03], [0.078, 0.03]], { ...both, lift: 0.045 });
-  chest.plate(chestAt, [[0.492, 0.91], [0.72, 0.92], [0.77, 0.6], [0.492, 0.5]], both); chest.plate(chestAt, [[0.745, 0.92], [0.985, 0.9], [0.985, 0.5], [0.795, 0.585]], both); chest.plate(chestAt, [[0.492, 0.465], [0.77, 0.565], [0.76, 0.04], [0.492, 0.04]], both); chest.plate(chestAt, [[0.795, 0.545], [0.985, 0.46], [0.985, 0.04], [0.785, 0.04]], both);
-  put('Torso', chest, 'Obsidian');
-  // --- a gorget round the neck, and the plates hanging from the waist
-  const gorget = S(); for (let i = 0; i < 8; i++) { const a = 0.8 + (i / 7) * (TAU - 1.6); gorget.shard([Math.sin(a) * 0.36, 0.86, Math.cos(a) * 0.31], [Math.sin(a) * 0.55, 1, Math.cos(a) * 0.55], 0.17, 0.075, 0.42); } put('Torso', gorget, 'Gorget');
-  const hang: Surface = (a, y, lift) => { const k = 1 + 0.42 * (0.06 - y) + lift * 1.7; return [Math.sin(a) * 0.55 * k, y, Math.cos(a) * 0.45 * k]; };
-  const skirt = S(); for (const [a, w, len] of [[0, 0.3, 0.42], [0.68, 0.32, 0.33], [1.42, 0.35, 0.36], [2.2, 0.36, 0.33], [Math.PI, 0.46, 0.36]] as P3[]) skirt.plate(hang, [[a - w, 0.075], [a + w, 0.075], [a + w * 0.9, 0.06 - len * 0.62], [a, 0.05 - len], [a - w * 0.9, 0.06 - len * 0.62]], { mirror: a > 0 && a < 3, lift: 0.05, rim: 0.2 });
-  skirt.vein([hang(0, 0.0, 0.1), hang(0.05, -0.1, 0.1), hang(-0.04, -0.2, 0.098), hang(0, -0.31, 0.09)], 0.008); put('Torso', skirt, 'Tassets');
+  const plate = new THREE.MeshPhysicalMaterial({ color: 0x0c0e16, roughness: 0.52, metalness: 0.1, clearcoat: 0.22, clearcoatRoughness: 0.42, specularIntensity: 0.55, side: THREE.DoubleSide });
+  const suit = new THREE.MeshStandardMaterial({ color: 0x0a0b12, roughness: 0.85, metalness: 0, side: THREE.DoubleSide }); const steel = new THREE.MeshStandardMaterial({ color: 0x9a9fb8, roughness: 0.34, metalness: 0.8 });
+  const lamp = new THREE.MeshStandardMaterial({ color: 0x12042a, emissive: 0x8347ff, emissiveIntensity: 1.5, roughness: 1 }); lamp.toneMapped = false;
+  const cloth = new THREE.MeshStandardMaterial({ color: 0x0b0b13, roughness: 0.95, side: THREE.FrontSide }), lining = new THREE.MeshStandardMaterial({ color: 0x4a22b8, roughness: 0.75, emissive: 0x1c0a55, emissiveIntensity: 0.6, side: THREE.BackSide });
+
+  const sheet = (mat: T3.Material, rows: number, cols: number, f: (r: number, c: number) => P3, name: string) => {
+    const pos: number[] = [], idx: number[] = []; for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) pos.push(...f(i / rows, j / cols));
+    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) { const p = i * (cols + 1) + j, q = p + cols + 1; idx.push(p, p + 1, q, p + 1, q + 1, q); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.name = name; return m;
+  };
+  /** a plate with rolled edges: from a0 to a1 round the body, between the curves lo and hi */
+  const pad = (f: Surface, a0: number, a1: number, lo: (t: number) => number, hi: (t: number) => number, lift: number, name: string, ridge = 0) => sheet(plate, 18, 30, (r, c) => {
+    const roll = (t: number, w: number) => Math.sqrt(1 - (1 - Math.min(1, Math.min(t, 1 - t) / w)) ** 2); const e = Math.min(roll(r, 0.12), roll(c, 0.07)); return f(mix(a0, a1, c), mix(lo(c), hi(c), r), lift * e + ridge * Math.exp(-(((c - 0.5) / 0.09) ** 2)) * e);
+  }, name);
+  const line = (pts: P3[], w: number, name: string, mat: T3.Material = lamp) => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), pts.length * 3, w, 7), mat); m.name = name; return m; };
+  const ball = (mat: T3.Material, r: number, at: P3, scale: P3, name: string) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 36, 24), mat); m.position.set(...at); m.scale.set(...scale); m.name = name; return m; };
+  const out: Piece[] = []; const put = (attach: Node, name: string, ...o: T3.Object3D[]) => { const g = new THREE.Group(); g.name = `Outfit_${name}`; g.add(...o); out.push({ attach, object: g }); };
+  const K = (v: number) => () => v; const arch = (mid: number, side: number) => (c: number) => mix(side, mid, Math.cos((c - 0.5) * Math.PI) ** 1.4);
+
+  // --- breastplate, three bands over the belly, back plate; two lines of light run from the shoulders to the middle
+  const vee = (s: number): P3[] => steps(14, 0, 1).map((t) => chestAt(s * mix(0.27, 0, t ** 0.85), mix(0.79, 0.52, t), 0.09 + 0.014 * t));
+  put('Torso', 'Obsidian', sheet(suit, 24, 72, (r, c) => chestAt(mix(-1, 1, c), mix(0, 0.945, r), 0), 'Outfit_Suit'),
+    pad(chestAt, -0.47, 0.47, arch(0.35, 0.47), K(0.94), 0.085, 'Outfit_Breastplate', 0.016), pad(chestAt, 0.51, 1, K(0.12), K(0.93), 0.06, 'Outfit_BackL'), pad(chestAt, -1, -0.51, K(0.12), K(0.93), 0.06, 'Outfit_BackR'),
+    pad(chestAt, -0.46, 0.46, K(0.06), arch(0.36, 0.48), 0.045, 'Outfit_Belly'), line(steps(40, 0.03, 0.97).map((c) => chestAt(mix(-0.47, 0.47, c), arch(0.35, 0.47)(c) + 0.022, 0.078)), 0.011, 'Outfit_BreastTrim', steel), line([...vee(1), ...vee(-1).reverse().slice(1)], 0.0105, 'Outfit_ChestLine'));
+  // --- belt and rounded hip plates
+  const hang: Surface = (a, y, lift) => { const k = 1 + 0.36 * (0.06 - y); return [Math.sin(a) * (0.545 * k + lift), y, Math.cos(a) * (0.45 * k + lift)]; }; const round = (y0: number) => (c: number) => y0 + 0.11 * Math.abs(2 * c - 1) ** 3;
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(1, 0.055, 14, 72), steel); belt.rotation.x = Math.PI / 2; belt.scale.set(0.575, 0.478, 0.7); belt.position.y = 0.035; belt.name = 'Outfit_Belt';
+  put('Torso', 'Hips', belt, ...([[0.16, 0.86, -0.31], [0.9, 1.75, -0.34], [1.8, 2.72, -0.31]] as P3[]).flatMap(([a, b, y]) => [pad(hang, a, b, round(y), K(0.03), 0.045, 'Outfit_Hip'), pad(hang, -b, -a, round(y), K(0.03), 0.045, 'Outfit_Hip')]));
+  // --- a low collar, and the cape that hangs from it
+  const folds = (c: number, r: number) => Math.cos((c - 0.5) * 21) * 0.05 * r; const cape = (r: number, c: number): P3 => { const x = 2 * c - 1; const w = mix(0.6, 1.02, ease(r) * 0.55 + r * 0.45); return [x * w, mix(0.88, -0.98, r) + 0.05 * x * x * r, mix(-0.53, -0.78, r) + folds(c, r) + (0.3 - 0.1 * r) * x * x]; };
+  put('Torso', 'Cape', sheet(cloth, 40, 90, cape, 'Outfit_CapeBack'), sheet(lining, 40, 90, cape, 'Outfit_CapeLining'), line(steps(60, 0, 1).map((c) => cape(1, c)), 0.011, 'Outfit_CapeHem', steel));
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.052, 14, 56), plate); collar.rotation.x = Math.PI / 2; collar.scale.z = 1.2; collar.position.y = 0.93; collar.name = 'Outfit_CollarRing'; put('Torso', 'Collar', collar);
   for (const [side, k] of [['L', 1], ['R', -1]] as const) {
-    // shoulders: three plates over each other and two crystals
-    const sh = S(); const dome = (cx: number, R: number): Surface => (a, y, lift) => { const r = R + lift; const v = y * Math.PI; return [k * (cx + Math.cos(a) * Math.sin(v) * r * 1.12), 0.78 + Math.cos(v) * r, Math.sin(a) * Math.sin(v) * r]; };
-    for (const [cx, R, y0, y1] of [[0.6, 0.2, 0.02, 0.36], [0.62, 0.185, 0.3, 0.62]]) for (const [a0, a1] of [[-1.5, -0.5], [-0.46, 0.46], [0.5, 1.5]]) sh.plate(dome(cx, R), [[a0, y0 + 0.02], [a1, y0 + 0.02], [a1, y1 - 0.05], [(a0 + a1) / 2, y1 + 0.03], [a0, y1 - 0.05]], { lift: 0.045 });
-    sh.shard([k * 0.7, 0.88, -0.02], [k, 0.34, -0.1], 0.46, 0.085, 0.75).shard([k * 0.69, 0.8, 0.09], [k, 0.02, 0.32], 0.32, 0.065, 0.75).shard([k * 0.69, 0.8, -0.13], [k, 0.05, -0.45], 0.34, 0.068, 0.75); sh.vein([[k * 0.86, 0.945, 0.045], [k * 0.94, 0.985, 0.04], [k * 1.01, 0.99, 0.028], [k * 1.08, 1.025, 0.012]], 0.008); put('Torso', sh, `Pauldron_${side}`);
-    const up = limb(() => 0.148); put(`Arm_${side}`, S().core(up, 0.04, -0.4, 4, 20).sleeve(up, 4, 0.02, -0.38, Math.PI / 4, { lift: 0.05 }), `UpperArm_${side}`);
-    const low = limb((y) => 0.146 + 0.05 * Math.max(0, Math.min(1, (0.06 - y) / 0.32))); put(`Forearm_${side}`, S().core(low, 0.09, -0.27, 4, 20).sleeve(low, 4, 0.08, -0.26, Math.PI / 4, { lift: 0.055, point: 0.12 }).shard([k * 0.17, -0.2, -0.02], [k * 0.5, 1, -0.25], 0.36, 0.055, 0.5), `Gauntlet_${side}`);
-    const ball: Surface = (a, y, lift) => { const v = y * Math.PI, r = 0.156 + lift; return [Math.sin(a) * Math.sin(v) * r, -0.03 + Math.cos(v) * r, Math.cos(a) * Math.sin(v) * r]; };
-    put(`Hand_${side}`, S().core(ball, 0.02, 0.98, 10, 20).sleeve(ball, 5, 0.1, 0.56, 0, { lift: 0.026, gap: 0.05 }).sleeve(ball, 5, 0.5, 0.96, TAU / 10, { lift: 0.026, gap: 0.05 }).shard([k * 0.13, 0.0, 0.05], [k * -0.5, 1, 0.1], 0.16, 0.06), `Fist_${side}`);
-    const th = limb((y) => 0.198 - 0.012 * y); put(`Leg_${side}`, S().core(th, 0.02, -0.56, 5, 22).sleeve(th, 4, 0.02, -0.34, Math.PI / 4, { lift: 0.05 }).sleeve(th, 4, -0.3, -0.58, 0, { lift: 0.045 }), `Thigh_${side}`);
-    const cal = limb((y) => 0.186 + 0.045 * Math.max(0, Math.min(1, -y / 0.42))); put(`Shin_${side}`, S().core(cal, 0.06, -0.44, 5, 22).sleeve(cal, 4, 0.05, -0.43, Math.PI / 4, { lift: 0.05, point: 0.12 }).plate(cal, [[-0.42, 0.02], [0, 0.17], [0.42, 0.02], [0.3, -0.2], [0, -0.36], [-0.3, -0.2]], { lift: 0.12, rim: 0.3 }), `Greave_${side}`);
-    // crystals that float behind him, like wings
-    const wing = S(); for (const [x, y, dx, dy, h, r] of [[0.86, 0.72, 0.78, 0.6, 0.78, 0.12], [0.95, 0.38, 1, 0.1, 0.64, 0.1], [0.9, 0.08, 0.85, -0.42, 0.48, 0.085]]) { wing.shard([k * x, y, -0.42], [k * dx, dy, -0.1], h, r, 0.42); const L = Math.hypot(dx, dy); const q = (t: number, o: number): P3 => [k * (x + (dx / L) * h * t - (dy / L) * o), y + (dy / L) * h * t + (dx / L) * o, -0.42 + r * 0.46 - 0.06 * t]; wing.vein([q(0.06, 0), q(0.26, 0.012), q(0.44, -0.01), q(0.66, 0.006), q(0.82, 0)], 0.0085); } put('Torso', wing, `Wing_${side}`, true);
+    // shoulders: two broad rounded plates
+    const dome = (cx: number, cy: number, R: number): Surface => (a, v, lift) => { const r = R + lift; return [k * (cx + Math.cos(a) * Math.sin(v) * r * 1.16), cy + Math.cos(v) * r * 0.94, Math.sin(a) * Math.sin(v) * r * 1.12]; }; const D = [dome(0.62, 0.715, 0.235), dome(0.61, 0.76, 0.25), dome(0.61, 0.76, 0.265)];
+    put('Torso', `Shoulder_${side}`, pad(D[0], -1.8, 1.8, K(0.8), K(1.62), 0.03, 'Outfit_Shoulder0'), pad(D[2], -2.1, 2.1, K(0.02), K(1.28), 0.05, 'Outfit_Shoulder1'), line(steps(30, -1.9, 1.9).map((a) => D[2](a, 1.235, 0.042)), 0.011, 'Outfit_ShoulderTrim', steel));
+    const up = limb(K(0.146)); put(`Arm_${side}`, `UpperArm_${side}`, sheet(suit, 6, 32, (r, c) => up(c * TAU, mix(-0.44, 0.06, r), 0), 'Outfit_Sleeve'), pad(up, k * 1.57 - 1.35, k * 1.57 + 1.35, K(-0.36), K(-0.06), 0.028, 'Outfit_ArmPlate'));
+    const low = limb((y) => 0.146 + 0.04 * ease((0.08 - y) / 0.3)); put(`Forearm_${side}`, `Gauntlet_${side}`, sheet(suit, 6, 32, (r, c) => low(c * TAU, mix(-0.2, 0.1, r), 0), 'Outfit_Elbow'), pad(low, 0.001, TAU - 0.001, K(-0.25), K(0.05), 0.03, 'Outfit_GauntletPlate'), line(steps(36, 0, 1).map((c) => low(c * TAU, -0.225, 0.03)), 0.01, 'Outfit_GauntletTrim', steel));
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.1, 6, 18), plate); thumb.position.set(k * 0.1, 0.06, 0.05); thumb.rotation.z = k * 0.6; thumb.name = 'Outfit_Thumb'; put(`Hand_${side}`, `Glove_${side}`, ball(plate, 0.16, [0, -0.03, 0], [1, 1, 1], 'Outfit_Fist'), thumb);
+    const th = limb(K(0.2)); put(`Leg_${side}`, `Thigh_${side}`, sheet(suit, 6, 32, (r, c) => th(c * TAU, mix(-0.58, 0.02, r), 0), 'Outfit_Trouser'), pad(th, k * 0.4 - 1.5, k * 0.4 + 1.5, round(-0.54), K(-0.02), 0.03, 'Outfit_ThighPlate'));
+    const cal = limb((y) => 0.188 + 0.03 * ease(-y / 0.4)); put(`Shin_${side}`, `Greave_${side}`, sheet(suit, 6, 32, (r, c) => cal(c * TAU, mix(-0.44, 0.08, r), 0), 'Outfit_Calf'), pad(cal, -Math.PI, Math.PI, K(-0.44), K(0.07), 0.03, 'Outfit_GreavePlate'), pad(cal, -0.75, 0.75, (c) => -0.13 + 0.16 * (2 * c - 1) ** 2, (c) => 0.15 - 0.08 * (2 * c - 1) ** 2, 0.065, 'Outfit_Knee'), line(steps(36, 0, 1).map((c) => cal(c * TAU, -0.415, 0.03)), 0.01, 'Outfit_GreaveTrim', steel));
   }
-  // --- the helm: a brow of plates, plates over the back of the head, a crown of crystals, blades by the ears
-  const helm = S(); const H = { lift: 0.05, rim: 0.2 }; const B = { ...H, mirror: true };
-  helm.plate(headOn, [[0, 1.44], [0.2, 1.4], [0.13, 1.25], [0, 1.2], [-0.13, 1.25], [-0.2, 1.4]], { lift: 0.075, rim: 0.28 }); helm.plate(headOn, [[0.24, 1.41], [0.55, 1.4], [0.56, 1.24], [0.16, 1.25]], B); helm.plate(headOn, [[0.59, 1.4], [0.98, 1.38], [1.04, 1.12], [0.72, 0.98], [0.6, 1.24]], B);
-  helm.plate(headOn, [[1.05, 1.38], [1.75, 1.38], [1.72, 1.14], [1.1, 1.12]], B); helm.plate(headOn, [[1.82, 1.38], [2.5, 1.38], [2.55, 0.95], [1.8, 1.1]], B); helm.plate(headOn, [[2.57, 1.38], [3.1, 1.38], [3.1, 0.86], [2.62, 0.93]], B);
-  for (const s of [1, -1]) {
-    for (const [x, y, z, dx, dz, h, r] of [[0.2, 1.44, 0.3, 0.12, -0.3, 0.52, 0.1], [0.45, 1.42, 0.24, 0.32, -0.34, 0.42, 0.092], [0.69, 1.35, 0.16, 0.58, -0.38, 0.33, 0.082]]) helm.shard([s * x, y, z], [s * dx, 1, dz], h, r, 0.62);
-    helm.vein([[s * 0.215, 1.5, 0.348], [s * 0.225, 1.6, 0.325], [s * 0.235, 1.68, 0.3], [s * 0.25, 1.78, 0.245]], 0.008);
-    for (const [dy, dz, h] of [[0.75, -0.7, 0.44], [0, -1, 0.36], [-0.7, -0.75, 0.3]]) helm.shard([s * 1.12, 0.74 + dy * 0.14, -0.06 + dz * 0.08], [s * 0.3, dy, dz], h, 0.08, 0.42);
-  }
-  put('Head', helm, 'Helm');
+  // --- the helm: one smooth shell round the head, open over the face, with a line of light along its brow
+  const brow = (a: number) => { const u = Math.abs(a); return u < 1.0 ? 1.25 : mix(1.25, 1.06, ease((u - 1.0) / 0.22)) - 0.24 * ease((u - 1.75) / 0.9); };
+  put('Head', 'Helm', sheet(plate, 20, 120, (r, c) => { const a = mix(-Math.PI, Math.PI, c), y = mix(brow(a), 1.5, r); const e = Math.sqrt(1 - (1 - Math.min(1, Math.min(r / 0.2, (1 - r) / 0.45))) ** 2); return headOn(a, y, -0.004 + 0.052 * e); }, 'Outfit_HelmShell'), line(steps(60, -1.75, 1.75).map((a) => headOn(a, brow(a) + 0.03, 0.043)), 0.011, 'Outfit_BrowTrim', steel));
   return out;
 }
