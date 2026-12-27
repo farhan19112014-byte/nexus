@@ -10,6 +10,7 @@ import { qeulerDeg, slerp, smooth, type Q, type V3 } from '../../character3d/bod
 import { restPose, type ChannelValues } from '../../../shared/channels';
 import type { Palette } from '../../theme/palette';
 import { makeSkirt, type Around } from './cloth';
+import { bake } from './bake';
 
 type Three = typeof T3;
 /** a hand: where the palm is (from the hips, x = his left, z = forward), where the elbow points and how the wrist turns — or plain angles */
@@ -90,6 +91,7 @@ export function makeActor(THREE: Three, model: T3.Group, skin: 'dark' | 'light',
     const nose = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.1, 4, 12), brass); nose.rotation.z = Math.PI / 2; nose.position.set(0, 0.84, 0.86); down.add(nose);
     const n = 70, pos: number[] = [], idx: number[] = []; for (let i = 0; i <= n; i++) { const a = 0.72 + ((Math.PI * 2 - 1.44) * i) / n; for (const h of [-0.07, 0.07]) { const y = 0.82 + h, R = headAt(a, y) + 0.035; pos.push(Math.sin(a) * R, y, Math.cos(a) * R); } if (i < n) idx.push(2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 3); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const band = rubber.clone(); band.side = THREE.DoubleSide; down.add(new THREE.Mesh(g, band)); }
   model.traverse((o) => { if ((o as T3.Mesh).isMesh) { o.castShadow = !/Eye|Mouth|Brow|Pupil|Cheek|Lens|LED|Trim/.test(o.name); o.frustumCulled = false; } });
+  { const leave = [get('Face'), get('Outfit_Scientist')], inside = (o: T3.Object3D) => { for (let p: T3.Object3D | null = o; p; p = p.parent) if (leave.includes(p)) return true; return false; }; const limbs = [...RIG_NODES.map(get), down, ...(gog ? [gog as T3.Object3D] : [])].filter((o) => !inside(o)); bake(THREE, model, limbs, leave); }   // one shape per limb and material
   const skirt = makeSkirt(THREE, get('Outfit_Scientist'), { legs: (['L', 'R'] as const).map((s) => [get(`Leg_${s}`), get(`Shin_${s}`), get(`Foot_${s}`)]) });
   const set = (n: string, q: Q) => get(n).quaternion.set(...q); const rad = Math.PI / 180; const nodes = { al: ['Arm_L', 'Forearm_L', 'Hand_L'], ar: ['Arm_R', 'Forearm_R', 'Hand_R'] };
   const up = new THREE.Vector3(), side = new THREE.Vector3(), pt = new THREE.Vector3();
