@@ -85,7 +85,10 @@ export function Whiteboard({ m, asked, at }: { m: UIMessage | null; asked?: stri
   // a full board is written a little smaller, so that all of it can be seen
   const chalk = useRef<HTMLDivElement>(null); const [size, setSize] = useState(0);
   useEffect(() => { const el = body.current; if (!el || typeof ResizeObserver !== 'function') return; const ro = new ResizeObserver(() => setSize(el.clientHeight * 1e4 + el.clientWidth)); ro.observe(el); return () => ro.disconnect(); }, []);
-  useLayoutEffect(() => { const el = body.current, c = chalk.current; if (!el || !c) return; for (let k = 1; k > 0.67; k -= 0.05) { c.style.setProperty('--fit', k.toFixed(2)); if (el.scrollHeight <= el.clientHeight + 1) break; } }, [text.length, page, showV, size, live, here.length, m?.id]);
+  useLayoutEffect(() => { const el = body.current, c = chalk.current; if (!el || !c) return; const roomy = el.clientWidth > 620 && c.querySelectorAll('.c-sec').length > 1;
+    // first as it is, then in two columns (a wide board has the space), and only then in smaller writing
+    const tries: [boolean, number][] = [[false, 1], [false, 0.95], ...(roomy ? [1, 0.95, 0.9, 0.85].map((k): [boolean, number] => [true, k]) : []), ...[0.9, 0.85, 0.8, 0.75, 0.7].map((k): [boolean, number] => [roomy, k])];
+    for (const [two, k] of tries) { c.classList.toggle('two', two); c.style.setProperty('--fit', k.toFixed(2)); if (el.scrollHeight <= el.clientHeight + 1) break; } }, [text.length, page, showV, size, live, here.length, m?.id]);
   // long boards scroll along with the pen
   useEffect(() => { const el = body.current; if (!el || turned !== null || pen >= 1e9) return; const w = el.querySelectorAll('.cw.on'); const last = w[w.length - 1]; if (!last) return; const r = last.getBoundingClientRect(), q = el.getBoundingClientRect(); if (r.bottom > q.bottom - 24) el.scrollBy({ top: r.bottom - q.bottom + 90, behavior: calm ? 'auto' : 'smooth' }); }, [pen, turned, calm]);
   useEffect(() => { body.current?.scrollTo({ top: 0 }); }, [page, m?.id]);
@@ -94,6 +97,15 @@ export function Whiteboard({ m, asked, at }: { m: UIMessage | null; asked?: stri
   const status = away ? null : live && !total ? (m?.stage === 'researching' ? 'Looking it up…' : 'Thinking…') : null;
   // the drawing goes under the title and the opening line
   const spot = P ? (P.blocks.findIndex((b) => b.k !== 'title' && b.k !== 'p') + P.blocks.length + 1) % (P.blocks.length + 1) : 0; const drawing = showV && v.request.kind === 'diagram' ? <Drawing key={v.id} diagram={v.request.diagram} /> : null;
+  const sections = useMemo(() => { const out: Block[][] = []; for (const b of P?.blocks.slice(spot) ?? []) { if (b.k === 'head' || !out.length) out.push([]); out[out.length - 1].push(b); } return out; }, [P, spot]);
+  // the chalk in his hand is where the last word was written
+  const stick = useRef<HTMLSpanElement>(null); const busy = writing && !away && !calm && pen > 0 && pen < total && turned === null;
+  useLayoutEffect(() => {
+    const el = stick.current, f = body.current; if (!el || !f || !busy) return; const w = f.querySelectorAll('.cw.on'); const last = w[w.length - 1]; if (!last) return;
+    const r = last.getBoundingClientRect(), q = f.parentElement!.getBoundingClientRect(); el.style.transform = `translate(${(r.right - q.left).toFixed(0)}px, ${(Math.min(r.bottom, q.bottom - 8) - q.top - r.height * 0.42).toFixed(0)}px)`;
+  }, [pen, busy]);
+  // a new board in a deep dive: he turns to it and points
+  const seen = useRef(page); useEffect(() => { if (seen.current === page) return; seen.current = page; if (page > 0 && writing && !calm && turned === null) void companion.playSkill('point_right'); }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className={`sci-board${away ? ' away' : ''}`} ref={box} role="region" aria-label="Whiteboard" data-testid="whiteboard" data-writing={writing && !away ? '1' : '0'} data-page={page + 1}>
       <div className="sb-face">
@@ -102,13 +114,16 @@ export function Whiteboard({ m, asked, at }: { m: UIMessage | null; asked?: stri
             {asked && <p className="c-asked"><span className="sr-only">You asked: </span>{asked}</p>}
             {showV && v.request.kind === 'image' && v.image && <figure className="c-draw image" key={v.id}><img src={v.image.url} alt={v.request.caption || v.image.title} referrerPolicy="no-referrer" /><figcaption>{v.request.caption || v.image.title}<small><a href={v.image.fileUrl} target="_blank" rel="noopener noreferrer">{v.image.author !== 'Unknown' ? v.image.author : 'Author unknown'}, {v.image.license}</a></small></figcaption></figure>}
             {status && <p className="c-status" role="status">{status}</p>}
-            {P?.blocks.map((b, i) => <Fragment key={b.from}>{i === spot && drawing}<Line b={b} pen={pen} refs={refs} /></Fragment>)}{P && spot >= P.blocks.length && drawing}
+            {P?.blocks.slice(0, spot).map((b) => <Line key={b.from} b={b} pen={pen} refs={refs} />)}{drawing}
+            <div className="c-cols">{sections.map((sec) => <section className="c-sec" key={sec[0].from}>{sec.map((b) => <Line key={b.from} b={b} pen={pen} refs={refs} />)}</section>)}</div>
             {!live && total > 0 && <References list={here} refs={refs} none={llm && !list.length && page === pages.length - 1} on={!!P && pen >= P.to} />}
           </>}
         </div></div>
+        {busy && <span className="sb-stick" ref={stick} aria-hidden><i /></span>}
+        <i className="sb-shine" aria-hidden />
       </div>
       <div className="sb-tray">
-        <i className="ch ch1" aria-hidden /><i className="ch ch2" aria-hidden /><i className="ch ch3" aria-hidden />
+        <i className="ch ch1" aria-hidden /><i className="ch ch2" aria-hidden /><i className="ch ch3" aria-hidden /><i className="sb-duster" aria-hidden />
         {pages.length > 1 && <span className="sb-pages"><button type="button" aria-label="Previous board" disabled={page === 0} onClick={() => setTurned(page - 1)}>‹</button><span aria-live="polite"><i>Board </i>{page + 1} of {pages.length}</span><button type="button" aria-label="Next board" disabled={page >= pages.length - 1} onClick={() => setTurned(page + 1)}>›</button></span>}
         <span className="sb-acts">
           {m && !done && total > 0 && !away && <button type="button" onClick={() => setPen(1e9)}>Write it all</button>}
