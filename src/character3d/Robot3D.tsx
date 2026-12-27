@@ -326,8 +326,8 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
       for (const [name, col] of Object.entries(k.materials)) { const m = c.mats[name]; if (!m) continue; m.color.set(col.color); if (col.emissive) m.emissive.set(col.emissive); }
       for (const s of ['L', 'R']) c.mats[`NX_Lid_${s}`]?.color.set(k.materials.NX_Screen.color);
       c.renderer.toneMappingExposure = k.exposure;
-      // dark theme: the face and light strips are screens — keep their colour instead of letting tone mapping wash it out
-      for (const n of ['NX_Eye', 'NX_Pupil', 'NX_Mouth', 'NX_Brow', 'NX_Trim', 'NX_Core', 'NX_LED_Blue', 'NX_Spark', 'NX_Forehead', 'NX_Cheek']) { const m = c.mats[n]; if (!m) continue; m.roughness = 1; if (m.toneMapped !== (skin === 'light')) { m.toneMapped = skin === 'light'; m.needsUpdate = true; } }   // matte: no white glare on the LEDs
+      // the face and light strips are screens — keep their colour instead of letting tone mapping wash it out
+      for (const n of ['NX_Eye', 'NX_Pupil', 'NX_Mouth', 'NX_Brow', 'NX_Trim', 'NX_Core', 'NX_LED_Blue', 'NX_Spark', 'NX_Forehead', 'NX_Cheek']) { const m = c.mats[n]; if (!m) continue; m.roughness = 1; if (m.toneMapped) { m.toneMapped = false; m.needsUpdate = true; } }   // matte: no white glare on the LEDs
       c.dirty = true; if (pending.current.v) { glowTo(applyChannels(c.rig, c.rest, pending.current.v)); clipLids(); }
       indicate(pending.current.ind);
     }, 30);

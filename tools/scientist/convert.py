@@ -9,7 +9,7 @@ for f in sorted(os.listdir(src)):
         im=im.convert('RGBA'); im.save(f'{dst}/{n}.webp',quality=84,alpha_quality=88,method=6)
     else:
         im=im.convert('RGB'); 
-        if n=='lab-day': im=ImageEnhance.Brightness(im).enhance(1.06)
+        if n=='lab-day': im=ImageEnhance.Color(ImageEnhance.Brightness(im).enhance(1.16)).enhance(1.32)
         if n.startswith('lab'): im=im.filter(ImageFilter.GaussianBlur(im.width/900))   # out of focus behind him
         if im.width>1600: im=im.resize((1600,round(im.height*1600/im.width)),Image.LANCZOS)
         im.save(f'{dst}/{n}.jpg',quality=80,optimize=True,progressive=True)
