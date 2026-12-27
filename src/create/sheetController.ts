@@ -6,7 +6,7 @@
 import { BookSchema, bookToDoc, bookFileName, bookIssues, parseDelimited, parseSheetCommand, sheetCsv, sheetFromRows, isSheetRequest,
   type Book, type BookStyle, type Cell, type Column, type Rule, type Sheet, type SheetBrief, type SheetChart } from '../../shared/sheetBook';
 import { newId } from '../../shared/deck';
-import { nextLook, parseLook } from '../../shared/look';
+import { nextLook, parseLook, withoutMode } from '../../shared/look';
 import { missingFont } from './deckController';
 import { saveBlob, studioPost, StudioError, type Extracted } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
@@ -189,7 +189,7 @@ export class SheetController {
 
   setStyle(p: Partial<BookStyle>) { this.edit((b) => ({ ...b, style: { ...b.style, ...p } })); }
   async restyle(text: string): Promise<boolean> {
-    const c = parseLook(text); const b = this.s.book; if (!b || !c) return false;
+    const c = withoutMode(parseLook(text)); const b = this.s.book; if (!b || !c) return false;
     const font = await missingFont(c.look); if (font) { this.set({ error: `I couldn't find a font called “${font}”. Try its exact name from fonts.google.com.` }); return true; }
     const l = c.shuffle ? nextLook(b.style?.head ?? '0B1433').look : c.look; const p: Partial<BookStyle> = {};
     if (c.whole || c.shuffle) { p.head = l.cover; p.accent = l.accent; if (l.page && l.page !== 'FFFFFF') p.paper = l.page; else if (b.style?.paper) p.paper = 'FFFFFF'; }

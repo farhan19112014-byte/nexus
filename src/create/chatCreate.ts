@@ -20,6 +20,7 @@ import { mediaCtl, type MediaData } from './mediaController';
 import { creations } from './store';
 import { UNDO, usesConversation, wantsOutline, type Route } from './chatIntent';
 import { asksForDesign } from '../../shared/free';
+import { nextStyle } from '../../shared/deckStyle';
 
 export type ChatFormat = 'pdf' | 'pptx' | 'docx' | 'xlsx' | 'csv' | 'png' | 'svg';
 export const CONTROLLERS = { deck: deckCtl, document: docCtl, sheet: sheetCtl, design: designCtl, media: mediaCtl } as const;
@@ -253,7 +254,7 @@ class ChatCreate {
     await deckCtl.makeSlides(); this.check('deck');
     const fixed = await this.fillBlocked();
     const d = deckCtl.s.deck; if (!d) throw new Error('The slides were not written.');
-    return this.ready(c, `Your ${d.slides.length}-slide presentation “${d.title}” is ready as a PDF.${extra}${fixed ? ` ${fixed} needed figures you haven't given me, so I used points instead of a chart.` : ''} Tell me anything you want changed.`);
+    return this.ready(c, `Your ${d.slides.length}-slide presentation “${d.title}” is ready as a PDF.${extra}${fixed ? ` ${fixed} needed figures you haven't given me, so I used points instead of a chart.` : ''} Pick another style below, or tell me anything you want changed.`);
   }
   /** slides that still wait for data or a picture would block the PDF: they become points */
   private async fillBlocked(): Promise<string> {
@@ -272,9 +273,9 @@ class ChatCreate {
     const lk = deck ? parseLook(text) : null;
     if (lk) {
       // colours and fonts are kept for the slides; the outline stays as it is
-      const now = LookSchema.safeParse(c.look).data ?? {}; const n = lk.shuffle ? nextLook((now.cover ?? lookForTopic(c.request).cover)!) : null;
+      const now = LookSchema.safeParse(c.look).data ?? {}; const n = lk.shuffle && !lk.nextStyle ? nextLook((now.cover ?? lookForTopic(c.request).cover)!) : null;
       const say = `${n ? `Okay, I'll use the ${n.name} colours.` : `Got it: ${lk.say.charAt(0).toLowerCase()}${lk.say.slice(1)}`} You'll see it once the slides are made. Say **yes** when the outline is right.`;
-      this.reply(say, user, { ...c, look: { ...now, ...(n?.look ?? lk.look) } }); this.speak(say); return;
+      this.reply(say, user, { ...c, look: { ...now, ...(n?.look ?? lk.look), ...(lk.nextStyle ? { style: nextStyle(now.style ?? '3d') } : {}) } }); this.speak(say); return;
     }
     await this.run('Changing the outline…', c, user, async () => {
       this.openOutline(c);

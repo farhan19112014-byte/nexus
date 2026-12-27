@@ -381,3 +381,14 @@
 .cs-paper[style*="color:"] :is(h3, h4, .cs-paper-sub, .cs-paper-meta), .cs-paper[style*="background"] :is(h3, h4) { color: inherit; }
 .cc-paper :is(h1, h2, h3, h4) { color: var(--doc-accent) !important; }
 .cs-paper :is(h1, h2, h3, h4) { font-family: inherit; }
+
+/* the modes of a presentation */
+.lk-modes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.lk-modes .lk-mode { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 4px 13px 4px 6px; border-radius: 999px; font-size: 13px; }
+.lk-modes .lk-mode[aria-pressed="true"] { border-color: var(--c-cyan); box-shadow: 0 0 0 1px var(--c-cyan) inset; font-weight: 600; }
+.lk-mode i { width: 22px; height: 22px; border-radius: 50%; flex: none; }
+.m-3d i { background: radial-gradient(circle at 34% 28%, #ffd3e6, #ff4f9a 45%, #a3125a); }
+.m-pop i { background: #ffc93c; border: 2px solid #15131f; border-radius: 6px; box-shadow: 2px 2px 0 #15131f; width: 18px; height: 18px; margin: 0 2px; }
+.m-gradient i { background: linear-gradient(135deg, #f0347f, #ff9a3c); }
+.m-neon i { background: #0b0a24; border: 2px solid #18e7ff; box-shadow: 0 0 6px #ff2bd6, inset 0 0 5px #ff2bd6; }
+.m-classic i { background: linear-gradient(90deg, #0b1433 50%, #fff 50%); border: 1px solid #9aa3b8; }

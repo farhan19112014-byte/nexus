@@ -3,7 +3,9 @@
  * .pdf, both drawn from the same layout primitives the browser previews (shared/deckLayout.ts).
  * Built in memory and returned as bytes; nothing is stored on the server.
  */
-import { unzipSync, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { artPng } from './art';
+import type { Gradient, Shadow } from '../../shared/deckLayout';
 import type { Deck } from '../../shared/deck';
 import { themeFor, slideTexts } from '../../shared/deck';
 import { expandChart, layoutSlide, SLIDE_H, SLIDE_W, type Prim } from '../../shared/deckLayout';
@@ -28,10 +30,21 @@ export async function deckToPptx(deck: Deck): Promise<Buffer> {
   return stripZipFolders(Buffer.from(await p.write({ outputType: 'nodebuffer' }) as ArrayBuffer));
 }
 
+/** pptxgenjs has no gradients: such shapes carry theirs in their name, and it is written into the file here */
+const gradName = (g: Gradient) => `Shape nxg_${g.a}_${g.b}_${g.ball ? 'ball' : Math.round((((g.ang ?? 0) % 360) + 360) % 360)}`;
+function gradients(xml: string): string {
+  return xml.replace(/<p:sp>(?:(?!<\/p:sp>)[\s\S])*?name="Shape nxg_[\s\S]*?<\/p:sp>/g, (sp) => {
+    const m = /name="Shape nxg_([0-9A-F]{6})_([0-9A-F]{6})_(ball|\d+)"/.exec(sp); if (!m) return sp; const mid = /<a:solidFill><a:srgbClr val="([0-9A-Fa-f]{6})"/.exec(sp)?.[1] ?? m[1];
+    const stop = (pos: number, c: string) => `<a:gs pos="${pos}"><a:srgbClr val="${c}"/></a:gs>`;
+    const fill = `<a:gradFill rotWithShape="1"><a:gsLst>${stop(0, m[1])}${m[3] === 'ball' ? stop(42000, mid) : ''}${stop(100000, m[2])}</a:gsLst>${m[3] === 'ball' ? '<a:path path="circle"><a:fillToRect l="34000" t="28000" r="66000" b="72000"/></a:path>' : `<a:lin ang="${Number(m[3]) * 60000}" scaled="0"/>`}</a:gradFill>`;
+    return sp.replace(/<a:solidFill>[\s\S]*?<\/a:solidFill>/, fill).replace(m[0], 'name="Shape"');
+  });
+}
 /** pptxgenjs writes folder entries into the zip; some cloud viewers refuse such files, so they are removed */
 function stripZipFolders(buf: Buffer): Buffer {
   const files = unzipSync(new Uint8Array(buf));
   for (const k of Object.keys(files)) if (k.endsWith('/')) delete files[k];
+  for (const k of Object.keys(files)) if (/^ppt\/slides\/slide\d+\.xml$/.test(k)) { const x = strFromU8(files[k]); if (x.includes('Shape nxg_')) files[k] = strToU8(gradients(x)); }
   return Buffer.from(zipSync(files, { level: 6 }));
 }
 
@@ -50,13 +63,14 @@ export function scalePath(d: string, k: number): string {
 
 type Pres = InstanceType<typeof import('pptxgenjs').default>;
 type PSlide = ReturnType<Pres['addSlide']>;
+const deep = (q: { g?: Gradient; sh?: Shadow }) => ({ ...(q.g ? { objectName: gradName(q.g) } : {}), ...(q.sh ? { shadow: { type: 'outer' as const, color: q.sh.c, opacity: q.sh.o, blur: Math.min(100, q.sh.blur * 72), offset: Math.max(0.5, q.sh.dy * 72), angle: 90 } } : {}) });
 function addPrim(p: Pres, sl: PSlide, q: Prim, face: (f: 'head' | 'body') => string) {
   switch (q.k) {
     case 'rect':
-      sl.addShape(q.r ? p.ShapeType.roundRect : p.ShapeType.rect, { x: q.x, y: q.y, w: q.w, h: q.h, ...(q.r ? { rectRadius: q.r } : {}), fill: q.fill ? { color: q.fill, ...(q.o !== undefined ? { transparency: Math.round((1 - q.o) * 100) } : {}) } : { type: 'none' } as never, line: q.line ? { color: q.line, width: q.lineW ?? 1 } : { type: 'none' } as never });
+      sl.addShape(q.r ? p.ShapeType.roundRect : p.ShapeType.rect, { x: q.x, y: q.y, w: q.w, h: q.h, ...deep(q), ...(q.r ? { rectRadius: q.r } : {}), fill: q.fill ? { color: q.fill, ...(q.o !== undefined ? { transparency: Math.round((1 - q.o) * 100) } : {}) } : { type: 'none' } as never, line: q.line ? { color: q.line, width: q.lineW ?? 1 } : { type: 'none' } as never });
       return;
     case 'ellipse':
-      sl.addShape(p.ShapeType.ellipse, { x: q.x, y: q.y, w: q.w, h: q.h, fill: q.fill ? { color: q.fill, ...(q.o !== undefined ? { transparency: Math.round((1 - q.o) * 100) } : {}) } : { type: 'none' } as never, line: q.line ? { color: q.line, width: q.lineW ?? 1 } : { type: 'none' } as never });
+      sl.addShape(p.ShapeType.ellipse, { x: q.x, y: q.y, w: q.w, h: q.h, ...deep(q), fill: q.fill ? { color: q.fill, ...(q.o !== undefined ? { transparency: Math.round((1 - q.o) * 100) } : {}) } : { type: 'none' } as never, line: q.line ? { color: q.line, width: q.lineW ?? 1 } : { type: 'none' } as never });
       return;
     case 'line':
       sl.addShape(p.ShapeType.line, { x: Math.min(q.x1, q.x2), y: Math.min(q.y1, q.y2), w: Math.abs(q.x2 - q.x1), h: Math.abs(q.y2 - q.y1), flipH: q.x2 < q.x1, flipV: q.y2 < q.y1, line: { color: q.color, width: q.w, ...(q.arrow ? { endArrowType: 'triangle' } : {}), ...(q.dash ? { dashType: 'dash' } : {}) } });
@@ -69,6 +83,7 @@ function addPrim(p: Pres, sl: PSlide, q: Prim, face: (f: 'head' | 'body') => str
       } else sl.addText(q.text, common);
       return;
     }
+    case 'art': { const b = artPng(q); if (b) sl.addImage({ data: `image/png;base64,${b.toString('base64')}`, x: q.x, y: q.y, w: q.w, h: q.h, altText: `3D picture: ${q.name}` }); return; }
     case 'image':
       sl.addImage({ data: q.data.replace(/^data:/, ''), x: q.x, y: q.y, w: q.w, h: q.h, sizing: { type: 'cover', w: q.w, h: q.h } });
       return;
@@ -79,10 +94,10 @@ function addPrim(p: Pres, sl: PSlide, q: Prim, face: (f: 'head' | 'body') => str
     }
     case 'chart': {
       const pie = q.type === 'pie' || q.type === 'doughnut';
-      const type = q.type === 'line' ? p.ChartType.line : q.type === 'pie' ? p.ChartType.pie : q.type === 'doughnut' ? p.ChartType.doughnut : p.ChartType.bar;
+      const type = q.type === 'line' ? p.ChartType.line : q.type === 'pie' ? p.ChartType.pie : q.type === 'doughnut' ? p.ChartType.doughnut : q.depth ? p.ChartType.bar3d : p.ChartType.bar;
       const data = q.series.map((s) => ({ name: s.name, labels: q.labels, values: s.values }));
       sl.addChart(type, data, {
-        x: q.x, y: q.y, w: q.w, h: q.h, ...(type === p.ChartType.bar ? { barDir: q.type === 'bar' ? 'bar' : 'col', barGapWidthPct: 60 } : {}),
+        x: q.x, y: q.y, w: q.w, h: q.h, ...(type === p.ChartType.bar || type === p.ChartType.bar3d ? { barDir: q.type === 'bar' ? 'bar' : 'col', barGapWidthPct: 60 } : {}), ...(type === p.ChartType.bar3d ? { v3DRotX: 12, v3DRotY: 14, v3DRAngAx: true, bar3DShape: 'box' } : {}),
         chartColors: pie ? q.labels.map((_, i) => q.colors[i % q.colors.length]) : q.colors.slice(0, Math.max(1, q.series.length)),
         showLegend: pie || q.series.length > 1, legendPos: pie ? 'r' : 't', legendFontFace: face('body'), legendFontSize: 11, legendColor: q.text,
         catAxisLabelColor: q.text, valAxisLabelColor: q.text, catAxisLabelFontFace: face('body'), valAxisLabelFontFace: face('body'), catAxisLabelFontSize: 11, valAxisLabelFontSize: 10,
@@ -93,14 +108,17 @@ function addPrim(p: Pres, sl: PSlide, q: Prim, face: (f: 'head' | 'body') => str
       });
       return;
     }
-    case 'path': return;   // only produced by expandChart, which PowerPoint does not need (native charts)
+    case 'path': {   // a shape with straight edges (PowerPoint draws the pie charts itself)
+      if (/[AaCcQq]/.test(q.d)) return; const pts = [...q.d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]); const xs = pts.map((v) => v[0]), ys = pts.map((v) => v[1]), x = Math.min(...xs), y = Math.min(...ys);
+      sl.addShape('custGeom' as never, { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y, fill: { color: q.fill }, line: q.line ? { color: q.line, width: q.lineW ?? 1 } : { type: 'none' } as never, points: [...pts.map((v, i) => ({ x: v[0] - x, y: v[1] - y, ...(i ? {} : { moveTo: true }) })), { close: true }] } as never); return;
+    }
   }
 }
 
 /* ------------------------------------------------------------------ PDF */
 export async function deckToPdf(deck: Deck): Promise<Buffer> {
   const pdf = await import('pdf-lib');
-  const { PDFDocument, StandardFonts, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, LineCapStyle } = pdf;
+  const { PDFDocument, StandardFonts, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath, LineCapStyle, LineJoinStyle, moveTo, lineTo, appendBezierCurve, closePath, setLineJoin, PDFOperator, PDFName, PDFDict } = pdf;
   const doc = await PDFDocument.create(); doc.setTitle(deck.title); doc.setCreator('NEXUS Creation Studio'); doc.setProducer('NEXUS');
   const th = themeFor(deck.theme, deck.accent, deck.look);
   const texts = [deck.title, ...deck.slides.flatMap(slideTexts)]; const uni = needsUnicodeFont(texts);
@@ -146,6 +164,28 @@ export async function deckToPdf(deck: Deck): Promise<Buffer> {
     r = Math.min(r, w / 2, h / 2);
     return r <= 0 ? `M ${x} ${y} H ${x + w} V ${y + h} H ${x} Z` : `M ${x + r} ${y} H ${x + w - r} A ${r} ${r} 0 0 1 ${x + w} ${y + r} V ${y + h - r} A ${r} ${r} 0 0 1 ${x + w - r} ${y + h} H ${x + r} A ${r} ${r} 0 0 1 ${x} ${y + h - r} V ${y + r} A ${r} ${r} 0 0 1 ${x + r} ${y} Z`;
   };
+  type Page = import('pdf-lib').PDFPage; let shades = 0; const unit = (h: string) => [0, 2, 4].map((o) => parseInt(h.slice(o, o + 2), 16) / 255);
+  /** the outline of a rounded box (or an oval) in page units, y upwards */
+  const outline = (x: number, y: number, w: number, h: number, rx: number, ry: number) => {
+    const k = 0.5523; rx = Math.min(rx, w / 2); ry = Math.min(ry, h / 2);
+    if (rx <= 0) return [rectangle(x, y, w, h)];
+    const c = (a: number, b: number, d: number, e: number, f: number, g: number) => appendBezierCurve(a, b, d, e, f, g); const X = x + w, Y = y + h;
+    return [moveTo(x + rx, y), lineTo(X - rx, y), c(X - rx + k * rx, y, X, y + ry - k * ry, X, y + ry), lineTo(X, Y - ry), c(X, Y - ry + k * ry, X - rx + k * rx, Y, X - rx, Y), lineTo(x + rx, Y), c(x + rx - k * rx, Y, x, Y - ry + k * ry, x, Y - ry), lineTo(x, y + ry), c(x, y + ry - k * ry, x + rx - k * rx, y, x + rx, y), closePath()];
+  };
+  /** a real PDF gradient inside a box or an oval */
+  const gradient = (page: Page, q: { x: number; y: number; w: number; h: number; fill?: string }, g: Gradient, rx: number, ry: number) => {
+    const x = P(q.x), w = P(q.w), h = P(q.h), y = H - P(q.y) - h; const part = (a: string, b: string) => ({ FunctionType: 2, Domain: [0, 1], C0: unit(a), C1: unit(b), N: 1 });
+    let shade: Record<string, unknown>;
+    if (g.ball) shade = { ShadingType: 3, Coords: [x + w * 0.34, y + h * 0.72, 0, x + w * 0.5, y + h * 0.5, Math.max(w, h) * 0.55], Function: { FunctionType: 3, Domain: [0, 1], Functions: [part(g.a, q.fill ?? g.a), part(q.fill ?? g.b, g.b)], Bounds: [0.45], Encode: [0, 1, 0, 1] } };
+    else { const a = ((g.ang ?? 0) * Math.PI) / 180, dx = Math.cos(a), dy = -Math.sin(a), l = (Math.abs(w * dx) + Math.abs(h * dy)) / 2, cx = x + w / 2, cy = y + h / 2; shade = { ShadingType: 2, Coords: [cx - dx * l, cy - dy * l, cx + dx * l, cy + dy * l], Function: part(g.a, g.b) }; }
+    const name = `NXS${++shades}`; const res = page.node.normalizedEntries().Resources; let all = res.lookupMaybe(PDFName.of('Shading'), PDFDict); if (!all) { all = doc.context.obj({}); res.set(PDFName.of('Shading'), all); }
+    all.set(PDFName.of(name), doc.context.obj({ ...shade, ColorSpace: 'DeviceRGB', Extend: [true, true] } as never));
+    page.pushOperators(pushGraphicsState(), ...outline(x, y, w, h, rx, ry), clip(), endPath(), PDFOperator.of('sh' as never, [PDFName.of(name)]), popGraphicsState());
+  };
+  /** a soft shadow: many faint boxes, each a little larger */
+  const shadow = (page: Page, q: { x: number; y: number; w: number; h: number }, s: Shadow, r: number, oval: boolean) => {
+    const N = 9; for (let i = N; i > 0; i--) { const e = P(s.blur) * (i / N - 0.45), x = P(q.x) - e, y = P(q.y + s.dy) - e, w = P(q.w) + 2 * e, h = P(q.h) + 2 * e; if (w <= 0 || h <= 0) continue; page.drawSvgPath(roundRect(x, y, w, h, oval ? Math.min(w, h) / 2 : Math.max(0, r + e)), { x: 0, y: H, color: col(s.c), opacity: s.o / N * 1.35 }); }
+  };
   const wrap = (text: string, f: F, size: number, width: number) => {
     const out: string[] = [];
     for (const para of safe(text, f).split('\n')) {
@@ -169,11 +209,16 @@ export async function deckToPdf(deck: Deck): Promise<Buffer> {
     const draw = async (q: Prim): Promise<void> => {
       switch (q.k) {
         case 'rect':
-          page.drawSvgPath(roundRect(P(q.x), P(q.y), P(q.w), P(q.h), P(q.r ?? 0)), { x: 0, y: H, ...(q.fill ? { color: col(q.fill) } : {}), ...(q.line ? { borderColor: col(q.line), borderWidth: q.lineW ?? 1 } : {}), ...(q.o !== undefined ? { opacity: q.o, borderOpacity: q.o } : {}) });
+          if (q.sh) shadow(page, q, q.sh, P(q.r ?? 0), false);
+          if (q.g) { gradient(page, q, q.g, P(q.r ?? 0), P(q.r ?? 0)); if (!q.line) return; }
+          page.drawSvgPath(roundRect(P(q.x), P(q.y), P(q.w), P(q.h), P(q.r ?? 0)), { x: 0, y: H, ...(q.fill && !q.g ? { color: col(q.fill) } : {}), ...(q.line ? { borderColor: col(q.line), borderWidth: q.lineW ?? 1 } : {}), ...(q.o !== undefined ? { opacity: q.o, borderOpacity: q.o } : {}) });
           return;
+        case 'art': { const b = artPng(q); if (!b) return; const id = `art:${q.name}:${q.a}:${q.b}:${q.c}`; const img = images.get(id) ?? await doc.embedPng(b); images.set(id, img); page.drawImage(img, { x: P(q.x), y: H - P(q.y) - P(q.h), width: P(q.w), height: P(q.h) }); return; }
         case 'ellipse': {
+          if (q.sh) shadow(page, q, q.sh, 0, true);
+          if (q.g) { gradient(page, q, q.g, P(q.w) / 2, P(q.h) / 2); if (!q.line) return; }
           const rx = P(q.w) / 2, ry = P(q.h) / 2, cx = P(q.x) + rx, cy = P(q.y) + ry;
-          page.drawSvgPath(`M ${cx - rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx + rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx - rx} ${cy} Z`, { x: 0, y: H, ...(q.fill ? { color: col(q.fill) } : {}), ...(q.line ? { borderColor: col(q.line), borderWidth: q.lineW ?? 1 } : {}), ...(q.o !== undefined ? { opacity: q.o, borderOpacity: q.o } : {}) });
+          page.drawSvgPath(`M ${cx - rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx + rx} ${cy} A ${rx} ${ry} 0 1 0 ${cx - rx} ${cy} Z`, { x: 0, y: H, ...(q.fill && !q.g ? { color: col(q.fill) } : {}), ...(q.line ? { borderColor: col(q.line), borderWidth: q.lineW ?? 1 } : {}), ...(q.o !== undefined ? { opacity: q.o, borderOpacity: q.o } : {}) });
           return;
         }
         case 'line': {
@@ -185,7 +230,8 @@ export async function deckToPdf(deck: Deck): Promise<Buffer> {
           return;
         }
         case 'path':
-          page.drawSvgPath(scalePath(q.d, 72), { x: 0, y: H, color: col(q.fill), ...(q.line ? { borderColor: col(q.line), borderWidth: 1 } : {}) });
+          if (q.line) page.pushOperators(setLineJoin(LineJoinStyle.Round));
+          page.drawSvgPath(scalePath(q.d, 72), { x: 0, y: H, color: col(q.fill), ...(q.line ? { borderColor: col(q.line), borderWidth: q.lineW ?? 1 } : {}) });
           return;
         case 'image': {
           const img = await imageFor(q.data);

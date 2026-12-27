@@ -5,10 +5,11 @@
  */
 import { convertSlide, DeckSchema, tidyDeck, deckFileName, exportIssues, isPresentationRequest, newId, parseDeckCommand, requestedSlideCount, slideRef, slideTexts, themeFor, THEME_IDS,
   type Deck, type DeckBrief, type Layout, type Outline, type OutlineSlide, type Slide } from '../../shared/deck';
+import { nextStyle, STYLE_LOOKS, STYLES, styleForTopic, styleLook } from '../../shared/deckStyle';
 import { asksForDesign, type Free } from '../../shared/free';
 import { SLIDE_H, SLIDE_W, slideToFree } from '../../shared/deckLayout';
 import { needFont } from './fonts';
-import { COLOUR_PARTS, contrast, forSlide, lookForTopic, lookInRequest, nextLook, parseLook, type Look, type SlideLook } from '../../shared/look';
+import { COLOUR_PARTS, contrast, forSlide, lookForTopic, lookInRequest, nextLook, parseLook, type Look, type SlideLook, type StyleId } from '../../shared/look';
 import { saveBlob, studioPost, StudioError } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
 import { creations, debouncedSave } from './store';
@@ -97,7 +98,7 @@ export class DeckController {
     });
     if (!ok) return;
     const prev = this.s.deck;
-    const deck: Deck = { id: prev?.id || newId(), title: o.title, subtitle: o.subtitle, project: prev?.project ?? '', audience: brief.audience, purpose: brief.purpose, theme: prev?.theme ?? 'midnight', ...(prev?.accent ? { accent: prev.accent } : {}), look: prev ? prev.look : { ...lookForTopic(brief.prompt), ...lookInRequest(brief.prompt), ...this.nextLook }, slides };
+    const deck: Deck = { id: prev?.id || newId(), title: o.title, subtitle: o.subtitle, project: prev?.project ?? '', audience: brief.audience, purpose: brief.purpose, theme: prev?.theme ?? 'midnight', ...(prev?.accent ? { accent: prev.accent } : {}), look: prev ? prev.look : this.firstLook(brief.prompt), slides };
     if (!deck.look) delete deck.look;
     this.nextLook = null;
     this.set({ deck, phase: 'deck', selected: 0 });
@@ -196,13 +197,26 @@ export class DeckController {
     this.edit((x) => ({ ...x, slides: x.slides.map((s, k) => (out.has(k) ? ({ ...s, free: out.get(k)! } as Slide) : s)) }), slide ?? undefined);
     this.say(slide === null ? 'Every slide has a new design.' : `Slide ${slide + 1} has a new design.`);
   }
+  /** the look of a new presentation: the mode and colours asked for, else ones that suit the subject */
+  private firstLook(prompt: string): Look {
+    const asked: Look = { ...lookInRequest(prompt), ...this.nextLook }; const style = asked.style ?? styleForTopic(prompt);
+    return { ...(style === 'classic' ? { ...lookForTopic(prompt), style } : styleLook(style, prompt)), ...asked };
+  }
+  /** 3D, Pop, Gradient, Neon or Classic. Its own colours come with it, unless others are named in the same breath. */
+  setStyle(style: StyleId, also: Look = {}) {
+    const d = this.s.deck; if (!d) return; const about = `${d.title} ${this.s.brief.prompt}`;
+    this.setLook({ ...(style === 'classic' ? { ...lookForTopic(about), style } : styleLook(style, about)), ...also }, { whole: true });
+  }
   resetSlideLook(i: number) { this.edit((d) => ({ ...d, slides: d.slides.map((s, k) => (k === i ? plainSlide(s) : s)) })); }
   /** "black background with gold headings", "make slide 3 red", "a different colour": true when the words were about the look */
   async restyle(text: string): Promise<boolean> {
     const d = this.s.deck; const c = parseLook(text); if (!d || !c) return false;
     const font = await missingFont(c.look); if (font) { this.set({ error: `I couldn't find a font called “${font}”. Try its exact name from fonts.google.com.` }); return true; }
     if (c.grow) c.look.scale = Math.min(1.8, Math.max(0.5, (d.look?.scale ?? 1) * c.grow));
-    if (c.shuffle) { const n = nextLook(themeFor(d.theme, d.accent, d.look).dark); this.setLook(n.look, { whole: true }); this.say(`Changed the colours to ${n.name}. Say “another colour” for the next one, or name the colours you want.`); return true; }
+    const styles = (id: StyleId) => STYLES.find((x) => x.id === id)!.name;
+    if (c.nextStyle) { const id = nextStyle(d.look?.style); this.setStyle(id); this.say(`This is the ${styles(id)} style. Say “another style” for the next one.`); return true; }
+    if (c.look.style) { this.setStyle(c.look.style, c.look); this.say(`${c.say} Say “another colour” to see it in other colours.`); return true; }
+    if (c.shuffle) { const n = nextLook(themeFor(d.theme, d.accent, d.look).dark, d.look?.style ? STYLE_LOOKS[d.look.style] : undefined); this.setLook(n.look, { whole: true }); this.say(`Changed the colours to ${n.name}. Say “another colour” for the next one, or name the colours you want.`); return true; }
     const i = c.look.cover && !c.look.page ? null : slideRef(text, d);
     if (i !== null) { const l = forSlide(c); if (Object.keys(l).length) { this.setLook(l, { slide: i, whole: c.whole }); this.select(i); this.say(`Slide ${i + 1}: ${c.say.charAt(0).toLowerCase()}${c.say.slice(1)}`); return true; } }
     this.setLook(c.look, { whole: c.whole });

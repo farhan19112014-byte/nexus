@@ -5,7 +5,7 @@
 import { asEnglishAsk } from './hinglish';
 import { z } from 'zod';
 import { FreeSchema, freeTexts } from './free';
-import { contrast, inkOn, LookSchema, luminance, mix, SlideLookSchema, visibleOn, type Look, type SlideLook } from './look';
+import { contrast, inkOn, LookSchema, luminance, mix, SlideLookSchema, visibleOn, type Look, type SlideLook, lookFonts } from './look';
 
 /* ------------------------------------------------------------------ themes */
 export interface DeckTheme {
@@ -49,7 +49,7 @@ export function themeFor(id: string, accent?: string, look: Look | SlideLook = {
   const head = l.head && contrast(l.head, t.bg) >= 1.4 ? l.head : l.head ? inkOn(t.bg) : t.text;
   const darkHead = l.head && contrast(l.head, t.dark) >= 2 ? l.head : t.darkText;
   const seen = (c: string, other: string) => (contrast(c, t.dark) >= 2 ? c : contrast(other, t.dark) >= 2 ? other : contrast(mix(t.dark, t.darkText, 0.6), t.dark) >= 2.1 ? mix(t.dark, t.darkText, 0.6) : t.darkText);
-  if (l.headFont) { t.headFont = l.headFont; t.serif = false; } if (l.bodyFont) t.bodyFont = l.bodyFont;
+  const f = lookFonts(l); if (f.headFont) { t.headFont = f.headFont; t.serif = false; } if (f.bodyFont) t.bodyFont = f.bodyFont;
   return { ...t, panel: contrast(t.dark, t.bg) >= 1.15 ? t.dark : mix(t.bg, inkOn(t.bg), 0.18), head, darkHead, onAccent: inkOn(t.accent), onAccent2: inkOn(t.accent2), accentInk: visibleOn(t.accent, t.surface, 2.4), accent2Ink: visibleOn(t.accent2, t.surface, 1.7), darkAccent: seen(t.accent, t.accent2), darkAccent2: seen(t.accent2, t.accent), shapes: l.shapes ?? true };
 }
 

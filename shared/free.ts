@@ -27,7 +27,7 @@ export const FreeElSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('data'), ...at }).strip(),
 ]);
 export type FreeEl = z.infer<typeof FreeElSchema>;
-export const FreeSchema = z.object({ bg: Colour.default('page'), els: z.array(FreeElSchema).min(1).max(60) }).strip();
+export const FreeSchema = z.object({ bg: Colour.default('page'), /** the scenery of the presentation's mode stays behind it */ deco: z.boolean().optional(), els: z.array(FreeElSchema).min(1).max(60) }).strip();
 export type Free = z.infer<typeof FreeSchema>;
 
 export function colourOf(c: string, th: LookTheme): string {

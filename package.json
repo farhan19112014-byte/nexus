@@ -18,7 +18,7 @@
     "test:e2e:modes": "node scripts/e2e-modes.mjs",
     "report": "node --import tsx scripts/report.mjs",
     "sheet": "vite --open /?sheet=1",
-    "build:server": "esbuild server/index.ts server/start.ts --bundle --platform=node --target=node20 --format=esm --packages=external --outdir=dist-server --log-level=warning && node -e \"require('fs').cpSync('server/assets/fonts','dist-server/fonts',{recursive:true})\"",
+    "build:server": "esbuild server/index.ts server/start.ts --bundle --platform=node --target=node20 --format=esm --packages=external --outdir=dist-server --log-level=warning && node -e \"require('fs').cpSync('server/assets/fonts','dist-server/fonts',{recursive:true});require('fs').cpSync('public/art3d','dist-server/art3d',{recursive:true})\"",
     "serve": "node dist-server/index.js --serve-dist --open",
     "setup:ollama": "node scripts/setup-ollama.mjs",
     "desktop": "npm run build && electron .",

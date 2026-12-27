@@ -7,7 +7,7 @@ import { newId, themeFor } from '../../shared/deck';
 import { asksForDesign, type Free } from '../../shared/free';
 import { fontCss, needFont } from './fonts';
 import { missingFont } from './deckController';
-import { COLOUR_PARTS, lookForTopic, lookInRequest, nextLook, parseLook, type Look } from '../../shared/look';
+import { COLOUR_PARTS, lookForTopic, lookInRequest, nextLook, parseLook, withoutMode, type Look } from '../../shared/look';
 import { saveBlob, studioPost } from '../studios/api';
 import { creations, debouncedSave } from './store';
 import { imageToDataUrl } from './ui';
@@ -84,7 +84,7 @@ export class DesignController {
     if (!r) return; this.setFree(r.designs[0]); this.say('Here is the new design.');
   }
   async restyle(text: string): Promise<boolean> {
-    const d = this.s.design; const c = parseLook(text); if (!d || !c) return false;
+    const d = this.s.design; const c = withoutMode(parseLook(text)); if (!d || !c) return false;
     const font = await missingFont(c.look); if (font) { this.set({ error: `I couldn't find a font called “${font}”. Try its exact name from fonts.google.com.` }); return true; }
     if (c.shuffle) { const n = nextLook(themeFor(d.theme, d.accent, d.look).dark); this.setLook(n.look, { whole: true }); this.say(`Changed the colours to ${n.name}.`); return true; }
     if (c.grow) { if (d.kind === 'poster' || d.kind === 'banner' || d.free) { const f = designToFree(d)!; this.setFree({ ...f, els: f.els.map((e) => (e.t === 'text' ? { ...e, size: Math.min(60, e.size * c.grow!) } : e)) }); } else { await this.redesign(text); return true; } }

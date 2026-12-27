@@ -16,12 +16,13 @@ import { chatCreate, CONTROLLERS, type ChatFormat } from './chatCreate';
 import { approveOutline, tryAgain } from './chatBridge';
 import { creations } from './store';
 import { SlideView } from './SlideView';
-import { DeckStyle, DesignStyle, DocStylePanel, SheetStylePanel } from './StylePanel';
+import { DeckStyle, DesignStyle, StyleModes, DocStylePanel, SheetStylePanel } from './StylePanel';
 import { DeckArrange, DesignArrange } from './Arrange';
 import { docCtl } from './docController';
 import { sheetCtl } from './sheetController';
 import { fontCss, fontStore, needFont } from './fonts';
-import { fontInfo } from '../../shared/look';
+import { fontInfo, type StyleId } from '../../shared/look';
+import { deckCtl } from './deckController';
 import type { CreateTab } from './tabs';
 
 const TAB: Record<ChatCreationKind, CreateTab> = { deck: 'presentations', document: 'documents', sheet: 'spreadsheets', design: 'designs', media: 'media' };
@@ -131,10 +132,12 @@ function ReadyCard({ c }: { c: ChatCreation }) {
   const save = async (f: ChatFormat) => { setBusy(f); setErr(null); try { await chatCreate.download(c, f); } catch (e) { setErr((e as Error).message); } finally { setBusy(null); } };
   // the maker must hold this creation before its look can be changed
   const use = async (t: 'style' | 'arrange') => { setErr(null); if (tool === t && held) { setTool(null); return; } try { await chatCreate.open(c); setTool(t); } catch (e) { setErr((e as Error).message); } };
+  const mode = async (x: StyleId) => { setErr(null); try { await chatCreate.open(c); deckCtl.setStyle(x); await deckCtl.save(); } catch (e) { setErr((e as Error).message); } };
   const edit = async () => { setErr(null); try { await chatCreate.open(c); navigate(`${PATHS.create}?tab=${TAB[c.kind]}`); } catch (e) { setErr((e as Error).message); } };
   return (
     <>
       {arranging ? (c.kind === 'deck' ? <DeckArrange deck={data as Deck} slide={slide} onClose={() => setTool(null)} /> : <DesignArrange design={data as Design} onClose={() => setTool(null)} />) : <Preview kind={c.kind} data={data} at={at} setAt={setAt} />}
+      {c.kind === 'deck' && !arranging && !styling && <StyleModes now={(data as Deck).look?.style ?? 'classic'} disabled={locked} onPick={(x) => void mode(x)} />}
       {styling && c.kind === 'deck' && <DeckStyle deck={data as Deck} slide={slide} />}
       {styling && c.kind === 'design' && <DesignStyle design={data as Design} />}
       {styling && c.kind === 'document' && docCtl.s.doc && <DocStylePanel style={docCtl.s.doc.style} />}
