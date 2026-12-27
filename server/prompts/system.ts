@@ -223,7 +223,7 @@ ${rules}`;
 }
 
 /** the app makes files from the user's message before it reaches the model; whatever arrives here was not recognised as such */
-const FILES_RULE = 'FILES: presentations, documents, spreadsheets, posters, video scripts and PDFs are made by the NEXUS app, not by you in a reply. Never say you are making, have made, changed, saved or sent one, and never say one is on the screen. If the user wants one, ask them to say it like this: "make a presentation about cricket" (or a document, spreadsheet, poster or video script), and the app will make it.';
+const FILES_RULE = 'FILES: presentations, documents, spreadsheets, posters, video scripts and PDFs are made by the NEXUS app, not by you in a reply. Never say you are making, have made, changed, saved or sent one, and never say one is on the screen. If the user wants one, ask them to say it like this: "make a presentation about cricket" (or a document, spreadsheet, poster or video script), and the app will make it. Do not write out the slides or the document as text in your reply instead.';
 export function buildSystemPrompt(req: ChatRequest, o: { streaming: boolean; sources: Source[]; compact?: boolean; fresh?: boolean; now?: Date }): string {
   // memories arrive from the browser: on a public server anyone can send anything here, so it is fenced as data
   const memory = req.memory.length ? `<user_data>\n${req.memory.map((m) => `- ${m.replace(/<\/?user_data>/gi, '')}`).join('\n')}\n</user_data>` : '(none)';

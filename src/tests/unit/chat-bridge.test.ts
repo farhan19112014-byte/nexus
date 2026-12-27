@@ -18,7 +18,7 @@ const finish = async (ok = true) => { await vi.waitFor(() => expect(h.open).toBe
 describe('while the tools are still downloading', () => {
   it('says so at once, and an early yes stays with the creation', async () => {
     const t = await start(); expect(t.say('make a 5 slide presentation about solar energy')).toBe(true);
-    expect(t.said().at(-1)).toBe('Planning the outline…'); expect(t.say('yes')).toBe(true); expect(t.said().at(-1)).toMatch(/still working on the presentation/);
+    expect(t.said().at(-1)).toBe('Making your slides…'); expect(t.say('yes')).toBe(true); expect(t.said().at(-1)).toMatch(/still working on the presentation/);
     await finish(); expect(h.handle).toHaveBeenCalledTimes(1);
   });
   it('stop means it is never made', async () => { const t = await start(); t.say('make a 5 slide presentation about solar energy'); expect(t.say('stop')).toBe(true); expect(t.said().at(-1)).toBe('Stopped.'); await finish(); expect(h.handle).not.toHaveBeenCalled(); });

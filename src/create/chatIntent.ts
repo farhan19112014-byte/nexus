@@ -12,6 +12,7 @@ import { isDesignRequest } from '../../shared/design';
 import { isMediaRequest } from '../../shared/media';
 import { parseLook } from '../../shared/look';
 import { asEnglishAsk, asEnglishChange } from '../../shared/hinglish';
+import { asMakeAsk } from './askWords';
 import type { ChatCreation, ChatCreationKind } from '../../shared/chatCreation';
 
 export type Route =
@@ -54,9 +55,9 @@ const CANCEL = /^(?:(?:no|nope|nah|nahi|nahin|ok|okay|actually|please|hey|nexus)
 const KINDS: [ChatCreationKind, (t: string) => boolean][] = [['deck', isPresentationRequest], ['media', isMediaRequest], ['design', isDesignRequest], ['sheet', isSheetRequest], ['document', isDocumentRequest]];
 /** a request for something to be made, or null — questions ("what makes a good deck?") and reminders are not */
 export function creationKind(text: string): ChatCreationKind | null {
-  const t = asEnglishAsk(text).toLowerCase().trim();
+  const asked = asMakeAsk(text); const t = asEnglishAsk(asked).toLowerCase().trim();
   if (/\bremind(er)?\b/.test(t) || /^(what|why|when|where|who|which|should|is|are|do|does|did|was|were|tell me about)\b/.test(t)) return null;
-  return KINDS.find(([, is]) => is(text))?.[0] ?? null;
+  return KINDS.find(([, is]) => is(asked))?.[0] ?? null;
 }
 /** "a presentation", "another poster", "create presentation on …" — not "make the presentation blue" */
 export function asksForNew(text: string, kind: ChatCreationKind): boolean {
@@ -67,11 +68,14 @@ export function asksForNew(text: string, kind: ChatCreationKind): boolean {
 }
 const FILLER = /\b(hey|ok|nexus|please|can|could|would|you|me|i|want|need|like|to|us|help|create|make|build|generate|prepare|design|write|draft|compose|plan|draw|set|up|an?|the|some|one|new|another|good|nice|great|best|simple|short|long|quick|professional|beautiful|detailed|presentations?|slide|slides|decks?|pitch|ppts?|pptx|power|powerpoint|pages?|pdf|documents?|docs?|docx|word|file|reports?|spreadsheets?|excel|xlsx|workbook|sheet|posters?|banners?|flyers?|infographics?|flow|flowchart|chart|mind|mindmap|map|video|youtube|script|storyboard|in|as|with|for|of|on|about|now|minutes?|seconds?|mujhe|mujhko|mere|meri|mera|ek|ki|ka|ke|ko|par|pe|liye|zara|bhai|yaar|hai|do|abhi)\b|[\d\s.,!?-]+/g;
 /** nothing says what it is about ("make a presentation") */
-export const lacksTopic = (text: string) => asEnglishAsk(text).toLowerCase().replace(/मुझे|एक|मेरे लिए/g, ' ').replace(FILLER, '') === '';
+export const lacksTopic = (text: string) => asEnglishAsk(asMakeAsk(text)).toLowerCase().replace(/मुझे|एक|मेरे लिए/g, ' ').replace(FILLER, '') === '';
 /** "a presentation about this", "…on what we discussed": the conversation itself is the source */
 export const usesConversation = (text: string) => /\b(?:about|on|from|of|for|with|using)\s+(?:all\s+)?(?:this|that|it|these|those|the above|our (?:chat|conversation|discussion)|this (?:chat|conversation|topic)|what (?:we|you)(?:'ve| have)? (?:just )?(?:discussed|talked about|said|explained))\s*(?:$|[.,!?]|\b(?:in|with|for|please|as)\b)/i.test(text);
 
 const lookOnly = (text: string, kind: ChatCreationKind) => kind !== 'media' && !!parseLook(text);
+
+/** the plan is shown first only when it is asked for; otherwise the finished thing is made straight away */
+export const wantsOutline = (text: string) => /\b(?:outline|plan)\s+(?:first|only)\b|\b(?:just|only|first|make|create|write|give me|show me)\s+(?:me\s+)?(?:an?\s+|the\s+)?outline\b|\bbefore (?:you )?(?:make|making|writ(?:e|ing)|creat(?:e|ing))\b/i.test(text);
 
 export function routeMessage(text: string, c: RouteContext): Route | null {
   const t = text.toLowerCase().trim().replace(/[’‘]/g, "'"); const cur = c.current;
@@ -93,7 +97,9 @@ export function routeMessage(text: string, c: RouteContext): Route | null {
     }
     if (asPdf && open.state === 'outline') return { type: 'approve' };
     if (asPdf && open.state === 'ready') return { type: 'change', text: 'download the pdf' };
-    const fresh = kind && (kind !== open.kind || asksForNew(text, kind));
+    // "give me a ppt" right after slides were made asks for the file, not for other slides
+    const file = DOWNLOAD.test(t) && kind === open.kind && lacksTopic(text);
+    const fresh = kind && !file && (kind !== open.kind || asksForNew(text, kind));
     if (!fresh && !ELSEWHERE.test(t)) {
       if (c.fresh && open.state === 'ready' && UNDO.test(t)) return { type: 'change', text };
       if (DOWNLOAD.test(t)) return { type: 'change', text };
@@ -106,6 +112,6 @@ export function routeMessage(text: string, c: RouteContext): Route | null {
     }
   }
   // "make a red poster" says how it should look, not what it is about
-  if (kind) return lacksTopic(text) || lookOnly(text, kind) ? { type: 'ask-topic', kind, text } : { type: 'new', kind, text };
+  if (kind) return lacksTopic(text) || lookOnly(text, kind) ? { type: 'ask-topic', kind, text: asMakeAsk(text) } : { type: 'new', kind, text: asMakeAsk(text) };
   return null;
 }

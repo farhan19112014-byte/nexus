@@ -1,7 +1,8 @@
 /**
  * Creating things inside the conversation. The makers of the Creation Studio do the work; this session drives them from
  * chat messages and keeps the message that shows each creation up to date:
- *   presentation / document:  request → outline in the chat → yes (or changes) → finished file → changes by chatting
+ *   presentation / document:  request → finished file → changes by chatting
+ *                             ("outline first" shows the outline and waits for a yes)
  *   spreadsheet / design / video plan:  request → finished file → changes by chatting
  * Presentations are given as PDF. Everything is also kept in Create → My files.
  */
@@ -17,7 +18,7 @@ import { sheetCtl, type SheetData } from './sheetController';
 import { designCtl, type DesignData } from './designController';
 import { mediaCtl, type MediaData } from './mediaController';
 import { creations } from './store';
-import { UNDO, usesConversation, type Route } from './chatIntent';
+import { UNDO, usesConversation, wantsOutline, type Route } from './chatIntent';
 import { asksForDesign } from '../../shared/free';
 
 export type ChatFormat = 'pdf' | 'pptx' | 'docx' | 'xlsx' | 'csv' | 'png' | 'svg';
@@ -169,15 +170,16 @@ class ChatCreate {
     const source = usesConversation(text) ? this.conversation(user) : '';
     const sourceName = source ? 'this conversation' : '';
     const label = workingLabel(kind);
+    const back: ChatCreation = { ...c, state: 'failed' };   // what is left if it is stopped or fails: nothing yet, later the outline
     await this.run(label, c, user, async () => {
       if (kind === 'deck') {
         const { n, asked } = slideCount(text);
         deckCtl.reset(); deckCtl.setBrief({ prompt: c.request, slides: n ?? 10, source, sourceName });
         await deckCtl.makeOutline(false); this.check(kind);
         const limited = asked !== null && asked !== n ? ` (I can make 3 to 30 slides, so I planned ${n}.)` : '';
-        return this.outlineReady(c, limited);
+        return this.goOn(c, this.outlineReady(c, limited), back, limited);
       }
-      if (kind === 'document') { docCtl.reset(); docCtl.briefFrom(c.request); docCtl.setBrief({ source, sourceName }); await docCtl.makePlan(false); this.check(kind); return this.outlineReady(c); }
+      if (kind === 'document') { docCtl.reset(); docCtl.briefFrom(c.request); docCtl.setBrief({ source, sourceName }); await docCtl.makePlan(false); this.check(kind); return this.goOn(c, this.outlineReady(c), back); }
       if (kind === 'sheet') { sheetCtl.reset(); await sheetCtl.command(c.request); }
       else if (kind === 'design') { designCtl.reset(); await designCtl.command(c.request); }
       else {
@@ -186,7 +188,14 @@ class ChatCreate {
         await mediaCtl.makePlan();
       }
       this.check(kind); return this.ready(c, CONTROLLERS[kind].s.note ?? 'Done.');
-    }, { ...c, state: 'failed' }, msgId);
+    }, back, msgId);
+  }
+  /** from the outline straight on to the finished thing, unless the outline itself was asked for */
+  private async goOn(c: ChatCreation, planned: { text: string; creation: ChatCreation }, back: ChatCreation, extra = '') {
+    if (wantsOutline(c.request) || this.job?.stopped) return planned;
+    Object.assign(back, planned.creation);
+    if (this.job) companion.updateReply(this.job.msgId, { creation: { ...planned.creation, state: 'working' } });
+    return this.write(planned.creation, extra);
   }
   /** the last answer exactly as it was written, as a document that can be downloaded and styled */
   private async answerPdf(user?: string) {
@@ -235,15 +244,16 @@ class ChatCreate {
   }
   async approve(c: ChatCreation, user?: string) {
     if (this.job) return;
-    await this.run(c.kind === 'deck' ? 'Writing the slides…' : 'Writing the document…', c, user, async () => {
-      this.openOutline(c);
-      if (c.kind === 'document') { await docCtl.write(); this.check('document'); return this.ready(c, docCtl.s.note ?? 'Your document is ready.'); }
-      deckCtl.nextLook = LookSchema.safeParse(c.look).data ?? null;
-      await deckCtl.makeSlides(); this.check('deck');
-      const fixed = await this.fillBlocked();
-      const d = deckCtl.s.deck; if (!d) throw new Error('The slides were not written.');
-      return this.ready(c, `Your ${d.slides.length}-slide presentation “${d.title}” is ready as a PDF.${fixed ? ` ${fixed} needed figures you haven't given me, so I used points instead of a chart.` : ''} Tell me anything you want changed.`);
-    }, { ...c, state: 'outline' });
+    await this.run(c.kind === 'deck' ? 'Writing the slides…' : 'Writing the document…', c, user, () => this.write(c), { ...c, state: 'outline' });
+  }
+  private async write(c: ChatCreation, extra = '') {
+    this.openOutline(c);
+    if (c.kind === 'document') { await docCtl.write(); this.check('document'); return this.ready(c, docCtl.s.note ?? 'Your document is ready.'); }
+    deckCtl.nextLook = LookSchema.safeParse(c.look).data ?? null;
+    await deckCtl.makeSlides(); this.check('deck');
+    const fixed = await this.fillBlocked();
+    const d = deckCtl.s.deck; if (!d) throw new Error('The slides were not written.');
+    return this.ready(c, `Your ${d.slides.length}-slide presentation “${d.title}” is ready as a PDF.${extra}${fixed ? ` ${fixed} needed figures you haven't given me, so I used points instead of a chart.` : ''} Tell me anything you want changed.`);
   }
   /** slides that still wait for data or a picture would block the PDF: they become points */
   private async fillBlocked(): Promise<string> {
