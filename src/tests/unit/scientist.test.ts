@@ -1,5 +1,7 @@
 /** [A200] Scientist mode: the words that start a deep dive, the whiteboard's text, the places, and real references for every question. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
+import { build } from '../../character3d/outfits/scientist';
 import { isDeepDive, modeAsked, scholarQuery, subjectOf, wantsLab } from '../../../shared/scientist';
 import { citedIn, pagesOf, parseBoard } from '../../scientist/board';
 import { PLACES, PLACE_NAME, journey, placeFor } from '../../scientist/journey';
@@ -50,6 +52,14 @@ describe('[A200] the spaceship', () => {
     vi.useFakeTimers(); journey.dive('black holes'); expect(journey.get()).toMatchObject({ at: 'ship', phase: 'boarding' }); vi.advanceTimersByTime(1000); expect(journey.get().phase).toBe('warp'); vi.advanceTimersByTime(5000); expect(journey.get()).toMatchObject({ phase: 'here', place: 'blackhole' });
     journey.home(); vi.advanceTimersByTime(3000); expect(journey.get()).toMatchObject({ at: 'lab', phase: 'here' });
     journey.dive('the sun', true); expect(journey.get()).toMatchObject({ at: 'ship', phase: 'here', place: 'sun' });             // reduced motion: no flight
+  });
+});
+
+describe('[A200] the outfit', () => {
+  it('[A200] a coat, belt, badge, gloves and goggles made of few parts, with no broken numbers in their shapes', () => {
+    const pieces = build(THREE); const names = pieces.map((p) => p.object.name); for (const n of ['Outfit_Scientist', 'Outfit_Badge', 'Outfit_Vials', 'Outfit_Goggles', 'Outfit_Glove_L', 'Outfit_Glove_R']) expect(names).toContain(n);
+    let meshes = 0; for (const p of pieces) p.object.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; meshes++; const a = m.geometry.getAttribute('position').array; for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) throw new Error(`${m.name}: broken point ${i}`); });
+    expect(meshes).toBeLessThan(75);
   });
 });
 

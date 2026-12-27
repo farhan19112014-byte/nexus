@@ -15,7 +15,7 @@ export const TORSO = { cy: 0.46, a: 0.59, b: 0.5, c: 0.43, e1: 0.55, e2: 0.5 };
 export const COVERED_PARTS = ['Chest_Panel', 'Chest_Ring', 'Chest_Light', 'Chest_Bar', 'Torso_Trim', 'Back_Panel', 'Back_Vent_1', 'Back_Vent_2', 'Back_Vent_3'];
 const sp = (w: number, m: number) => Math.sign(w) * Math.abs(w) ** m;
 
-export type Node = 'Torso' | 'Head' | 'Arm_L' | 'Arm_R' | 'Forearm_L' | 'Forearm_R' | 'Hand_R' | 'Leg_L' | 'Leg_R' | 'Shin_L' | 'Shin_R';
+export type Node = 'Torso' | 'Head' | 'Arm_L' | 'Arm_R' | 'Forearm_L' | 'Forearm_R' | 'Hand_L' | 'Hand_R' | 'Leg_L' | 'Leg_R' | 'Shin_L' | 'Shin_R';
 export interface Piece { attach: Node; object: T3.Object3D; accessory?: boolean }
 type Scale = [number, number, number];
 /** outer layer (jacket, coat, vest) and inner layer (shirt / scrub top) scales of the torso shape */
