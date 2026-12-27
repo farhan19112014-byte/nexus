@@ -1,13 +1,15 @@
 /** The rooms around NEXUS the scientist: his lab, and the spaceship at the place of a deep dive. He stands between Behind and Front. */
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useResolvedTheme } from '../themeHook';
 import { journey, PLACE_NAME, type Phase, type Place } from './journey';
-import { memory } from '../core/runtime';
+import { companion, memory } from '../core/runtime';
+import { Cutscene, readyFilm } from './cutscene/Cutscene';
+import { flightSound } from './flight';
 import './scientist.css';
 
 const pic = (n: string) => `${import.meta.env.BASE_URL}scientist/${n}`;
 export const useJourney = () => useSyncExternalStore(journey.subscribe, journey.get);
-/** stars drifting past, then streaming by at full speed */
+/** what is seen through the windows: stars drifting, streaming by at full speed on the way home */
 function Stars({ phase }: { phase: Phase }) {
   const ref = useRef<HTMLCanvasElement>(null); const ph = useRef(phase); ph.current = phase;
   useEffect(() => {
@@ -57,22 +59,28 @@ function Air({ of }: { of: Place | 'lab' }) {
   }, [A]);
   return A ? <canvas className="sc-air" ref={ref} /> : null;
 }
-export function Behind({ onShip }: { onShip: (aboard: boolean) => void }) {
+export function Behind({ onShip }: { onShip: (aboard: boolean, flying: boolean) => void }) {
   const j = useJourney(); const dark = useResolvedTheme() === 'dark'; const [there, setThere] = useState<Place | null>(null);
   // the view is fetched while the ship is flying
   useEffect(() => { if (j.at !== 'ship') return; const im = new Image(); im.onload = () => setThere(j.place); im.src = pic(`d-${j.place}.jpg`); }, [j.at, j.place]);
-  const aboard = j.at === 'ship'; useEffect(() => { onShip(aboard); return () => onShip(false); }, [aboard, onShip]);
-  const arrived = j.phase === 'here' || j.phase === 'landing';
+  const aboard = j.at === 'ship', flying = aboard && j.phase !== 'here'; useEffect(() => { onShip(aboard, flying); return () => onShip(false, false); }, [aboard, flying, onShip]); useEffect(readyFilm, []);
+  useEffect(() => { if (flying) return () => companion.holdSpeech(false); }, [flying]);   // the voice waits for the end of the film
+  const arrived = j.phase !== 'warp';
   return (
     <div className={`sci-behind at-${j.at} ph-${j.phase}`} data-testid="scientist-scene" data-at={j.at} data-phase={j.phase} data-place={j.at === 'ship' ? j.place : ''} aria-hidden>
       <img className="sc-lab" src={pic(dark ? 'lab-night.jpg' : 'lab-day.jpg')} alt="" />{j.at === 'lab' && <Air of="lab" />}
-      {j.at === 'ship' && <div className="sc-ship">{(!arrived || there !== j.place) && <Stars phase={j.phase} />}{arrived && there === j.place && <img className="sc-view" key={j.place} src={pic(`d-${j.place}.jpg`)} alt="" />}{arrived && there === j.place && <Air key={`air-${j.place}`} of={j.place} />}<img className="sc-hull" src={pic('hull.webp')} alt="" /><img className="sc-seat" src={pic('seat.webp')} alt="" /></div>}
+      {j.at === 'ship' && <div className="sc-ship">{(!arrived || there !== j.place) && <Stars phase={j.phase} />}{arrived && there === j.place && <img className="sc-view" key={j.place} src={pic(`d-${j.place}.jpg`)} alt="" />}{j.phase === 'here' && there === j.place && <Air key={`air-${j.place}`} of={j.place} />}<img className="sc-hull" src={pic('hull.webp')} alt="" /></div>}
       <i className="sc-flash" key={`${j.at}${j.phase}`} />
     </div>
   );
 }
 export function Front() {
-  const j = useJourney(); const ship = j.at === 'ship';
+  const j = useJourney(); const ship = j.at === 'ship', flying = ship && j.phase !== 'here', film = ship && j.phase === 'film'; const [, again] = useState(0);
+  // the last picture of the film melts into the page
+  const show = useRef<{ id: number; film: typeof j.film; place: Place } | null>(null); if (film && !show.current) show.current = { id: Date.now(), film: j.film, place: j.place }; useEffect(() => { if (film || !show.current) return; const t = setTimeout(() => { show.current = null; again((n) => n + 1); }, 700); return () => clearTimeout(t); }, [film]);
+  const sound = useRef<(() => void) | null>(null); const start = useCallback(() => { const s = memory.settings; if (!s.quietMode && (s.voiceOutput || s.sounds)) sound.current = flightSound(s.speechVolume, journey.get().film); }, []); useEffect(() => { if (!film) return; return () => { sound.current?.(); sound.current = null; }; }, [film]);
+  useEffect(() => { if (!flying) return; const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); journey.skip(); } }; addEventListener('keydown', key, true); return () => removeEventListener('keydown', key, true); }, [flying]);
+  const f = show.current;
   return (<>
     <i className="sc-light" style={{ '--glow': ship ? (j.phase === 'warp' ? '#7fc4ff' : LIGHT[j.place]) : '#ffdca0' } as CSSProperties} aria-hidden />
     <div className={`sci-front at-${j.at}`} aria-hidden>
@@ -80,5 +88,8 @@ export function Front() {
       <i className="sc-fill" /><i className="sc-shade" />
       {ship && j.phase === 'here' && <span className="sc-place" key={j.place}>Arrived: {PLACE_NAME[j.place]}</span>}
     </div>
+    {f && <div className={`film-wrap${film ? '' : ' over'}`} key={f.id}><Cutscene film={f.film} place={f.place} title={PLACE_NAME[f.place].replace(/^the inside of /, 'Inside ').replace(/^./, (x) => x.toUpperCase())} light={LIGHT[f.place]} onStart={start} onEnd={journey.skip} /></div>}
+    {film && <button type="button" className="film-skip" onClick={() => journey.skip()} data-testid="skip-flight">Skip</button>}
+    <span className="sr-only" role="status">{flying ? `Flying to ${PLACE_NAME[j.place]}` : ship ? `Arrived: ${PLACE_NAME[j.place]}` : ''}</span>
   </>);
 }

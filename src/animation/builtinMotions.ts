@@ -129,6 +129,8 @@ BUILTIN_MOTIONS.push(
   // presenter cues ("left"/"right" are the viewer's sides; the visual panel is on the right). No mouth tracks: lip-sync keeps the mouth.
   FULL({ id: 'point_right', name: 'Point right', description: 'Presenter cue: opens an arm toward the visual on the right, glances at it, looks back.', duration: 2.4, params: reps(1, 1, 1, false),
     tracks: [tr('armL.raise', [0.45, 70], [1.6, 64], [2.4, 8]), tr('armL.bend', [0.45, 14], [1.6, 18], [2.4, 6]), tr('body.rot', [0.45, 4], [1.6, 3], [2.4, 0]), tr('pupil.x', [0.4, 0.9], [1.0, 0.2], [2.4, 0])], tags: ['presenter', 'indicate'] }),
+  FULL({ id: 'adjust_outfit', name: 'Adjust outfit', description: 'Straightens his coat: tugs the lapels twice and brushes the chest.', duration: 3, params: reps(1, 1, 1, false),
+    tracks: [tr('armL.raise', [0.4, 24], [1.3, 22], [3, 8]), tr('armL.bend', [0.4, 96], [0.7, 84], [1, 96], [1.3, 84], [2.05, 90], [3, 6]), tr('armR.raise', [0.4, 24], [1.3, 22], [3, 8]), tr('armR.bend', [0.4, 96], [0.7, 84], [1, 96], [1.3, 84], [1.8, 20], [3, 6])], tags: ['presenter'] }),
   FULL({ id: 'point_left', name: 'Point left', description: 'The same presenter cue toward the left.', duration: 2.4, params: reps(1, 1, 1, false),
     tracks: [tr('armR.raise', [0.45, 70], [1.6, 64], [2.4, 8]), tr('armR.bend', [0.45, 14], [1.6, 18], [2.4, 6]), tr('body.rot', [0.45, -4], [1.6, -3], [2.4, 0]), tr('pupil.x', [0.4, -0.9], [1.0, -0.2], [2.4, 0])], tags: ['presenter', 'indicate'] }),
   FULL({ id: 'compare', name: 'Compare', description: 'On one hand… on the other: an open palm to each side in turn.', duration: 3.6, params: reps(1, 1, 1, false),

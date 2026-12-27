@@ -58,7 +58,7 @@ function Welcome({ dive }: { dive: () => void }) {
 
 export function Whiteboard({ m, asked, at }: { m: UIMessage | null; asked?: string; at: Journey }) {
   const snap = useSnapshot(); const live = m?.status === 'sending' || m?.status === 'streaming'; const calm = memory.settings.reducedMotion;
-  const away = at.phase !== 'here' && at.phase !== 'landing';   // nothing is written while the ship is flying
+  const away = at.phase !== 'here' && !(at.at === 'lab' && at.phase === 'landing');   // nothing is written while the ship is flying
   const deep = !!asked && isDeepDive(asked); const text = m?.text ?? '';
   // a mark shows only where the page supports the sentence (the server checks too; this covers the writing as it arrives)
   const checked = useMemo(() => checkCitations(text, m?.sources ?? []).text, [text, m?.sources]); const blocks = useMemo(() => parseBoard(checked), [checked]); const pages = useMemo(() => pagesOf(blocks, deep || text.length > 1500), [blocks, deep, text.length]); const total = blocks.at(-1)?.to ?? 0;
@@ -70,6 +70,8 @@ export function Whiteboard({ m, asked, at }: { m: UIMessage | null; asked?: stri
     if (!writing || away) return; if (calm) { setPen(1e9); return; }
     const t = setInterval(() => setPen((p) => { const left = goal.current - p; return left <= 0 ? p : p + (left > 160 ? 3 : left > 50 ? 2 : 1); }), TICK); return () => clearInterval(t);
   }, [writing, away, calm]);
+  // while he explains he puts his coat straight: at the start, and now and then after that
+  const explaining = writing && !away && !calm && !!m; useEffect(() => { if (!explaining) return; const tug = () => void companion.playSkill('adjust_outfit'); const a = setTimeout(tug, 1400), b = setInterval(tug, 15_000); return () => { clearTimeout(a); clearInterval(b); }; }, [explaining, m?.id]);
   // the board in view follows the pen, until the reader turns to another one
   const [turned, setTurned] = useState<number | null>(null); const [forMsg, setForMsg] = useState(m?.id); if (forMsg !== m?.id) { setForMsg(m?.id); setTurned(null); }
   const under = pages.findIndex((p) => pen <= p.to); const page = Math.min(pages.length - 1, turned ?? (pen >= 1e9 ? 0 : under < 0 ? pages.length - 1 : under)); const P = pages[page];

@@ -7,7 +7,10 @@ export interface Staging { x: number; top: number; bottom: number }
 export interface Spot { x: number; face: number }
 let now: Staging = { x: 0.5, top: 0, bottom: 0 }; let spot: Spot | null = null;
 const views = new Set<() => void>(), bodies = new Set<(s: Spot) => void>();
+let covered = false;
 export const staging = {
+  /** a film plays over the whole stage: the robot under it is not drawn */
+  cover(on: boolean) { covered = on; }, covered: () => covered,
   get: () => now,
   set(s: Staging) { if (s.x === now.x && Math.abs(s.top - now.top) < 1 && Math.abs(s.bottom - now.bottom) < 1) return; now = s; views.forEach((f) => f()); },
   onChange(f: () => void) { views.add(f); return () => { views.delete(f); }; },

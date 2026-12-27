@@ -5,7 +5,7 @@
  */
 import { isWinter } from '../winter/season';
 import { Snow, SnowCap } from '../winter/Winter';
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Stage from './Stage';
 import { Message } from './ChatPanel';
 import { Icon } from './Icon';
@@ -63,7 +63,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   const big = !!showAsst && (showsCard(showAsst.creation) || isLong(showAsst.text)) || snap.visual?.status === 'ready';
   const [aside, setAside] = useState(big);
   useEffect(() => { if (big) { setAside(true); return; } const t = setTimeout(() => setAside(false), 900); return () => clearTimeout(t); }, [big]);   // no step back between two messages
-  const [ship, setShip] = useState(false);   // in the spaceship he sits: lower, in his seat
+  const [flying, setFlying] = useState(false); const onShip = useCallback((_aboard: boolean, f: boolean) => setFlying(f), []);
   const lab = companion.mode.id === 'scientist' && !s.highContrast;
   const snow = isWinter(s.winter) && !s.highContrast && !lab;
   // "deep dive in …": into the spaceship and off to that place ("deep dive" alone: the subject before it)
@@ -71,7 +71,8 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   useEffect(() => {
     if (!lastUser || heard.current === lastUser.id) return; heard.current = lastUser.id; if (!lab || !isDeepDive(lastUser.text)) return;
     const said = companion.getSnapshot().messages.filter((m) => m.role === 'user').map((m) => m.text).reverse(); let topic: string | null = null; for (const t of said.slice(0, 5)) { topic = subjectOf(t); if (topic) break; }
-    void room().then((r) => r.journey.dive(topic ?? 'space', s.reducedMotion));
+    if (!s.reducedMotion) companion.holdSpeech(true);   // he speaks when he is there
+    void room().then((r) => { r.journey.dive(topic ?? 'space', s.reducedMotion); if (r.journey.get().phase === 'here') companion.holdSpeech(false); }, () => companion.holdSpeech(false));
   }, [lastUser?.id, lab]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!lab) void import('../scientist/journey').then((j) => j.journey.home(true)); }, [lab]);
   // the board shows the answers; files being made, failed answers and safety notices keep their own card
@@ -82,7 +83,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
     const measure = () => {
       const wide = matchMedia('(min-width: 900px)').matches;
       if (lab) {   // behind his table: the legs are below its edge
-        const h = el.clientHeight; if (wide) { const sit = ship ? 0.03 * h : 0; staging.set({ x: 0.225, top: 0.2 * h + sit, bottom: -0.045 * h - sit }); } else { const b = h * 0.36; staging.set({ x: 0.5, top: 0.1 * b, bottom: h - 1.12 * b - (ship ? 0.04 * b : 0) }); } return;
+        const h = el.clientHeight; if (wide) staging.set({ x: 0.225, top: 0.2 * h, bottom: -0.045 * h }); else { const b = h * 0.36; staging.set({ x: 0.5, top: 0.1 * b, bottom: h - 1.12 * b }); } return;
       }
       const side = aside && wide;
       const panel = visual && !wide ? document.querySelector('.robot-layout .visual-panel') : null; const at = el.getBoundingClientRect();
@@ -91,7 +92,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
     };
     const ro = new ResizeObserver(measure); ro.observe(el); ro.observe(box); const p = document.querySelector('.robot-layout .visual-panel'); if (p) ro.observe(p); measure();
     return () => ro.disconnect();
-  }, [aside, visual, visionOn, lab, ship]);
+  }, [aside, visual, visionOn, lab]);
   const submit = () => { const t = text.trim(); if (!t && !snap.attachment) return; setText(''); setSent((n) => n + 1); void companion.send(t); };
   const writing = !!text.trim() || !!snap.attachment;   // the microphone makes way for Send
   const micUnavailable = !companion.stt.supported || snap.mic === 'unsupported';
@@ -102,8 +103,8 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   const toggleVoice = () => void memory.updateSettings({ voiceOutput: !s.voiceOutput }).then(() => { companion.applySettings(); if (s.voiceOutput) companion.stopSpeaking(); companion.acknowledgeVoice(!s.voiceOutput); });
 
   return (
-    <div className={`robot-view${aside || lab ? ' aside' : ''}${lab ? ` sci${onBoard ? ' boarded' : ''}` : ''}`} data-testid="robot-view" ref={view}>
-      {lab && <Suspense fallback={null}><Behind onShip={setShip} /></Suspense>}
+    <div className={`robot-view${aside || lab ? ' aside' : ''}${lab ? ` sci${onBoard ? ' boarded' : ''}${flying ? ' flying' : ''}` : ''}`} data-testid="robot-view" ref={view}>
+      {lab && <Suspense fallback={null}><Behind onShip={onShip} /></Suspense>}
       {snow && <Snow />}
       <Stage compact />
       {snow && <Snow near />}
