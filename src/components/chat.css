@@ -133,6 +133,7 @@ button[aria-label="Details"] .icon, button[aria-label="More options"] .icon { st
 .system-panel.open { top: 14px; right: 16px; bottom: auto; }
 /* Snowman NEXUS button: filled while he is on */
 :root[data-theme="light"] .theme-toggle.form-toggle { color: #1D4ED8; }
+:root:not([data-theme="light"]) .theme-toggle.form-toggle { color: #b79bff; } :root:not([data-theme="light"]) .theme-toggle.form-toggle.on { background: #6d3df0; border-color: #8f5bff; color: #fff; }
 :root[data-theme="light"] .theme-toggle.form-toggle.on { background: #1D4ED8; border-color: #1D4ED8; color: #fff; }
 /* narrow phones: the logo without its word, so that every button of the top bar fits */
 @media (max-width: 389px) { .app:has(.robot-layout) .top .brand span { display: none; } .app:has(.robot-layout) .top .menu-toggle { padding-inline: 8px; } }

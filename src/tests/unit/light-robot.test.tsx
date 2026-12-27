@@ -22,7 +22,7 @@ describe('[A123] light and dark robot', () => {
     expect(contrast(LIGHT_SKIN.brow, LIGHT_SKIN.screenTop)).toBeGreaterThan(4);
     expect(contrast(LIGHT_SKIN.pupil, LIGHT_SKIN.eyeMid)).toBeGreaterThan(3);
   });
-  it('Snowman NEXUS: off by default, one button in light mode, none in dark mode', async () => {
+  it('Snowman NEXUS: off by default, one button in light mode; dark mode has Obsidian NEXUS instead, remembered on its own', async () => {
     const { FormToggle } = await import('../../components/FormToggle'); const { memory } = await import('../../core/runtime'); await memory.ready;
     document.documentElement.dataset.theme = 'light';
     const el = document.createElement('div'); document.body.append(el); const root = createRoot(el); const btn = () => el.querySelector('[data-testid=form-toggle]') as HTMLButtonElement | null;
@@ -31,8 +31,9 @@ describe('[A123] light and dark robot', () => {
     await act(async () => { btn()!.click(); await new Promise((r) => setTimeout(r, 30)); });
     expect(memory.settings.form).toBe('snowman'); expect(btn()!.getAttribute('aria-label')).toBe('Switch to normal NEXUS');
     await act(async () => { document.documentElement.dataset.theme = 'dark'; await new Promise((r) => setTimeout(r, 30)); });
-    expect(btn()).toBeNull(); expect(memory.settings.form).toBe('snowman');   // remembered for the next time in light mode
-    await act(async () => { await memory.updateSettings({ form: 'nexus' }); root.unmount(); });
+    expect(btn()!.getAttribute('aria-label')).toBe('Switch to Obsidian NEXUS'); await act(async () => { btn()!.click(); await new Promise((r) => setTimeout(r, 30)); });
+    expect(memory.settings.darkForm).toBe('obsidian'); expect(btn()!.getAttribute('aria-pressed')).toBe('true'); expect(memory.settings.form).toBe('snowman');   // remembered for the next time in light mode
+    await act(async () => { await memory.updateSettings({ form: 'nexus', darkForm: 'nexus' }); root.unmount(); });
   });
   it('[A123] the toggle switches the page theme', async () => {
     document.documentElement.dataset.theme = 'dark';

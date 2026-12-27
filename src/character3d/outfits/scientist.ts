@@ -2,7 +2,7 @@
  * under it a ribbed black turtleneck with a glowing atom. Lab gloves, an ID badge, pens, glowing vials on the belt, and
  * brass goggles pushed up on the forehead. */
 import type * as T3 from 'three';
-import { SHIRT, TORSO, cloth, glow, metal, onLayer, torsoLayer, trousers, type Piece } from './kit';
+import { SHIRT, TORSO, cloth, glow, headAt, metal, onLayer, torsoLayer, trousers, type Piece } from './kit';
 
 type Three = typeof T3; type P3 = [number, number, number];
 const sp = (w: number, m: number) => Math.sign(w) * Math.abs(w) ** m;
@@ -17,7 +17,9 @@ const A = TORSO.a * 1.08, C = TORSO.c * 1.13;
 /** half the width of the opening: a V above the belt, falling open below it */
 const open = (y: number) => (y > BELT ? 0.035 + 0.27 * ease((y - BELT) / 0.95) ** 0.8 : 0.035 + 0.13 * ((BELT - y) / (BELT - HEM)) ** 0.9);
 /** a point of the coat's surface at the angle u (0 = front, + = his left) */
-const at = (u: number, y: number, k = 1): P3 => [A * radius(y) * k * sp(Math.sin(u), TORSO.e2), y, C * radius(y) * k * sp(Math.cos(u), TORSO.e2)];
+/** the skirt falls in soft folds that grow towards the hem */
+const fold = (u: number, y: number) => (y < BELT ? 1 + 0.034 * Math.sin(u * 8 + 0.6) * ((BELT - y) / (BELT - HEM)) ** 0.8 * Math.min(1, Math.abs(Math.sin(u / 2)) * 1.6) : 1);
+const at = (u: number, y: number, q = 1): P3 => { const k = q * fold(u, y); return [A * radius(y) * k * sp(Math.sin(u), TORSO.e2), y, C * radius(y) * k * sp(Math.cos(u), TORSO.e2)]; };
 const angle = (x: number, y: number) => Math.asin(Math.max(-1, Math.min(1, sp(x / Math.max(1e-4, A * radius(y)), 1 / TORSO.e2))));
 /** the same, by its distance x from the middle, `lift` off the cloth */
 const on = (x: number, y: number, lift = 0): P3 => { const [px, , pz] = at(angle(x, y), y); return [px + lift * 0.35 * Math.sign(x) * Math.min(1, Math.abs(x) / 0.4), y, pz + lift]; };
@@ -34,12 +36,12 @@ function cord(THREE: Three, mat: T3.Material, pts: P3[], r: number, name: string
 }
 const steps = (n: number, a: number, b: number) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
 
-/** the head's radius (measured on the model) at the angle a round it and the height y */
-const HEAD = [0.727, 0.752, 0.835, 0.973, 1.036, 0.987, 0.956, 0.987, 1.036, 0.946, 0.808, 0.727, 0.703], NARROW: [number, number][] = [[1, 1.022], [1.1, 1.016], [1.2, 1], [1.3, 0.963], [1.4, 0.893], [1.5, 0.736]];
-function headAt(a: number, y: number): number {
-  const d = Math.abs(((a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) / (Math.PI / 12); const i = Math.min(11, Math.floor(d)); const base = mix(HEAD[i], HEAD[i + 1], ease(d - i) * 0.5 + (d - i) * 0.5);
-  const j = Math.max(1, NARROW.findIndex(([h]) => y <= h) < 0 ? NARROW.length - 1 : NARROW.findIndex(([h]) => y <= h)); return base * mix(NARROW[j - 1][1], NARROW[j][1], (y - NARROW[j - 1][0]) / (NARROW[j][0] - NARROW[j - 1][0]));
+/** paints soft shade into the cloth: `f` says how much light reaches a point (1 = all of it) */
+function shade(THREE: Three, m: T3.Mesh, mat: T3.MeshStandardMaterial, f: (x: number, y: number, z: number) => number): T3.Mesh {
+  const p = m.geometry.getAttribute('position'), col: number[] = []; for (let i = 0; i < p.count; i++) { const k = Math.max(0, Math.min(1, f(p.getX(i), p.getY(i), p.getZ(i)))); const e = k * k; col.push(0.13 + 0.87 * e, 0.18 + 0.82 * e, 0.3 + 0.7 * e); }   // shade on white cloth is blue
+  m.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); m.material = mat; return m;
 }
+const bump = (d: number, w: number) => Math.exp(-((d / w) ** 2));
 /** joins the small parts of a group that share a material, so that he costs a few draws and not a hundred */
 function pack(THREE: Three, root: T3.Object3D): T3.Object3D {
   root.updateMatrixWorld(true); const back = root.matrixWorld.clone().invert(); const by = new Map<T3.Material, T3.Mesh[]>();
@@ -76,8 +78,13 @@ export function build(THREE: Three): Piece[] {
   for (const [i, y] of [0.945, 0.972, 0.999, 1.026].entries()) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.246 - i * 0.004, 0.021, 8, 48), black); t.rotation.x = Math.PI / 2; t.position.y = y; t.name = 'Outfit_Turtleneck'; add(t); }
   const emblem = atom(THREE, cyan, 0.092, 0.0068); emblem.name = 'Outfit_Emblem'; emblem.position.set(0, 0.62, onLayer(0, 0.62, SHIRT) + 0.022); add(emblem);
   // --- the coat, one piece from the collar to the knee
-  coat.side = THREE.FrontSide;
-  for (const m of [coat, lining]) add(sheet(THREE, m, 64, 84, (r, c) => { const y = mix(HEM, TOP, r); const u0 = angle(open(y), y); return at(u0 + (2 * Math.PI - 2 * u0) * c, y, m === lining ? 0.985 : 1); }, m === coat ? 'Outfit_Shell' : 'Outfit_Lining'));
+  coat.side = THREE.FrontSide; const white = coat.clone(); white.vertexColors = true; white.color.set(0xd6dce6); const sleeveWhite = white.clone(); sleeveWhite.side = THREE.DoubleSide;
+  // light that does not reach under the lapels, the belt, the arms and the head
+  const reach = (x: number, y: number, z: number) => {
+    const ax = Math.abs(x), front = z > 0 ? 1 : 0; const edge = y > 0.36 && y < 0.93 ? open(y) + (y < 0.75 ? 0.012 + 0.165 * ease((y - 0.36) / 0.385) ** 0.85 : 0.1) : 9;
+    return 1 - 0.42 * front * bump(ax - edge - 0.02, 0.04) - 0.5 * (y < BELT ? bump(y - BELT + 0.05, 0.06) : 0.55 * bump(y - BELT - 0.05, 0.05)) - 0.4 * ease((ax - 0.42) / 0.2) * bump(y - 0.42, 0.34) * (y > BELT ? 1 : 0) - 0.4 * ease((y - 0.8) / 0.16) - (y < BELT ? 0.22 * (0.5 - 0.5 * Math.sin(Math.atan2(x / A, z / C) * 8 + 0.6)) * ((BELT - y) / (BELT - HEM)) ** 0.6 : 0);
+  };
+  for (const m of [coat, lining]) { const s = sheet(THREE, m, 64, 84, (r, c) => { const y = mix(HEM, TOP, r); const u0 = angle(open(y), y); return at(u0 + (2 * Math.PI - 2 * u0) * c, y, m === lining ? 0.985 : 1); }, m === coat ? 'Outfit_Shell' : 'Outfit_Lining'); add(m === coat ? shade(THREE, s, white, reach) : s); }
   for (const s of [1, -1]) {
     const S = s > 0 ? 'L' : 'R';
     add(cord(THREE, teal, steps(30, HEM, 0.9).map((y) => on(s * open(y), y, 0.004)), 0.0115, `Outfit_Piping_${S}`));
@@ -90,7 +97,7 @@ export function build(THREE: Three): Piece[] {
     // seams that follow the body
     add(cord(THREE, seam, steps(14, BELT + 0.05, 0.56).map((y) => on(s * (0.4 + 0.03 * Math.sin(y * 3)), y, 0.002)), 0.0034, `Outfit_Seam_${S}`), cord(THREE, seam, steps(14, HEM + 0.04, BELT - 0.05).map((y) => on(s * (0.43 + (BELT - y) * 0.06), y, 0.002)), 0.0034, `Outfit_Seam_${S}2`));
     // skirt pockets with a graphite flap
-    add(sheet(THREE, graphite, 6, 10, (r, c) => on(s * mix(0.24, 0.45, c), -0.16 - 0.075 * r - 0.012 * Math.sin(c * Math.PI), 0.018 + 0.012 * r), `Outfit_SkirtPocket_${S}`));
+    add(sheet(THREE, graphite, 6, 10, (r, c) => on(s * mix(0.24, 0.45, c), -0.235 + 0.075 * r - 0.012 * Math.sin(c * Math.PI), 0.03 - 0.012 * r), `Outfit_SkirtPocket_${S}`));
     for (const y of [0.2, 0.31]) { if (s < 0) continue; const b = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.021, 0.014, 20), steel); b.rotation.x = Math.PI / 2; b.position.set(...on(open(y) + 0.05, y, 0.01)); b.name = 'Outfit_Button'; add(b); }
   }
   add(cord(THREE, coat, steps(48, 0, 1).map((c) => { const u0 = angle(open(HEM), HEM); return at(u0 + (2 * Math.PI - 2 * u0) * c, HEM); }), 0.013, 'Outfit_Hem'), cord(THREE, seam, steps(20, HEM + 0.02, 0.86).map((y) => at(Math.PI, y, 1.004)), 0.0036, 'Outfit_BackSeam'));
@@ -109,12 +116,12 @@ export function build(THREE: Three): Piece[] {
   // --- arms: sleeves with turned-back cuffs, a patch on the shoulder, gloves
   const out: Piece[] = [{ attach: 'Torso', object: torso }, ...[vials, pouch, pocket, id].map((object): Piece => ({ attach: 'Torso', object, accessory: true }))];
   const ring = (mat: T3.Material, r: number, tube: number, y: number, name: string) => { const t = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 10, 36), mat); t.rotation.x = Math.PI / 2; t.position.y = y; t.name = name; return t; };
-  const sleeve = (pts: [number, number][], name: string, mat: T3.Material) => { const m = new THREE.Mesh(new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(26), 32), mat); m.name = name; return m; };
+  const sleeve = (pts: [number, number][], name: string, mat: T3.Material, light?: (x: number, y: number) => number) => { const m = new THREE.Mesh(new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(26), 32), mat); m.name = name; return light ? shade(THREE, m, sleeveWhite, light) : m; };
   const cloth2 = cloth(THREE, 0xe2e7ee, { roughness: 0.74 });
   for (const s of ['L', 'R'] as const) {
     const k = s === 'L' ? 1 : -1;
-    out.push({ attach: `Arm_${s}`, object: sleeve([[0.001, 0.165], [0.09, 0.145], [0.152, 0.08], [0.168, 0], [0.16, -0.1], [0.151, -0.2], [0.157, -0.26], [0.15, -0.31], [0.153, -0.36], [0.14, -0.43]], `Outfit_Sleeve_${s}`, cloth2) });
-    out.push({ attach: `Forearm_${s}`, object: sleeve([[0.12, 0.13], [0.147, 0.06], [0.153, 0], [0.144, -0.05], [0.147, -0.1], [0.143, -0.19]], `Outfit_Forearm_${s}`, cloth2) });
+    out.push({ attach: `Arm_${s}`, object: sleeve([[0.001, 0.165], [0.09, 0.145], [0.152, 0.08], [0.168, 0], [0.16, -0.1], [0.151, -0.2], [0.157, -0.26], [0.15, -0.31], [0.153, -0.36], [0.14, -0.43]], `Outfit_Sleeve_${s}`, cloth2, (x, y) => 1 - 0.35 * bump(y + 0.43, 0.1) - 0.3 * ease((-k * x - 0.02) / 0.14) - 0.16 * bump(y + 0.2, 0.03) - 0.14 * bump(y + 0.31, 0.025)) });
+    out.push({ attach: `Forearm_${s}`, object: sleeve([[0.12, 0.13], [0.147, 0.06], [0.153, 0], [0.144, -0.05], [0.147, -0.1], [0.143, -0.19]], `Outfit_Forearm_${s}`, cloth2, (x, y) => 1 - 0.55 * bump(y + 0.12, 0.05) - 0.3 * ease((-k * x - 0.02) / 0.14) - 0.14 * bump(y + 0.05, 0.02)) });
     const cuff = new THREE.Group(); cuff.name = `Outfit_Cuff_${s}`; cuff.add(sleeve([[0.13, -0.245], [0.158, -0.243], [0.165, -0.2], [0.168, -0.13], [0.16, -0.122], [0.14, -0.125]], 'Outfit_CuffBand', graphite), ring(teal, 0.166, 0.008, -0.135, 'Outfit_CuffPiping')); const stud = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 10), steel); stud.position.set(k * 0.166, -0.19, 0.02); cuff.add(stud); out.push({ attach: `Forearm_${s}`, object: cuff });
     const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 14), graphite); elbow.scale.set(0.95, 1.05, 0.62); elbow.position.set(0, 0.0, -0.1); elbow.name = `Outfit_ElbowPatch_${s}`; out.push({ attach: `Forearm_${s}`, object: elbow });
     const hand = new THREE.Group(); hand.name = `Outfit_Glove_${s}`; const palm = new THREE.Mesh(new THREE.SphereGeometry(0.157, 32, 22), glove); palm.position.y = -0.03; const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.1, 6, 18), glove); thumb.position.set(k * 0.1, 0.06, 0.05); thumb.rotation.z = k * 0.6; hand.add(palm, thumb, ring(glove, 0.108, 0.017, 0.098, 'Outfit_GloveRim')); out.push({ attach: `Hand_${s}`, object: hand, accessory: true });

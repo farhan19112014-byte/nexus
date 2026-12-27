@@ -22,6 +22,8 @@ import { engine } from '../core/runtime';
 import { staging } from '../character3d/staging';
 import { isDeepDive, subjectOf } from '../../shared/scientist';
 // scientist mode: the lab, the ship and the whiteboard download when the mode is first used
+/** the snowman on the type box: only in winter, so it is its own small download */
+const Snowballs = lazy(() => import('../winter/Snowballs').then((m) => ({ default: m.Snowballs })));
 const room = () => import('../scientist/Room');
 const Behind = lazy(() => room().then((m) => ({ default: m.Behind }))), Front = lazy(() => room().then((m) => ({ default: m.Front }))), Board = lazy(() => room().then((m) => ({ default: function Board(p: { m: Parameters<typeof m.Whiteboard>[0]['m']; asked?: string }) { return m.Whiteboard({ ...p, at: m.useJourney() }); } })));
 
@@ -136,7 +138,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
               ? <button type="submit" className="send-btn" aria-label="Send" title="Send"><Icon name="send" size={18} /></button>
               : <button type="button" className="mic-btn" onClick={() => companion.startListening()} disabled={micUnavailable} aria-label={micUnavailable ? 'Voice input unavailable' : 'Talk'} title={micUnavailable ? (companion.voiceIn?.isDesktop ? 'Voice input in the desktop app needs a transcription service (Settings → Voice)' : 'This browser has no speech recognition') : snap.mic === 'denied' ? 'Microphone blocked — allow it in settings' : 'Talk (asks for microphone permission the first time)'}><Icon name="mic" size={20} /></button>}
         </div>
-        {snow && <SnowCap />}
+        {snow && <><SnowCap /><Suspense fallback={null}><Snowballs /></Suspense></>}
         {sent > 0 && <span className="send-flash" key={sent} aria-hidden />}
       </form>
       <p className="ai-note">{s.robotName} can make mistakes. Check important facts.</p>

@@ -19,6 +19,13 @@ export function scholarQuery(messages: { role: string; content: string }[]): str
   return null;
 }
 
+/** "obsidian mode", "become obsidian nexus" / "take off the armour" */
+export function obsidianAsked(t: string): boolean | null {
+  const s = t.trim().replace(/^(?:hey |ok |okay )?nexus[,\s]+/i, '');
+  if (/^(?:please )?(?:(?:switch|change|turn|go) (?:in)?to |turn on |become |be |use |enter |put on )?(?:the |your )?(?:obsidian|crystal)(?: (?:nexus|mode|form|armou?r|nexus mode))?(?: on| please)?[\s.!]*$/i.test(s)) return true;
+  if (/^(?:please )?(?:take off|remove|turn off|switch off|stop) (?:the |your )?(?:obsidian|crystal)?\s*(?:nexus|mode|form|armou?r|nexus mode)[\s.!]*$/i.test(s) && /obsidian|crystal|armou?r/i.test(s)) return false;
+  return null;
+}
 const SAID: [RegExp, ModeId][] = [[/^(?:scientist|science|scientific|lab)$/, 'scientist'], [/^(?:normal|default|regular|usual)$/, 'default'], [/^(?:education|educational|teacher|study)$/, 'education'], [/^(?:medical|doctor|health)$/, 'medical'], [/^(?:legal|lawyer|law)$/, 'legal'], [/^(?:it|coding|developer)$/, 'it']];
 /** "scientist mode", "switch to normal mode": the mode named, when the message says nothing else */
 export function modeAsked(t: string): ModeId | null {

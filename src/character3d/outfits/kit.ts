@@ -157,3 +157,10 @@ export function buttons(THREE: THREE, mat: T3.Material, x: number, ys: number[])
 export const cloth = (THREE: THREE, color: number, o: Partial<T3.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.78, metalness: 0.02, side: THREE.DoubleSide, ...o });
 export const glow = (THREE: THREE, color: number, k = 1.2) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: k, roughness: 0.35, metalness: 0 });
 export const metal = (THREE: THREE, color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.28, metalness: 0.85 });
+
+/** the head's radius (measured on the model) at the angle a round it and the height y */
+const HEAD = [0.727, 0.752, 0.835, 0.973, 1.036, 0.987, 0.956, 0.987, 1.036, 0.946, 0.808, 0.727, 0.703], NARROW: [number, number][] = [[1, 1.022], [1.1, 1.016], [1.2, 1], [1.3, 0.963], [1.4, 0.893], [1.5, 0.736]];
+export function headAt(a: number, y: number): number {
+  const d = Math.abs(((a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) / (Math.PI / 12); const i = Math.min(11, Math.floor(d)); const base = HEAD[i] + (HEAD[i + 1] - HEAD[i]) * (d - i);
+  const j = Math.max(1, NARROW.findIndex(([h]) => y <= h) < 0 ? NARROW.length - 1 : NARROW.findIndex(([h]) => y <= h)); const u = Math.max(0, Math.min(1, (y - NARROW[j - 1][0]) / (NARROW[j][0] - NARROW[j - 1][0]))); return base * (NARROW[j - 1][1] + (NARROW[j][1] - NARROW[j - 1][1]) * u);
+}

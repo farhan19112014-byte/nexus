@@ -38,9 +38,21 @@ export const SKIN_3D: Record<'dark' | 'light', Skin3D> = {
   },
 };
 
+/** Obsidian NEXUS: volcanic black, every light violet (the armour itself is src/character3d/outfits/obsidian.ts) */
+const V = '#7440ff';
+export const OBSIDIAN_3D: Skin3D = {
+  materials: {
+    ...SKIN_3D.dark.materials, NX_Shell: { color: '#0f1119' }, NX_Limb: { color: '#0b0d14' }, NX_Joint: { color: '#05060a' }, NX_Bezel: { color: '#181a28' }, NX_Screen: { color: '#07050e' }, NX_ChestPanel: { color: '#07050e' }, NX_Boot: { color: '#0c0e16' }, NX_Lid: { color: '#07050e' },
+    NX_Eye: { color: '#0c0418', emissive: '#b98cff' }, NX_Mouth: { color: '#0c0418', emissive: '#b98cff' }, NX_Brow: { color: '#0c0418', emissive: '#dccbff' }, NX_Pupil: { color: '#4a17c8', emissive: '#3a0fa8' }, NX_Cheek: { color: '#d08bff', emissive: '#d08bff' },
+    NX_LED_Blue: { color: V, emissive: V }, NX_Trim: { color: V, emissive: V }, NX_Accent: { color: V, emissive: V }, NX_Antenna: { color: '#5a22e0', emissive: '#8a4dff' },
+  },
+  glow: SKIN_3D.dark.glow, core: '#b08bff', indicator: V, brow: '#dccbff', floor: V, exposure: 1,
+};
+
 /** the 3D skin in the applied Colour Studio theme (unchanged without one) */
 const cache = new Map<string, Skin3D>();
-export function skin3d(skin: 'dark' | 'light', p: Palette | null): Skin3D {
+export function skin3d(skin: 'dark' | 'light', p: Palette | null, obsidian = false): Skin3D {
+  if (obsidian) return OBSIDIAN_3D;   // his armour keeps its own colours
   if (!p) return SKIN_3D[skin];
   const key = `${skin}|${p.a}|${p.b}`;
   let v = cache.get(key); if (!v) { v = { ...themeSkin(SKIN_3D[skin], p), glow: SKIN_3D[skin].glow, exposure: SKIN_3D[skin].exposure }; cache.set(key, v); }

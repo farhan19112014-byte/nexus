@@ -28,7 +28,7 @@ import { SetupWizard } from './SetupWizard';
 import { Link, PATHS, navigate, useTitle } from '../router';
 import { isChatBuildRequest } from '../holobuild/intent';
 import { interceptCreation } from '../create/chatBridge';
-import { modeAsked, wantsLab } from '../../shared/scientist';
+import { modeAsked, obsidianAsked, wantsLab } from '../../shared/scientist';
 import { Logo } from '../site/Site';
 import { PRODUCT_NAME } from '../../shared/identity';
 import { ModeSwitch } from '../modes/ModeSwitch';
@@ -78,6 +78,11 @@ export default function App() {
     companion.intercept = (t) => {
       const mode = modeAsked(t);
       if (mode) { companion.localTurn(t); void companion.setMode(mode); return true; }
+      const stone = obsidianAsked(t);
+      if (stone !== null) {   // the armour is a dark-mode form: it brings the dark theme with it
+        companion.localTurn(t); void memory.updateSettings(stone ? { darkForm: 'obsidian', theme: 'dark' } : { darkForm: 'nexus' });
+        companion.announce(!stone ? 'The armour is off.' : companion.mode.id === 'scientist' ? 'My obsidian armour is ready. You will see it when I am out of the lab: say "normal mode".' : 'Obsidian armour on.'); return true;
+      }
       if (companion.mode.id === 'scientist' && wantsLab(t)) { companion.localTurn(t); void import('../scientist/journey').then((j) => j.journey.home(memory.settings.reducedMotion)); companion.announce('Back in the lab. What shall we look at next?'); return true; }
       if (interceptCreation(t)) return true;   // presentations, documents, spreadsheets, designs and video plans are made right here
       if (!isChatBuildRequest(t)) return false;
