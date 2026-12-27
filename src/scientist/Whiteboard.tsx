@@ -12,6 +12,7 @@ import type { UIMessage } from '../ai/context';
 import type { Source } from '../../shared/schema';
 import { isDeepDive, subjectOf } from '../../shared/scientist';
 import { nothingToPicture } from '../../shared/visual';
+import { checkCitations } from '../../shared/citations';
 import { citedIn, pagesOf, parseBoard, wobble, type Block, type Word } from './board';
 import { journey, type Journey } from './journey';
 
@@ -36,7 +37,7 @@ function References({ list, refs, none, on }: { list: Source[]; refs: Map<number
     <section className={`c-refs${on ? ' on' : ''}`} aria-hidden={!on} aria-label="References" data-testid="board-references">
       <h4>References</h4>
       {list.length ? <ol>{list.map((s) => <li key={s.id}><span>[{refs.get(s.id)}]</span> <a href={s.url} target="_blank" rel="noreferrer noopener">{s.title}</a> — {/wikipedia\.org$/.test(host(s.url)) ? 'Wikipedia' : host(s.url)}, read {new Date(s.retrievedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</li>)}</ol>
-        : <p>None found for this one. It comes from what I have learned, so please check it.</p>}
+        : <p>No page I read backs this one up. It comes from what I have learned, so please check it.</p>}
     </section>
   );
 }
@@ -59,7 +60,8 @@ export function Whiteboard({ m, asked, at }: { m: UIMessage | null; asked?: stri
   const snap = useSnapshot(); const live = m?.status === 'sending' || m?.status === 'streaming'; const calm = memory.settings.reducedMotion;
   const away = at.phase !== 'here' && at.phase !== 'landing';   // nothing is written while the ship is flying
   const deep = !!asked && isDeepDive(asked); const text = m?.text ?? '';
-  const blocks = useMemo(() => parseBoard(text), [text]); const pages = useMemo(() => pagesOf(blocks, deep || text.length > 1500), [blocks, deep, text.length]); const total = blocks.at(-1)?.to ?? 0;
+  // a mark shows only where the page supports the sentence (the server checks too; this covers the writing as it arrives)
+  const checked = useMemo(() => checkCitations(text, m?.sources ?? []).text, [text, m?.sources]); const blocks = useMemo(() => parseBoard(checked), [checked]); const pages = useMemo(() => pagesOf(blocks, deep || text.length > 1500), [blocks, deep, text.length]); const total = blocks.at(-1)?.to ?? 0;
   // the pen: a message that was already there is simply on the board; a new one is written out
   const [pen, setPen] = useState(() => (live ? 0 : 1e9)); const id = useRef(m?.id); const goal = useRef(total); goal.current = total;
   if (id.current !== m?.id) { id.current = m?.id; setPen(live && !calm ? 0 : 1e9); }
