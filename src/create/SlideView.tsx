@@ -7,14 +7,18 @@ import { memo, useEffect, type CSSProperties } from 'react';
 import type React from 'react';
 import type { Deck, Slide } from '../../shared/deck';
 import { themeFor } from '../../shared/deck';
-import { fontInfo } from '../../shared/look';
+import { fontInfo, lookFonts } from '../../shared/look';
+import { ArtView } from './ArtView';
 import { freeFonts } from '../../shared/free';
 import { needFont } from './fonts';
-import { expandChart, layoutSlide, SLIDE_H, SLIDE_W, type Prim } from '../../shared/deckLayout';
+import { expandChart, layoutSlide, SLIDE_H, SLIDE_W, type Gradient, type Prim, type Shadow } from '../../shared/deckLayout';
 
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 const cq = (pt: number) => `${((pt / 72) / SLIDE_W) * 100}cqw`;
 const box = (x: number, y: number, w: number, h: number): CSSProperties => ({ position: 'absolute', left: pct(x, SLIDE_W), top: pct(y, SLIDE_H), width: pct(w, SLIDE_W), height: pct(h, SLIDE_H) });
+/** a gradient or a plain colour; a ball is lit from the upper left */
+const paint = (q: { fill?: string; g?: Gradient }) => (q.g ? q.g.ball ? `radial-gradient(circle at 34% 28%, ${hex(q.g.a)}, ${hex(q.fill)} 42%, ${hex(q.g.b)} 100%)` : `linear-gradient(${90 + (q.g.ang ?? 0)}deg, ${hex(q.g.a)}, ${hex(q.g.b)})` : hex(q.fill));
+const shadow = (s?: Shadow) => (s ? `0 ${(s.dy / SLIDE_W) * 100}cqw ${(s.blur / SLIDE_W) * 100}cqw #${s.c}${Math.round(s.o * 255).toString(16).padStart(2, '0')}` : undefined);
 const hex = (h?: string) => (h ? `#${h}` : 'transparent');
 
 function TextPrim({ q, fonts }: { q: Extract<Prim, { k: 'text' }>; fonts: { head: string; body: string } }) {
@@ -42,12 +46,13 @@ function Prims({ prims, fonts }: { prims: Prim[]; fonts: { head: string; body: s
   const out: React.ReactNode[] = [];
   const draw = (q: Prim, key: string) => {
     switch (q.k) {
-      case 'rect': out.push(<div key={key} style={{ ...box(q.x, q.y, q.w, q.h), background: hex(q.fill), border: q.line ? `${cq(q.lineW ?? 1)} solid ${hex(q.line)}` : undefined, borderRadius: q.r ? `${(q.r / SLIDE_W) * 100}cqw` : undefined, boxSizing: 'border-box', opacity: q.o }} />); break;
-      case 'ellipse': out.push(<div key={key} style={{ ...box(q.x, q.y, q.w, q.h), background: hex(q.fill), border: q.line ? `${cq(q.lineW ?? 1)} solid ${hex(q.line)}` : undefined, borderRadius: '50%', boxSizing: 'border-box', opacity: q.o }} />); break;
+      case 'rect': out.push(<div key={key} style={{ ...box(q.x, q.y, q.w, q.h), background: paint(q), boxShadow: shadow(q.sh), border: q.line ? `${cq(q.lineW ?? 1)} solid ${hex(q.line)}` : undefined, borderRadius: q.r ? `${(q.r / SLIDE_W) * 100}cqw` : undefined, boxSizing: 'border-box', opacity: q.o }} />); break;
+      case 'art': out.push(<ArtView key={key} q={q} style={box(q.x, q.y, q.w, q.h)} />); break;
+      case 'ellipse': out.push(<div key={key} style={{ ...box(q.x, q.y, q.w, q.h), background: paint(q), boxShadow: shadow(q.sh), border: q.line ? `${cq(q.lineW ?? 1)} solid ${hex(q.line)}` : undefined, borderRadius: '50%', boxSizing: 'border-box', opacity: q.o }} />); break;
       case 'text': out.push(<TextPrim key={key} q={q} fonts={fonts} />); break;
       case 'image': out.push(<img key={key} src={q.data} alt="" style={{ ...box(q.x, q.y, q.w, q.h), objectFit: 'cover', borderRadius: q.r ? `${(q.r / SLIDE_W) * 100}cqw` : undefined }} />); break;
       case 'line': out.push(<Vec key={key}><line x1={q.x1} y1={q.y1} x2={q.x2} y2={q.y2} stroke={hex(q.color)} strokeWidth={q.w / 72} strokeLinecap="round" strokeDasharray={q.dash ? '0.06 0.04' : undefined} />{q.arrow && <Arrow q={q} />}</Vec>); break;
-      case 'path': out.push(<Vec key={key}><path d={q.d} fill={hex(q.fill)} stroke={q.line ? hex(q.line) : 'none'} strokeWidth={1 / 72} /></Vec>); break;
+      case 'path': out.push(<Vec key={key}><path d={q.d} fill={hex(q.fill)} stroke={q.line ? hex(q.line) : 'none'} strokeWidth={(q.lineW ?? 1) / 72} strokeLinejoin="round" /></Vec>); break;
       case 'table': {
         const n = q.rows.length;
         out.push(
@@ -77,8 +82,9 @@ function Arrow({ q }: { q: Extract<Prim, { k: 'line' }> }) {
 export const SlideView = memo(function SlideView({ slide, deck, index, label }: { slide: Slide; deck: Pick<Deck, 'title' | 'theme' | 'accent' | 'look' | 'slides'>; index: number; label?: string }) {
   const L = layoutSlide(slide, deck, index + 1, deck.slides.length);
   const th = themeFor(deck.theme, deck.accent, { ...deck.look, ...slide.look });
-  const fonts = { head: deck.look?.headFont ? fontInfo(th.headFont).css : `${th.headFont}, ${th.serif ? 'Georgia, serif' : 'Arial, Helvetica, sans-serif'}`, body: deck.look?.bodyFont ? fontInfo(th.bodyFont).css : `${th.bodyFont}, Carlito, Arial, Helvetica, sans-serif` };
-  const used = [deck.look?.headFont, deck.look?.bodyFont, ...(slide.free ? freeFonts(slide.free) : [])].filter(Boolean).join('|');
+  const own = lookFonts(deck.look);
+  const fonts = { head: own.headFont ? fontInfo(th.headFont).css : `${th.headFont}, ${th.serif ? 'Georgia, serif' : 'Arial, Helvetica, sans-serif'}`, body: own.bodyFont ? fontInfo(th.bodyFont).css : `${th.bodyFont}, Carlito, Arial, Helvetica, sans-serif` };
+  const used = [own.headFont, own.bodyFont, ...(slide.free ? freeFonts(slide.free) : [])].filter(Boolean).join('|');
   useEffect(() => { for (const f of used.split('|')) if (f) void needFont(f); }, [used]);
   return (
     <div className="cs-slide" style={{ background: hex(L.bg) }} role="img" aria-label={label ?? `Slide ${index + 1}: ${slide.title || slide.layout}`}>

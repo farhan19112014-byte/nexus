@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { themeFor, type Deck } from '../../shared/deck';
 import type { Design } from '../../shared/design';
-import { COLOUR_PARTS, LOOK_PRESETS, PART_LABEL, type ColourPart, type Look } from '../../shared/look';
+import { COLOUR_PARTS, LOOK_PRESETS, PART_LABEL, type ColourPart, type Look, type StyleId } from '../../shared/look';
+import { STYLE_LOOKS, STYLES } from '../../shared/deckStyle';
 import { deckCtl } from './deckController';
 import { designCtl } from './designController';
 import { docCtl } from './docController';
@@ -21,10 +22,14 @@ function ColourInput({ label, value, onChange }: { label: string; value: string;
     </div>
   );
 }
-function Presets({ on, now }: { on: (l: Look) => void; now: string }) {
-  return <div className="lk-presets" role="group" aria-label="Ready-made colours">{LOOK_PRESETS.map((x) => <button key={x.name} type="button" title={x.name} aria-label={x.name} aria-pressed={x.look.cover === now} onClick={() => on(x.look)}><i style={{ background: `#${x.look.cover}` }} /><i style={{ background: `#${x.look.page}` }} /><i style={{ background: `#${x.look.accent}` }} /><i style={{ background: `#${x.look.accent2}` }} /></button>)}</div>;
+function Presets({ on, now, list }: { on: (l: Look) => void; now: string; list?: typeof LOOK_PRESETS }) {
+  return <div className="lk-presets" role="group" aria-label="Ready-made colours">{(list?.length ? list : LOOK_PRESETS).map((x) => <button key={x.name} type="button" title={x.name} aria-label={x.name} aria-pressed={x.look.cover === now} onClick={() => on(x.look)}><i style={{ background: `#${x.look.cover}` }} /><i style={{ background: `#${x.look.page}` }} /><i style={{ background: `#${x.look.accent}` }} /><i style={{ background: `#${x.look.accent2}` }} /></button>)}</div>;
 }
 
+/** one tap changes the whole presentation: 3D, Pop, Gradient, Neon, Classic */
+export function StyleModes({ now, disabled, onPick }: { now: StyleId; disabled?: boolean; onPick: (s: StyleId) => void }) {
+  return <div className="lk-modes" role="group" aria-label="Style of the presentation">{STYLES.map((x) => <button key={x.id} type="button" className={`lk-mode m-${x.id}`} aria-pressed={now === x.id} disabled={disabled} title={x.about} onClick={() => onPick(x.id)} data-testid={`style-${x.id}`}><i aria-hidden />{x.name}</button>)}</div>;
+}
 /** `slide`: the slide on show, which can be given colours of its own */
 export function DeckStyle({ deck, slide }: { deck: Deck; slide: number }) {
   const [one, setOne] = useState(false); const s = deck.slides[slide];
@@ -34,13 +39,14 @@ export function DeckStyle({ deck, slide }: { deck: Deck; slide: number }) {
   return (
     <div className="lk-panel" role="group" aria-label="Colours and fonts">
       <div className="lk-scope"><button type="button" aria-pressed={!one} onClick={() => setOne(false)}>All slides</button><button type="button" aria-pressed={one} onClick={() => setOne(true)}>Only slide {slide + 1}</button>{one && s?.look && <button type="button" className="link" onClick={() => deckCtl.resetSlideLook(slide)}>Same as the others</button>}</div>
-      <Presets now={now.cover} on={(l) => set(l, true)} />
+      <StyleModes now={deck.look?.style ?? 'classic'} onPick={(x) => deckCtl.setStyle(x)} />
+      <Presets now={now.cover} list={STYLE_LOOKS[deck.look?.style ?? 'classic']} on={(l) => set(l, true)} />
       <div className="lk-colours">{COLOUR_PARTS.map((c) => <ColourInput key={`${c}${one}`} label={PART_LABEL[c]} value={now[c]} onChange={(h) => set({ [c]: h })} />)}</div>
       {!one && <div className="lk-fonts">
         <FontInput label="Heading font" value={th.headFont} onChange={(f) => set({ headFont: f })} />
         <FontInput label="Text font" value={th.bodyFont} onChange={(f) => set({ bodyFont: f })} />
         <label className="fe-num"><span>Text size</span><input type="range" min={0.6} max={1.6} step={0.05} value={deck.look?.scale ?? 1} onChange={(e) => set({ scale: Number(e.target.value) })} /></label>
-        <label className="lk-check"><input type="checkbox" checked={th.shapes} onChange={(e) => set({ shapes: e.target.checked })} /> Circles and lines</label>
+        <label className="lk-check"><input type="checkbox" checked={th.shapes} onChange={(e) => set({ shapes: e.target.checked })} /> {deck.look?.style && deck.look.style !== 'classic' ? 'Objects and shapes' : 'Circles and lines'}</label>
       </div>}
     </div>
   );

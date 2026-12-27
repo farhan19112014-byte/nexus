@@ -7,21 +7,28 @@
 import type { Deck, LookTheme, Slide } from './deck';
 import { themeFor } from './deck';
 import { colourOf, freeToPrims, primsToFree, type Free } from './free';
-import { fontInfo, inkOn, visibleOn } from './look';
+import { contrast, fontInfo, inkOn, mix, visibleOn, type Look } from './look';
+import type { ArtName } from './art3d';
+import { dress, stylePage } from './deckStyle';
 
 export const SLIDE_W = 13.333, SLIDE_H = 7.5;
 export type Font = 'head' | 'body';
 export interface Run { text: string; bold?: boolean; color?: string }
-export type Prim =
-  | { k: 'rect'; x: number; y: number; w: number; h: number; fill?: string; line?: string; lineW?: number; r?: number; o?: number }
-  | { k: 'ellipse'; x: number; y: number; w: number; h: number; fill?: string; line?: string; lineW?: number; o?: number }
+export interface Gradient { a: string; b: string; /** degrees, 0 = left to right, 90 = down */ ang?: number; /** lit like a ball, from the upper left */ ball?: boolean }
+export interface Shadow { o: number; blur: number; dy: number; c: string }
+/** bk: scenery of the mode (not part of what is edited by hand) */
+export type Prim = { bk?: boolean } & (
+  | { k: 'rect'; x: number; y: number; w: number; h: number; fill?: string; line?: string; lineW?: number; r?: number; o?: number; g?: Gradient; sh?: Shadow }
+  | { k: 'ellipse'; x: number; y: number; w: number; h: number; fill?: string; line?: string; lineW?: number; o?: number; g?: Gradient; sh?: Shadow }
+  /** a 3D object (shared/art3d.ts) in colours a, b and c */
+  | { k: 'art'; name: ArtName; x: number; y: number; w: number; h: number; a: string; b: string; c: string }
   | { k: 'line'; x1: number; y1: number; x2: number; y2: number; color: string; w: number; arrow?: boolean; dash?: boolean }
-  | { k: 'text'; x: number; y: number; w: number; h: number; text: string; items?: string[]; bullet?: 'dot' | 'num' | 'check'; size: number; color: string; font: Font; bold?: boolean; italic?: boolean; align?: 'left' | 'center' | 'right'; valign?: 'top' | 'middle' | 'bottom'; gap?: number; bulletColor?: string; /** a font of its own */ face?: string; free?: boolean }
+  | { k: 'text'; x: number; y: number; w: number; h: number; text: string; items?: string[]; bullet?: 'dot' | 'num' | 'check'; size: number; color: string; font: Font; bold?: boolean; italic?: boolean; align?: 'left' | 'center' | 'right'; valign?: 'top' | 'middle' | 'bottom'; gap?: number; bulletColor?: string; /** a font of its own */ face?: string; free?: boolean; /** outside the slide's content */ role?: 'num' | 'title' | 'foot' }
   | { k: 'image'; x: number; y: number; w: number; h: number; data: string; r?: number }
   | { k: 'table'; x: number; y: number; w: number; colW: number[]; rowH: number; rows: string[][]; size: number; headFill: string; headColor: string; color: string; stripe: string; base: string; line: string }
-  | { k: 'chart'; x: number; y: number; w: number; h: number; type: 'column' | 'bar' | 'line' | 'pie' | 'doughnut'; labels: string[]; series: { name: string; values: number[] }[]; unit: string; colors: string[]; text: string; grid: string; bg?: string }
-  /** an SVG path in inches (pie wedges); only produced by expandChart */
-  | { k: 'path'; d: string; fill: string; line?: string };
+  | { k: 'chart'; x: number; y: number; w: number; h: number; type: 'column' | 'bar' | 'line' | 'pie' | 'doughnut'; labels: string[]; series: { name: string; values: number[] }[]; unit: string; colors: string[]; text: string; grid: string; bg?: string; /** solid bars */ depth?: boolean }
+  /** an SVG path in inches: straight edges, or the pie wedges of expandChart */
+  | { k: 'path'; d: string; fill: string; line?: string; lineW?: number });
 export interface SlideLayout { bg: string; prims: Prim[] }
 
 /* ------------------------------------------------------------------ text fitting */
@@ -52,15 +59,19 @@ const fit1 = (t: string, w: number, h: number, max: number, min: number, o: { bo
 
 /* ------------------------------------------------------------------ helpers */
 const M = 0.6, CW = SLIDE_W - 2 * M;
+/** the width titles have beside the scenery of a mode: on content slides, and on the cover, sections and the closing slide */
+let headW = CW, coverW: number | null = null;
+/** in a mode, points always stand on boxes and fill them */
+let boxed = false;
 function header(p: Prim[], s: Slide, th: LookTheme, n: number, total: number, deckTitle: string) {
-  p.push({ k: 'text', x: M, y: 0.42, w: 3, h: 0.3, text: String(n).padStart(2, '0'), size: 12, color: th.accentInk, font: 'head', bold: true });
-  const t = fit1(s.title || ' ', CW, 0.85, 30, 20, { font: 'head', bold: true });
-  p.push({ k: 'text', x: M, y: 0.72, w: CW, h: 0.85, text: t.text, size: t.size, color: th.head, font: 'head', bold: true, valign: 'top' });
+  p.push({ k: 'text', x: M, y: 0.42, w: 3, h: 0.3, text: String(n).padStart(2, '0'), size: 12, color: th.accentInk, font: 'head', bold: true, role: 'num' });
+  const t = fit1(s.title || ' ', headW, 0.85, 30, 20, { font: 'head', bold: true });
+  p.push({ k: 'text', x: M, y: 0.72, w: headW, h: 0.85, text: t.text, size: t.size, color: th.head, font: 'head', bold: true, valign: 'top', role: 'title' });
   footer(p, th, n, total, deckTitle, false);
 }
 function footer(p: Prim[], th: LookTheme, n: number, total: number, deckTitle: string, dark: boolean) {
-  p.push({ k: 'text', x: M, y: 7.0, w: 8, h: 0.25, text: deckTitle.slice(0, 80), size: 9, color: dark ? th.darkMuted : th.muted, font: 'body' });
-  p.push({ k: 'text', x: SLIDE_W - M - 1.5, y: 7.0, w: 1.5, h: 0.25, text: `${n} / ${total}`, size: 9, color: dark ? th.darkMuted : th.muted, font: 'body', align: 'right' });
+  p.push({ k: 'text', x: M, y: 7.0, w: 8, h: 0.25, text: deckTitle.slice(0, 80), size: 9, color: dark ? th.darkMuted : th.muted, font: 'body', role: 'foot' });
+  p.push({ k: 'text', x: SLIDE_W - M - 1.5, y: 7.0, w: 1.5, h: 0.25, text: `${n} / ${total}`, size: 9, color: dark ? th.darkMuted : th.muted, font: 'body', align: 'right', role: 'foot' });
 }
 function bulletsBox(p: Prim[], items: string[], x: number, y: number, w: number, h: number, th: LookTheme, max = 20, min = 13, color = th.text, bullet: 'dot' | 'num' | 'check' = 'dot') {
   const f = fitText(items, w, h, max, min, { gap: 8, indent: 0.35 });
@@ -73,7 +84,7 @@ const inkOnLast = (th: LookTheme) => inkOn(th.darkAccent);
 const darkSlide = (th: LookTheme) => th.dark;
 
 /* ------------------------------------------------------------------ free design */
-type DeckLook = Pick<Deck, 'title' | 'theme' | 'accent' | 'look'>;
+type DeckLook = Pick<Deck, 'title' | 'theme' | 'accent' | 'look'> & { slides?: Deck['slides'] };
 const ready = (s: Slide): Slide => { const { free: _f, ...rest } = s; return rest as Slide; };
 function freeLayout(s: Slide, deck: DeckLook, th: LookTheme, n: number, total: number): SlideLayout {
   const f = s.free!; const data = f.els.some((e) => e.t === 'data') ? layoutSlide(ready(s), deck, n, total).prims.find((q) => q.k === 'chart' || q.k === 'table') : undefined; const k = deck.look?.scale ?? 1;
@@ -90,12 +101,32 @@ const freeBg = (f: Free, th: LookTheme) => colourOf(f.bg, th);
 /** any slide as free elements: its own design, or the ready-made layout taken apart */
 export function slideToFree(s: Slide, deck: DeckLook, n: number, total: number): Free {
   if (s.free) return s.free;
-  const L = layoutSlide(s, deck, n, total); return primsToFree(L.bg, L.prims, themeFor(deck.theme, deck.accent, { ...deck.look, ...s.look }), SLIDE_W, SLIDE_H, n, total);
+  const L = layoutSlide(s, deck, n, total); const styled = L.prims.some((q) => q.bk);
+  return { ...primsToFree(L.bg, L.prims.filter((q) => !q.bk), themeFor(deck.theme, deck.accent, { ...deck.look, ...s.look }), SLIDE_W, SLIDE_H, n, total), ...(styled ? { deco: true } : {}) };
 }
 
 /* ------------------------------------------------------------------ layouts */
-export function layoutSlide(s: Slide, deck: Pick<Deck, 'title' | 'theme' | 'accent' | 'look'>, n: number, total: number): SlideLayout {
-  const th = themeFor(deck.theme, deck.accent, { ...deck.look, ...s.look });
+export function layoutSlide(s: Slide, deck: DeckLook, n: number, total: number): SlideLayout {
+  headW = CW; coverW = null; boxed = false; const style = deck.look?.style;
+  return style && style !== 'classic' && (!s.free || s.free.deco) ? styledSlide(style, s, deck, n, total) : plainSlide(s, deck, n, total, themeFor(deck.theme, deck.accent, { ...deck.look, ...s.look }));
+}
+/** a colour for words on `bg`, stronger than the ordinary choice because the bright colours of the modes are strong too */
+const inkFor = (bg: string) => (contrast('FFFFFF', bg) >= 3 ? 'FFFFFF' : '17131F');
+/** the ordinary layout, in the materials and the scenery of a mode */
+function styledSlide(style: Exclude<NonNullable<Look['style']>, 'classic'>, s: Slide, deck: DeckLook, n: number, total: number): SlideLayout {
+  const own: Look = { ...deck.look, ...s.look }; const { page, card } = stylePage(style, deck.look!, s, n); const cover = s.layout === 'title' || s.layout === 'section' || s.layout === 'closing';
+  const of = (p: string): LookTheme => { const t = themeFor(deck.theme, deck.accent, { ...own, page: p }); const ink = inkFor(p); const words = own.text ? t.text : ink; return { ...t, text: words, head: own.head ? t.head : ink, muted: mix(words, p, contrast(words, p) < 5 ? 0.06 : 0.18), accentInk: style === 'pop' || style === 'gradient' ? (p === card ? visibleOn(t.accent, p, 3) : ink) : visibleOn(t.accent, p, 3) }; };
+  const out = of(page), di = inkFor(out.dark); const dark = { darkText: di, darkHead: own.head ? out.darkHead : di, darkMuted: mix(di, out.dark, 0.1), darkAccent: style === 'gradient' ? di : visibleOn(out.darkAccent, out.dark, 1.8) };
+  const inner: LookTheme = { ...of(card), ...dark, surface: card, shapes: false, ...(style === 'neon' ? { panel: mix(card, out.accent, 0.22), dark: out.dark, darkText: 'FFFFFF', darkHead: 'FFFFFF', darkMuted: 'D9DCF0' } : {}) };
+  const bg = cover ? out.dark : page; const th = { ...out, ...dark };
+  if (s.free) return { bg, prims: [...dress(style, { slide: s, deck, n, total, prims: [], th, bg }), ...freeLayout(s, deck, th, n, total).prims] };
+  if (out.shapes) { headW = CW - 1.75; if (!(s.image && s.layout !== 'section')) coverW = 6.35; else if (s.layout === 'closing') coverW = 8; }
+  boxed = true; const words = plainSlide(s, deck, n, total, s.layout === 'table' ? { ...inner, bg: card, surface: mix(card, out.accent, 0.07) } : { ...inner, bg: card, ...(s.layout === 'chart' ? { line: mix(card, inner.text, 0.16) } : {}) }).prims
+    .map((q): Prim => (q.k !== 'text' || cover ? q : q.role === 'title' ? { ...q, color: out.head } : q.role ? { ...q, color: q.role === 'num' ? out.accentInk : out.muted } : q));
+  headW = CW; coverW = null; boxed = false;
+  return { bg, prims: dress(style, { slide: s, deck, n, total, prims: words, th, bg }) };
+}
+function plainSlide(s: Slide, deck: DeckLook, n: number, total: number, th: LookTheme): SlideLayout {
   wide = { head: fontInfo(th.headFont).wide, body: fontInfo(th.bodyFont).wide }; sizeK = deck.look?.scale ?? 1;
   if (s.free) return freeLayout(s, deck, th, n, total);
   const p: Prim[] = [];
@@ -106,17 +137,17 @@ export function layoutSlide(s: Slide, deck: Pick<Deck, 'title' | 'theme' | 'acce
       if (th.shapes) p.push({ k: 'ellipse', x: 9.2, y: -1.6, w: 6.2, h: 6.2, line: th.darkAccent, lineW: 1.5 }, { k: 'ellipse', x: 10.4, y: 3.6, w: 4.4, h: 4.4, line: th.darkAccent2, lineW: 1 });
       if (img) image(p, s, 7.6, 1.2, 5.1, 5.1);
       if (th.shapes) p.push({ k: 'rect', x: M, y: 1.95, w: 0.9, h: 0.1, fill: th.darkAccent, r: 0.05 });
-      const tw = img ? 6.6 : 9.4;
-      const t = fit1(s.title || dt, tw, 2.1, 46, 28, { font: 'head', bold: true });
+      const tw = img ? 6.6 : coverW ?? 9.4;
+      const t = fit1(s.title || dt, coverW ? tw - 0.45 : tw, 2.1, 46, coverW ? 24 : 28, { font: 'head', bold: true });
       p.push({ k: 'text', x: M, y: 2.3, w: tw, h: 2.1, text: t.text, size: t.size, color: th.darkHead, font: 'head', bold: true, valign: 'top' });
       if (s.subtitle) { const st = fit1(s.subtitle, tw, 1.2, 22, 14); p.push({ k: 'text', x: M, y: 4.55, w: tw, h: 1.2, text: st.text, size: st.size, color: th.darkMuted, font: 'body' }); }
       return { bg: darkSlide(th), prims: p };
     }
     case 'section': {
       p.push({ k: 'text', x: M, y: 1.7, w: 4, h: 1.4, text: String(n).padStart(2, '0'), size: 72, color: th.darkAccent, font: 'head', bold: true });
-      const t = fit1(s.title || ' ', 10.5, 1.8, 40, 26, { font: 'head', bold: true });
-      p.push({ k: 'text', x: M, y: 3.25, w: 10.5, h: 1.8, text: t.text, size: t.size, color: th.darkHead, font: 'head', bold: true });
-      if (s.subtitle) { const st = fit1(s.subtitle, 10, 1, 20, 14); p.push({ k: 'text', x: M, y: 5.15, w: 10, h: 1, text: st.text, size: st.size, color: th.darkMuted, font: 'body' }); }
+      const t = fit1(s.title || ' ', coverW ? coverW - 0.45 : 10.5, 1.8, 40, coverW ? 22 : 26, { font: 'head', bold: true });
+      p.push({ k: 'text', x: M, y: 3.25, w: coverW ?? 10.5, h: 1.8, text: t.text, size: t.size, color: th.darkHead, font: 'head', bold: true });
+      if (s.subtitle) { const st = fit1(s.subtitle, coverW ?? 10, 1, 20, 14); p.push({ k: 'text', x: M, y: 5.15, w: coverW ?? 10, h: 1, text: st.text, size: st.size, color: th.darkMuted, font: 'body' }); }
       if (th.shapes) p.push({ k: 'rect', x: SLIDE_W - 0.9, y: 0, w: 0.3, h: SLIDE_H, fill: th.darkAccent });
       footer(p, th, n, total, dt, true);
       return { bg: darkSlide(th), prims: p };
@@ -125,7 +156,17 @@ export function layoutSlide(s: Slide, deck: Pick<Deck, 'title' | 'theme' | 'acce
       header(p, s, th, n, total, dt);
       const items = s.bullets;
       if (s.image) { bulletsBox(p, items, M, 1.85, 6.6, 4.9, th); image(p, s, 7.65, 1.85, 5.08, 4.85); }
-      else if (items.length <= 4) {
+      else if (boxed) {
+        // one box per point, the words in its middle, as large as they fit; all in one size
+        const cols = items.length <= 3 ? 1 : 2, rows = Math.ceil(items.length / cols), gap = rows > 3 ? 0.2 : 0.28, gw = (CW - (cols - 1) * 0.3) / cols, gh = (4.95 - (rows - 1) * gap) / rows, d = Math.min(0.7, gh * 0.55);
+        const size = Math.min(...items.map((t) => fit1(t, gw - d - 0.9, gh - 0.24, cols === 1 ? 26 : 23, 12).size));
+        items.forEach((t, i) => {
+          const last = items.length % cols === 1 && i === items.length - 1 && cols === 2; const x = M + (i % cols) * (gw + 0.3), y = 1.83 + Math.floor(i / cols) * (gh + gap), w = last ? CW : gw;
+          p.push({ k: 'rect', x, y, w, h: gh, fill: th.surface, r: 0.16 }, { k: 'ellipse', x: x + 0.28, y: y + (gh - d) / 2, w: d, h: d, fill: i % 2 ? th.accent2 : th.accent });
+          p.push({ k: 'text', x: x + 0.28, y: y + (gh - d) / 2, w: d, h: d, text: String(i + 1), size: Math.round(d * 28), color: i % 2 ? th.onAccent2 : th.onAccent, font: 'head', bold: true, align: 'center', valign: 'middle' });
+          p.push({ k: 'text', x: x + d + 0.55, y: y + 0.08, w: w - d - 0.8, h: gh - 0.16, text: fitText([t], w - d - 0.9, gh - 0.2, size, 12).items[0] ?? '', size, color: th.text, font: 'body', valign: 'middle' });
+        });
+      } else if (items.length <= 4) {
         // few points: numbered cards in a grid, so the slide is not a plain list
         const cols = items.length <= 2 ? items.length : 2, rows = Math.ceil(items.length / cols);
         const gw = (CW - (cols - 1) * 0.3) / cols, gh = (4.9 - (rows - 1) * 0.3) / rows;
@@ -166,7 +207,7 @@ export function layoutSlide(s: Slide, deck: Pick<Deck, 'title' | 'theme' | 'acce
         const l = fit1(st.label, gw - 0.6, 1.6, 18, 12);
         p.push({ k: 'text', x: x + 0.3, y: 4.1, w: gw - 0.6, h: 1.6, text: l.text, size: l.size, color: i === 0 ? th.darkMuted : th.muted, font: 'body' });
       });
-      if (s.source) p.push({ k: 'text', x: M, y: 6.35, w: CW, h: 0.3, text: `Source: ${s.source}`, size: 10, color: th.muted, font: 'body' });
+      if (s.source) p.push({ k: 'text', x: M, y: 6.35, w: CW, h: 0.3, text: `Source: ${s.source}`, size: 10, color: th.muted, font: 'body', role: 'foot' });
       return { bg: th.bg, prims: p };
     }
     case 'chart': {
@@ -242,10 +283,10 @@ export function layoutSlide(s: Slide, deck: Pick<Deck, 'title' | 'theme' | 'acce
     }
     case 'closing': {
       if (th.shapes) p.push({ k: 'ellipse', x: -1.5, y: 4.2, w: 5, h: 5, line: th.darkAccent, lineW: 1.5 });
-      const t = fit1(s.title || 'Thank you', 11, 1.5, 44, 26, { font: 'head', bold: true });
-      p.push({ k: 'text', x: M, y: 1.2, w: 11, h: 1.5, text: t.text, size: t.size, color: th.darkHead, font: 'head', bold: true });
-      if (s.bullets.length) bulletsBox(p, s.bullets, M, 2.95, 11.5, 2.9, th, 22, 14, th.darkText, 'check');
-      if (s.subtitle) { const st = fit1(s.subtitle, 11.5, 0.6, 18, 12); p.push({ k: 'text', x: M, y: 6.1, w: 11.5, h: 0.6, text: st.text, size: st.size, color: th.darkMuted, font: 'body' }); }
+      const t = fit1(s.title || 'Thank you', coverW ? coverW - 0.45 : 11, 1.5, 44, coverW ? 22 : 26, { font: 'head', bold: true });
+      p.push({ k: 'text', x: M, y: 1.2, w: coverW ?? 11, h: 1.5, text: t.text, size: t.size, color: th.darkHead, font: 'head', bold: true });
+      if (s.bullets.length) bulletsBox(p, s.bullets, M, 2.95, coverW ?? 11.5, 2.9, th, 22, 13, th.darkText, 'check');
+      if (s.subtitle) { const st = fit1(s.subtitle, coverW ?? 11.5, 0.6, 18, 12); p.push({ k: 'text', x: M, y: 6.1, w: coverW ?? 11.5, h: 0.6, text: st.text, size: st.size, color: th.darkMuted, font: 'body' }); }
       if (s.image) image(p, s, 9.3, 2.9, 3.43, 3.43);
       return { bg: darkSlide(th), prims: p };
     }
@@ -281,6 +322,13 @@ export function expandChart(c: Extract<Prim, { k: 'chart' }>): Prim[] {
   const all = c.series.flatMap((s) => s.values); const max = nice(Math.max(...all, 0)), min = Math.min(0, ...all);
   const lw = c.type === 'bar' ? 1.6 : 0.6, top = c.y + (legend ? 0.45 : 0.1), bottom = c.y + c.h - (c.type === 'bar' ? 0.15 : 0.45);
   const left = c.x + lw, right = c.x + c.w - 0.1, ph = bottom - top, pw = right - left;
+  // solid bars: a lit top and a side in the shade
+  const bar = (x: number, y: number, w: number, h: number, c0: string) => {
+    if (!c.depth || h < 0.03 || w < 0.03) { out.push({ k: 'rect', x, y, w, h, fill: c0 }); return; }
+    const d = Math.min(0.2, (c.type === 'bar' ? h : w) * 0.3), u = d * 0.6; const face = (pts: number[][], fill: string) => out.push({ k: 'path', d: `M ${pts.map((v) => v.map((z) => z.toFixed(3)).join(' ')).join(' L ')} Z`, fill });
+    face([[x, y], [x + d, y - u], [x + w + d, y - u], [x + w, y]], mix(c0, 'FFFFFF', 0.42)); face([[x + w, y], [x + w + d, y - u], [x + w + d, y + h - u], [x + w, y + h]], mix(c0, '000000', 0.3));
+    out.push({ k: 'rect', x, y, w, h, fill: c0, g: { a: mix(c0, 'FFFFFF', 0.18), b: mix(c0, '000000', 0.06), ang: 90 } });
+  };
   if (legend) legendItems.forEach((l, i) => { const lx = c.x + lw + i * 2.0; out.push({ k: 'rect', x: lx, y: c.y + 0.08, w: 0.22, h: 0.22, fill: c.colors[i % c.colors.length], r: 0.04 }); out.push({ k: 'text', x: lx + 0.32, y: c.y + 0.02, w: 1.6, h: 0.34, text: l, size: 11, color: c.text, font: 'body', valign: 'middle' }); });
   const span = max - min || 1;
   for (let g = 0; g <= 4; g++) {
@@ -303,14 +351,14 @@ export function expandChart(c: Extract<Prim, { k: 'chart' }>): Prim[] {
     const band = ph / n, bh = (band * 0.7) / S;
     c.labels.forEach((l, i) => {
       out.push({ k: 'text', x: c.x, y: top + band * i, w: lw - 0.1, h: band, text: l, size: 10, color: c.text, font: 'body', align: 'right', valign: 'middle' });
-      c.series.forEach((s, si) => { const v = s.values[i]; const x0 = left + ((0 - min) / span) * pw, x1 = left + ((v - min) / span) * pw; out.push({ k: 'rect', x: Math.min(x0, x1), y: top + band * i + band * 0.15 + bh * si, w: Math.max(0.01, Math.abs(x1 - x0)), h: bh * 0.92, fill: c.colors[si % c.colors.length] }); });
+      c.series.forEach((s, si) => { const v = s.values[i]; const x0 = left + ((0 - min) / span) * pw, x1 = left + ((v - min) / span) * pw; bar(Math.min(x0, x1), top + band * i + band * 0.15 + bh * si, Math.max(0.01, Math.abs(x1 - x0)), bh * 0.92, c.colors[si % c.colors.length]); });
     });
     return out;
   }
   const band = pw / n, bw = (band * 0.7) / S;
   c.labels.forEach((l, i) => {
     out.push({ k: 'text', x: left + band * i, y: bottom + 0.08, w: band, h: 0.3, text: l, size: 10, color: c.text, font: 'body', align: 'center' });
-    c.series.forEach((s, si) => { const v = s.values[i]; const y0 = bottom - ((0 - min) / span) * ph, y1 = bottom - ((v - min) / span) * ph; out.push({ k: 'rect', x: left + band * i + band * 0.15 + bw * si, y: Math.min(y0, y1), w: bw * 0.92, h: Math.max(0.01, Math.abs(y1 - y0)), fill: c.colors[si % c.colors.length] }); });
+    c.series.forEach((s, si) => { const v = s.values[i]; const y0 = bottom - ((0 - min) / span) * ph, y1 = bottom - ((v - min) / span) * ph; bar(left + band * i + band * 0.15 + bw * si, Math.min(y0, y1), bw * 0.92, Math.max(0.01, Math.abs(y1 - y0)), c.colors[si % c.colors.length]); });
   });
   return out;
 }

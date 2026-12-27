@@ -6,7 +6,7 @@ import { DOC_KIND_LABEL, DocDraftSchema, defaultStyle, docFileName, docPlacehold
   type DocBrief, type DocDraft, type DocKind, type DocPlan, type DocSection } from '../../shared/docDraft';
 import { DocSpecSchema, type DocStyle } from '../../shared/docSpec';
 import { newId } from '../../shared/deck';
-import { nextLook, parseLook } from '../../shared/look';
+import { nextLook, parseLook, withoutMode } from '../../shared/look';
 import { missingFont } from './deckController';
 import { saveBlob, studioPost, StudioError } from '../studios/api';
 import { API_BASE, WEB_DEMO } from '../webDemo';
@@ -152,7 +152,7 @@ export class DocController {
 
   /** "blue headings", "cream paper", "use the Lora font": true when the words were about the look */
   async restyle(text: string): Promise<boolean> {
-    const c = parseLook(text); const st = this.s.doc?.style; if (!st || !c) return false;
+    const c = withoutMode(parseLook(text)); const st = this.s.doc?.style; if (!st || !c) return false;
     const font = await missingFont(c.look); if (font) { this.set({ error: `I couldn't find a font called “${font}”. Try its exact name from fonts.google.com.` }); return true; }
     const l = c.shuffle ? nextLook(st.accent).look : c.look; const p: Partial<DocStyle> = {};
     const main = l.head ?? l.accent ?? (c.whole || c.shuffle ? l.cover : undefined); if (main && main !== 'FFFFFF') p.accent = main;
