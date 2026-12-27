@@ -115,7 +115,7 @@ describe('[A151] Wikipedia adapter keeps each page\'s last-edit date', () => {
       res.setHeader('content-type', 'application/json');
       if (q.url!.includes('list=search')) return res.end(JSON.stringify({ query: { search: [{ pageid: 5, title: 'Governor of Bihar' }] } }));
       if (q.url!.includes('titles=')) return res.end(JSON.stringify({ query: { pages: q.url!.includes('volcanoes') ? { 9: { pageid: 9, title: 'Volcano' } } : { 5: { pageid: 5, title: 'Governor of Bihar' } } } }));
-      if (q.url!.includes('pageids=9')) return res.end(JSON.stringify({ query: { pages: { 9: { title: 'Volcano', extract: 'A volcano is…', fullurl: 'https://en.wikipedia.org/wiki/Volcano' }, 5: { title: 'Governor of Bihar', extract: '…', fullurl: 'https://en.wikipedia.org/wiki/Governor_of_Bihar' } } } }));
+      if (q.url!.includes('pageids=9')) return res.end(JSON.stringify({ query: { pages: { 9: { title: 'Volcano', extract: 'A volcano is…', fullurl: 'https://en.wikipedia.org/wiki/Volcano' }, 5: { title: q.url!.includes('exsentences=10') ? 'Volcano Songs' : 'Governor of Bihar', extract: 'Volcano Songs is the third studio album by a made-up band.', fullurl: 'https://en.wikipedia.org/wiki/Governor_of_Bihar' } } } }));
       expect(q.url).toMatch(/prop=extracts%7Cinfo%7Crevisions|prop=extracts\|info\|revisions/);
       res.end(JSON.stringify({ query: { pages: { 5: { title: 'Governor of Bihar', extract: 'The governor of Bihar…', fullurl: 'https://en.wikipedia.org/wiki/Governor_of_Bihar', revisions: [{ timestamp: '2026-10-02T10:00:00Z' }] } } } }));
     });
@@ -125,6 +125,7 @@ describe('[A151] Wikipedia adapter keeps each page\'s last-edit date', () => {
       const s = await w.search('Governor of Bihar', new AbortController().signal, { fresh: true });
       expect(s[0]).toMatchObject({ title: 'Governor of Bihar', publishedAt: '2026-10-02T10:00:00.000Z', authority: 'reference' });
       const v = await w.search('volcanoes', new AbortController().signal); expect(v.map((x) => x.title)).toContain('Volcano'); expect(v).toHaveLength(2);   // the main article, though the text search missed it
+      const only = await w.search('volcanoes', new AbortController().signal, { study: true }); expect(only.map((x) => x.title)).not.toContain('Volcano Songs');   // an album that shares the name
     } finally { srv.close(); }
   });
 });

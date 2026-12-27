@@ -15,6 +15,7 @@ import { researchQuery, type ResearchProvider } from './research';
 import { freshQueryWith, isTimeSensitive, type Freshness } from '../shared/freshness';
 import { officeLookup } from '../shared/offices';
 import { resolveMode } from '../shared/modes';
+import { checkCitations } from '../shared/citations';
 import { scholarQuery } from '../shared/scientist';
 import { nothingToPicture } from '../shared/visual';
 import { detectEmergency } from '../shared/safety';
@@ -112,7 +113,7 @@ export class BrainService {
       // "who is the chief minister of …" / "prime minister of …": read the office's own page first (one request, structured)
       const plan = fresh && !s.length ? officeLookup(text) : null;
       if (plan && provider.officeholders) s = await provider.officeholders(plan, ctl.signal).catch(() => []);
-      if (!s.length && q) s = await provider.search(q, ctl.signal, { fresh });
+      if (!s.length && q) s = await provider.search(q, ctl.signal, { fresh, study: !!topic });
       if (!s.length && fresh && researchQuery(text) && researchQuery(text) !== q) s = await provider.search(researchQuery(text), ctl.signal, { fresh });
       if (key && s.length) this.remember(key, s);
       meta.research.used = s.length > 0; meta.research.count = s.length;
@@ -134,13 +135,15 @@ export class BrainService {
     const safety = detectEmergency(req.messages.at(-1)!.content); if (safety) meta.safety = safety;
     if (mode.notice) meta.notice = mode.notice;
     // the mode's permissions apply to everything the model sends: the early HEAD (visual) and the final answer
-    const outer = emit;
+    const outer = emit; let read: Source[] = [];
     emit = (e) => outer(e.type === 'head' ? { ...e, head: { ...e.head, visual: allowedVisual(mode.id, e.head.visual) } } : e);
-    const permit = (r: BrainResponse) => { const x = applyModePermissions(mode.id, r); if (x.removed.length) meta.withheld = [...new Set([...(meta.withheld ?? []), ...x.removed])]; return x.response; };
+    // on the scientist's board a reference stays only where the page that was read supports the sentence
+    const refs = (r: BrainResponse): BrainResponse => { if (mode.id !== 'scientist') return r; const c = checkCitations(r.reply, read); return { ...r, reply: c.text, citations: (r.citations ?? []).filter((n) => c.kept.includes(n)) }; };
+    const permit = (r: BrainResponse) => { const x = applyModePermissions(mode.id, r); if (x.removed.length) meta.withheld = [...new Set([...(meta.withheld ?? []), ...x.removed])]; return refs(x.response); };
     // a frame this model cannot see (or that is not a valid image) is dropped, so the prompt never claims one is attached
     if (req.context?.vision?.frame && (!this.provider.supportsVision || !parseImageDataUrl(req.context.vision.frame))) req = { ...req, context: { ...req.context, vision: { ...req.context.vision, frame: undefined } } };
     const fresh = isTimeSensitive(req.messages.at(-1)!.content);
-    const sources = await this.gatherSources(req, clientSignal, emit, meta, fresh);
+    const sources = read = await this.gatherSources(req, clientSignal, emit, meta, fresh);
     if (fresh) meta.freshness = freshnessOf(sources, meta, req);
     if (clientSignal.aborted) throw new ProviderError('Request cancelled', 'cancelled', 499);
 

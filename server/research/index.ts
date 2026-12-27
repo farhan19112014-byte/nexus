@@ -9,8 +9,9 @@ import { SourceSchema, LIMITS, type Source } from '../../shared/schema';
 import { rankSources } from '../../shared/freshness';
 import type { OfficePlan } from '../../shared/offices';
 
-/** `fresh`: a time-sensitive question — also look for official / primary pages, and keep each page's last-update date */
-export interface ResearchProvider { id: string; configured(): { ok: boolean; note?: string }; search(q: string, signal: AbortSignal, o?: { fresh?: boolean }): Promise<Source[]>;
+/** `study`: references for an explanation — a longer extract of each page, and no films, albums or novels that share the name.
+ * `fresh`: a time-sensitive question — also look for official / primary pages, and keep each page's last-update date */
+export interface ResearchProvider { id: string; configured(): { ok: boolean; note?: string }; search(q: string, signal: AbortSignal, o?: { fresh?: boolean; study?: boolean }): Promise<Source[]>;
   /** who currently holds the given offices, read from each office's own page (providers that can) */
   officeholders?(plan: OfficePlan, signal: AbortSignal): Promise<Source[]> }
 export interface ResearchConfig { provider: 'none' | 'wikipedia' | 'searxng' | 'tavily'; searxngUrl: string; tavilyKey: string; wikipediaLang: string; wikipediaBase?: string; tavilyBase?: string; /** verify time-sensitive questions with Google Search grounding when a Gemini key is set (GOOGLE_SEARCH_GROUNDING=off disables) */ googleSearch?: boolean }
@@ -26,13 +27,13 @@ async function getJSON(url: string, init: RequestInit, signal: AbortSignal): Pro
 }
 /** a date the search returned, as ISO — or null (never invented) */
 const validDate = (d: string | null | undefined) => { if (!d) return null; const t = Date.parse(d); return Number.isNaN(t) ? null : new Date(t).toISOString(); };
-export function finalize(raw: { title: string; url: string; snippet: string; publishedAt?: string | null }[], provider: string): Source[] {
+export function finalize(raw: { title: string; url: string; snippet: string; publishedAt?: string | null }[], provider: string, length = 1200): Source[] {
   const at = new Date().toISOString();
   const out: Source[] = []; const seen = new Set<string>();
   // official / primary sources first, then reference works, then the rest (newest first within each), duplicates dropped
   raw = rankSources(raw.map((r, i) => ({ ...r, id: i + 1 }))).filter((r) => !seen.has(r.url) && seen.add(r.url));
   for (const [i, r] of raw.slice(0, LIMITS.researchResults).entries()) {
-    const p = SourceSchema.safeParse({ id: i + 1, title: strip(r.title).slice(0, 300), url: r.url, snippet: strip(r.snippet).slice(0, 1200), provider, retrievedAt: at, publishedAt: validDate(r.publishedAt), authority: (r as { authority?: Source['authority'] }).authority });
+    const p = SourceSchema.safeParse({ id: i + 1, title: strip(r.title).slice(0, 300), url: r.url, snippet: strip(r.snippet).slice(0, length), provider, retrievedAt: at, publishedAt: validDate(r.publishedAt), authority: (r as { authority?: Source['authority'] }).authority });
     if (p.success) out.push({ ...p.data, id: out.length + 1 });
   }
   return out;
@@ -62,25 +63,27 @@ export function presentRowHolder(wikitext: string): { name: string; since: strin
 }
 type WikiPage = { title: string; fullurl?: string; missing?: string; extract?: string; revisions?: { timestamp?: string; slots?: { main?: { '*'?: string } } }[] };
 
+/** a page about a work or a list of meanings, by its first sentence ("… is the fourth studio album by …") */
+const NAMESAKE = /\b(?:may (?:also )?refer to|(?:is|was|are) (?:an? |the )(?:[\w'’,-]+ ){0,9}?(?:album|single|song|film|movie|novel|sitcom|television series|tv series|video game|rock band|band|record label|production company|animation studio|(?:academic|scientific|scholarly) journal))\b/i;
 class Wikipedia implements ResearchProvider {
   id = 'wikipedia';
   constructor(private lang: string, private baseUrl?: string) {}
   configured() { return { ok: true }; }
-  async search(q: string, signal: AbortSignal, o: { fresh?: boolean } = {}) {
+  async search(q: string, signal: AbortSignal, o: { fresh?: boolean; study?: boolean } = {}) {
     const base = `${this.baseUrl ?? `https://${this.lang}.wikipedia.org`}/w/api.php`;
-    const s = await getJSON(`${base}?action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=4&format=json&origin=*`, {}, signal) as { query?: { search?: { pageid: number; title: string }[] } };
-    let hits = s.query?.search ?? [];
+    const s = await getJSON(`${base}?action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=${o.study ? 8 : 4}&format=json&origin=*`, {}, signal) as { query?: { search?: { pageid: number; title: string }[] } };
+    let hits = s.query?.search ?? []; let asked = 0;   // the page named exactly like the subject is always welcome
     // a short subject ("volcanoes") has a main article ("Volcano"): full-text search often misses it, so it is asked for by name
     if (q.trim().split(/\s+/).length <= 5) {
       const m = await getJSON(`${base}?action=query&titles=${encodeURIComponent(q.trim().replace(/[|#<>[\]{}]/g, ' '))}&redirects=1&prop=pageprops&ppprop=disambiguation&format=json&origin=*`, {}, signal).catch(() => null) as { query?: { pages?: Record<string, { pageid?: number; title: string; pageprops?: { disambiguation?: string } }> } } | null;
       const main = Object.values(m?.query?.pages ?? {}).find((p) => p.pageid && p.pageprops?.disambiguation === undefined);
-      if (main?.pageid) hits = [{ pageid: main.pageid, title: main.title }, ...hits.filter((h) => h.pageid !== main.pageid)].slice(0, 4);
+      if (main?.pageid) { asked = main.pageid; hits = [{ pageid: main.pageid, title: main.title }, ...hits.filter((h) => h.pageid !== main.pageid)].slice(0, o.study ? 8 : 4); }
     }
     if (!hits.length) return [];
     const ids = hits.map((h) => h.pageid).join('|');
-    const e = await getJSON(`${base}?action=query&prop=extracts|info|revisions&rvprop=timestamp&inprop=url&exintro=1&explaintext=1&exsentences=${o.fresh ? 10 : 6}&pageids=${ids}&format=json&origin=*`, {}, signal) as { query?: { pages?: Record<string, { title: string; extract?: string; fullurl?: string; touched?: string; revisions?: { timestamp?: string }[] }> } };
+    const e = await getJSON(`${base}?action=query&prop=extracts|info|revisions&rvprop=timestamp&inprop=url&exintro=1&explaintext=1&exsentences=${o.fresh || o.study ? 10 : 6}&pageids=${ids}&format=json&origin=*`, {}, signal) as { query?: { pages?: Record<string, { title: string; extract?: string; fullurl?: string; touched?: string; revisions?: { timestamp?: string }[] }> } };
     const pages = e.query?.pages ?? {};
-    return finalize(hits.map((h) => pages[h.pageid]).filter(Boolean).map((p) => ({ title: p.title, url: p.fullurl ?? `https://${this.lang}.wikipedia.org/wiki/${encodeURIComponent(p.title)}`, snippet: p.extract ?? '', publishedAt: p.revisions?.[0]?.timestamp ?? null })), this.id);   // the page's last edit
+    return finalize(hits.map((h) => pages[h.pageid]).filter(Boolean).filter((p) => !o.study || pages[asked] === p || !NAMESAKE.test((p.extract ?? '').split(/(?<=[a-z0-9)]{2}\.)\s/)[0])).slice(0, 4).map((p) => ({ title: p.title, url: p.fullurl ?? `https://${this.lang}.wikipedia.org/wiki/${encodeURIComponent(p.title)}`, snippet: p.extract ?? '', publishedAt: p.revisions?.[0]?.timestamp ?? null })), this.id, o.study ? 2000 : 1200);   // the page's last edit
   }
   /**
    * Who holds each office now, from the office page's infobox ("incumbent"), with the page's last-edit date. One request
