@@ -246,6 +246,8 @@ export default function SettingsPanel() {
       <label className="field">Environment<select value={s.environment} onChange={(e) => up({ environment: e.target.value as Settings['environment'] })}><option value="lab">Dark lab</option><option value="grid">Grid</option><option value="transparent">Transparent</option></select></label>
       <T k="effects" label="Glow & ambient effects" />
       <fieldset className="field"><legend>Accessories</legend>{(Object.keys(s.accessories) as (keyof Settings['accessories'])[]).map((k) => <label key={k} className="toggle"><input type="checkbox" checked={s.accessories[k]} onChange={(e) => up({ accessories: { ...s.accessories, [k]: e.target.checked } })} /> {k.replace(/([A-Z])/g, ' $1').toLowerCase()}</label>)}</fieldset>
+      <label className="field">Which NEXUS<select value={s.form} onChange={(e) => up({ form: e.target.value as Settings['form'] })} data-testid="form-select"><option value="nexus">Normal NEXUS</option><option value="snowman">Snowman NEXUS (white mode only)</option></select></label>
+      <label className="field">Winter look (snow, hat and scarf)<select value={s.winter} onChange={(e) => up({ winter: e.target.value as Settings['winter'] })} data-testid="winter-look"><option value="auto">Automatic — December to February</option><option value="on">Always on</option><option value="off">Off</option></select></label>
       <OutfitSettings />
       <h4>Voice</h4>
       <T k="voiceOutput" label={`Spoken replies${companion.tts.supported ? '' : ' (unsupported in this browser)'}`} disabled={!companion.tts.supported} />

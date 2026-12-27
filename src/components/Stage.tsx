@@ -1,10 +1,12 @@
 /** Main companion stage: the robot, pointer-driven gaze (Asset 23), live status text and body controls. */
+import { isWinter, snowmanAllowed } from '../winter/season';
 import { Icon } from './Icon';
 import { useCallback, useEffect, useRef } from 'react';
 import type { RigHandle } from '../character/Robot';
 import { RobotAuto } from '../character3d/RobotAuto';
 import { companion, engine, expressions, memory, runtime } from '../core/runtime';
 import { usePoll, useSnapshot, useStore } from './hooks';
+import { useResolvedTheme } from '../themeHook';
 import { studyMode } from '../study/studyMode';
 
 const STATE_TEXT: Record<string, string> = {
@@ -18,12 +20,14 @@ export default function Stage({ compact = false }: { compact?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const snap = useSnapshot();
   useStore(memory);
-  const s = memory.settings;
+  const s = memory.settings; const theme = useResolvedTheme();
   const accKey = JSON.stringify(s.accessories);
   useEffect(() => { if (!rig.current) return; const off = runtime.attach(rig.current); runtime.start(); return () => { off(); }; }, [s.environment, s.effects, accKey]);
   const live = usePoll(useCallback(() => ({ acts: engine.active().filter((a) => a.phase !== 'out' && !a.preview).map((a) => a.name), expr: expressions.current(), pose: engine.getPose() }), []), 200);
   useEffect(() => { rig.current?.setSeat(live.pose === 'sitting'); }, [live.pose]);
   useEffect(() => () => runtime.set3d(false), []);
+  // Snowman NEXUS, in any season: chosen by the visitor, light mode only (an outfit being tried on is shown on the robot)
+  const winter = isWinter(s.winter) && !s.highContrast; const snowman = s.form === 'snowman' && snowmanAllowed(theme, s.highContrast) && !snap.outfitPreview;
   const onMove = (e: React.PointerEvent) => {
     if (snap.state === 'listening' || snap.state === 'responding') return;
     const r = box.current!.getBoundingClientRect();
@@ -34,7 +38,7 @@ export default function Stage({ compact = false }: { compact?: boolean }) {
       <div className={`stage-box env-${s.environment} size-${s.robotSize}`} ref={box} onPointerMove={onMove} onPointerLeave={() => engine.lookAt(null)}>
         {studyMode() === 'voice'
           ? <div className={`voice-only st-${snap.state}`} data-testid="voice-only" role="img" aria-label="Voice chat (study comparison: robot hidden)"><span /></div>
-          : <RobotAuto ref={rig} staged={compact} onReady3d={() => runtime.set3d(true)} onFallback={(why) => { runtime.set3d(false); companion.notifications.push('info', `The 3D robot could not start: ${why}.`, { react: false }); }} outfit={{ id: companion.outfit(), accessories: s.appearance.accessories, reduced: s.reducedMotion }} onOutfit={(_worn, err) => { if (err) companion.notifications.push('info', `${err} — NEXUS keeps its current look.`, { react: false }); }} environment={s.environment} effects={s.effects && !s.highContrast} accessories={s.accessories} className="robot" title={`${s.robotName} — ${STATE_TEXT[snap.state] ?? snap.state}, expression ${live.expr}`} />}
+          : <RobotAuto ref={rig} staged={compact} winter={winter} snowman={snowman} onReady3d={() => runtime.set3d(true)} onFallback={(why) => { runtime.set3d(false); companion.notifications.push('info', `The 3D robot could not start: ${why}.`, { react: false }); }} outfit={{ id: snowman ? 'default' : companion.outfit(), accessories: s.appearance.accessories, reduced: s.reducedMotion }} onOutfit={(_worn, err) => { if (err) companion.notifications.push('info', `${err} — NEXUS keeps its current look.`, { react: false }); }} environment={s.environment} effects={s.effects && !s.highContrast} accessories={s.accessories} className="robot" title={`${s.robotName} — ${STATE_TEXT[snap.state] ?? snap.state}, expression ${live.expr}`} />}
         <div className="stage-status" role="status" aria-live="polite">
           <span className={`dot st-${snap.state}`} aria-hidden /> {STATE_TEXT[snap.state] ?? snap.state}
           {!compact && <span className="muted"> · face: {live.expr}{live.acts.length ? ` · ${live.acts.join(', ')}` : ''}</span>}

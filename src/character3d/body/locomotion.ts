@@ -21,6 +21,8 @@ export interface LocoOutput {
   moving: boolean; speed: number;
   /** gait coupling for the upper body (radians): arm swing per side (+ = forward), hip counter-rotation */
   armSwing: { L: number; R: number }; hipYaw: number;
+  /** the waddle of a longer way: how much of it (0…1) and how far the body leans over the standing foot (radians, + = to its right) */
+  waddle: number; roll: number;
 }
 const STANCE = 0.3;                 // foot centre-line offset from the pelvis (the hips sit at ±0.3)
 const V_MAX = 0.62, ACC = 1.0;      // m/s, m/s² — a calm robot walk
@@ -38,7 +40,7 @@ export class Locomotion {
   private face = 0;
   private feet: Record<'L' | 'R', { x: number; z: number; yaw: number; swing: Swing | null; rest: number }>;
   private lastStep: 'L' | 'R' = 'R';
-  private sway = 0; private bob = 0;
+  private sway = 0; private bob = 0; private wad = 0; private roll = 0; private rollV = 0; private want = 0;
   /** total distance each foot slid while planted (tests: must stay 0) */
   slip = 0;
   steps = 0;
@@ -58,12 +60,14 @@ export class Locomotion {
   stop() { this.goal = null; this.face = this.yaw; }
   /** something is still happening (walking, turning, a foot in the air) */
   busy() { return !!this.goal || Math.abs(this.v) > 0.01 || Math.abs(wrap(this.face - this.yaw)) > 0.02 || !!this.feet.L.swing || !!this.feet.R.swing || this.stanceError('L') > 0.06 || this.stanceError('R') > 0.06; }
+  /** the waddle is still ringing out */
+  rocking() { return Math.abs(this.roll) > 0.004 || Math.abs(this.rollV) > 0.02; }
   arrived() { return !this.busy(); }
 
   private desired(s: 'L' | 'R', lead: number): { x: number; z: number; yaw: number } {
     const y = this.yaw; const fx = Math.sin(y), fz = Math.cos(y);     // forward
     const rx = Math.cos(y), rz = -Math.sin(y);                         // the robot's left (+x at yaw 0)
-    return { x: this.x + rx * sgn(s) * STANCE + fx * lead, z: this.z + rz * sgn(s) * STANCE + fz * lead, yaw: y };
+    return { x: this.x + rx * sgn(s) * STANCE + fx * lead, z: this.z + rz * sgn(s) * STANCE + fz * lead, yaw: y + sgn(s) * 0.24 * this.wad };
   }
   private stanceError(s: 'L' | 'R', lead = 0) { const f = this.feet[s]; const d = this.desired(s, lead); return Math.hypot(f.x - d.x, f.z - d.z) + Math.abs(wrap(f.yaw - d.yaw)) * 0.35; }
 
@@ -73,7 +77,8 @@ export class Locomotion {
     let heading = this.yaw; let targetV = 0;
     if (this.goal) {
       const dx = this.goal.x - this.x, dz = this.goal.z - this.z; const dist = Math.hypot(dx, dz);
-      if (dist < 0.015 && Math.abs(this.v) < 0.05) { this.goal = null; if (Number.isNaN(this.face)) this.face = this.yaw; }   // the last cm/s bleed off on their own (no stop jolt)
+      const past = dist < 0.12 && dx * Math.sin(this.yaw) + dz * Math.cos(this.yaw) < 0.012;   // a hair too far is there, too: he does not turn round for it
+      if (past || (dist < 0.015 && Math.abs(this.v) < 0.05)) { this.goal = null; if (Number.isNaN(this.face)) this.face = this.yaw; }   // the last cm/s bleed off on their own (no stop jolt)
       else {
         heading = Math.atan2(dx, dz);
         const off = Math.abs(wrap(heading - this.yaw));
@@ -84,7 +89,8 @@ export class Locomotion {
     const faceYaw = this.goal ? heading : Number.isNaN(this.face) ? this.yaw : this.face;
     // the body cannot outrun its feet: with a foot in the air the pelvis may not get far ahead of the planted one
     const sw = this.feet.L.swing ? 'L' : this.feet.R.swing ? 'R' : null;
-    if (sw) { const p = this.feet[sw === 'L' ? 'R' : 'L']; const ahead = (this.x - p.x) * Math.sin(this.yaw) + (this.z - p.z) * Math.cos(this.yaw); if (ahead > (this.pace > 1.2 ? 0.42 : 0.3)) targetV = Math.min(targetV, this.v * 0.6); }
+    if (sw) { const p = this.feet[sw === 'L' ? 'R' : 'L']; const ahead = (this.x - p.x) * Math.sin(this.yaw) + (this.z - p.z) * Math.cos(this.yaw); if (ahead > (this.pace > 1.2 ? 0.42 : 0.3)) targetV = Math.min(targetV, this.v * (this.pace > 1.2 ? 0.85 : 0.6)); }
+    if (this.pace > 1.2) { this.want += (targetV - this.want) * (1 - Math.exp(-d * 11)); targetV = Math.min(this.want, targetV + 0.25); } else this.want = targetV;   // the speed swells and fades, no sudden push
     const quick = clamp(this.pace, 1, 2); const dv = clamp(targetV - this.v, -ACC * 1.4 * quick * d, ACC * quick * d); this.v = Math.max(0, this.v + dv);
     // heading: rate-limited, eased near the target (no instant rotation)
     const yerr = wrap(faceYaw - this.yaw); let rate = Math.min(TURN_RATE * quick, Math.abs(yerr) * 3.2 * quick + 0.05);
@@ -139,9 +145,13 @@ export class Locomotion {
       }
       out[s] = { x: f.x, z: f.z, yaw: f.yaw, lift, toe, swinging: !!g };
     }
-    const swayT = swingSide ? -sgn(swingSide) * 0.035 * Math.sin(Math.PI * swingU) : 0;   // hips over the planted foot
+    // a longer way is waddled like a penguin: he rocks over the standing foot, bounces a little, and the rocking rings out when he stops
+    const wadT = this.pace > 1.2 && this.goal ? 1 : 0; this.wad += (wadT - this.wad) * (1 - Math.exp(-d * (wadT ? 5 : 3)));
+    const rollT = swingSide ? sgn(swingSide) * 0.17 * this.wad * Math.sin(Math.PI * swingU) : 0;
+    this.rollV += ((rollT - this.roll) * 150 - this.rollV * 8.5) * d; this.roll += this.rollV * d;
+    const swayT = swingSide ? -sgn(swingSide) * (0.035 + 0.05 * this.wad) * Math.sin(Math.PI * swingU) : 0;   // hips over the planted foot
     this.sway += (swayT - this.sway) * (1 - Math.exp(-d * 9));
-    const bobT = (swingSide ? 0.006 * Math.sin(Math.PI * swingU) ** 2 : 0) - 0.03 * clamp(this.v / V_MAX + Math.min(1, Math.abs(yerr)), 0, 1);   // walking / turning: knees softer
+    const bobT = (swingSide ? (0.006 + 0.045 * this.wad) * Math.sin(Math.PI * swingU) ** 2 : 0) - 0.03 * clamp(this.v / V_MAX + Math.min(1, Math.abs(yerr)), 0, 1);   // walking / turning: knees softer
     this.bob += (bobT - this.bob) * (1 - Math.exp(-d * 12));
     const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
     const fwd = (s: 'L' | 'R') => (out[s].x - this.x) * Math.sin(this.yaw) + (out[s].z - this.z) * Math.cos(this.yaw);
@@ -150,7 +160,7 @@ export class Locomotion {
     return {
       root: { x: this.x + rx * this.sway, y: this.bob, z: this.z + rz * this.sway, yaw: this.yaw },
       feet: out, moving: this.busy(), speed: this.v,
-      armSwing: { L: -stride * 0.22 * armK, R: stride * 0.22 * armK }, hipYaw: stride * 0.05 * armK,
+      armSwing: { L: -stride * 0.22 * armK, R: stride * 0.22 * armK }, hipYaw: stride * (0.05 + 0.09 * this.wad) * armK, waddle: this.wad, roll: this.roll,
     };
   }
 }

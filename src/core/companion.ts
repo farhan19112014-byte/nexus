@@ -285,6 +285,7 @@ export class Companion {
   /** Each time the robot is opened: a local (non-AI) self-introduction with its current name and who made it, spoken aloud when voice is on. */
   introduce(now = new Date()) {
     if (!this.settings.introduceOnOpen) return false;
+    const last = this.snap.messages.at(-1); if (last && last.role !== 'system' && Date.now() - last.at < 20_000) return true;   // someone was quicker: their message is not talked over
     const h = now.getHours();
     const part = h < 5 ? 'Hi, up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
     const text = introduction(this.robotName, part);
