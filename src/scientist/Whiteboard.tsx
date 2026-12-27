@@ -57,7 +57,7 @@ function Welcome({ dive }: { dive: () => void }) {
 
 export function Whiteboard({ m, asked, at }: { m: UIMessage | null; asked?: string; at: Journey }) {
   const snap = useSnapshot(); const live = m?.status === 'sending' || m?.status === 'streaming'; const calm = memory.settings.reducedMotion;
-  const away = at.phase !== 'here' && at.phase !== 'landing';   // nothing is written while the ship is flying
+  const away = at.phase !== 'here' && !(at.at === 'lab' && at.phase === 'landing');   // nothing is written while the ship is flying
   const deep = !!asked && isDeepDive(asked); const text = m?.text ?? '';
   const blocks = useMemo(() => parseBoard(text), [text]); const pages = useMemo(() => pagesOf(blocks, deep || text.length > 1500), [blocks, deep, text.length]); const total = blocks.at(-1)?.to ?? 0;
   // the pen: a message that was already there is simply on the board; a new one is written out

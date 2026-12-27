@@ -5,6 +5,7 @@ modelled in Python and rendered with Blender (`pip install bpy numpy opencv-pyth
 
     python3 tools/scientist/lab.py [lab_day lab_night table table_m hull console_w console_m seat]
     python3 tools/scientist/dest.py [names]
+    python3 tools/scientist/ship.py                                 # his ship from outside, for the flight
     gcc -O3 -ffast-math tools/scientist/space.c -o /tmp/space -lm   # black hole (light bent by gravity), star, galaxy
     for n in blackhole sun galaxy; do /tmp/space $n tools/scientist/out/$n.raw; done
     python3 tools/scientist/space.py                                # also the Earth, from NASA's Blue Marble (public domain)

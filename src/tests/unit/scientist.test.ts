@@ -5,6 +5,7 @@ import { build } from '../../character3d/outfits/scientist';
 import { isDeepDive, modeAsked, scholarQuery, subjectOf, wantsLab } from '../../../shared/scientist';
 import { citedIn, pagesOf, parseBoard } from '../../scientist/board';
 import { PLACES, PLACE_NAME, journey, placeFor } from '../../scientist/journey';
+import { BOLTS, FILM, FILM_MS, shake, shield } from '../../scientist/flight';
 import { BrainService } from '../../../server/brainService';
 import { readConfig } from '../../../server/config';
 import { ChatRequestSchema, type StreamEvent } from '../../../shared/schema';
@@ -48,10 +49,16 @@ describe('[A200] the spaceship', () => {
     for (const [t, p] of [['black holes', 'blackhole'], ['the human cell', 'cell'], ['photosynthesis', 'forest'], ['quantum entanglement', 'atoms'], ['the roman empire', 'temple'], ['machine learning', 'circuit'], ['volcanoes', 'volcano'], ['Mars', 'planet'], ['sky blue', 'earth'], ['DNA', 'dna'], ['something else', 'galaxy']] as const) expect(placeFor(t), t).toBe(p);
     for (const p of PLACES) expect(PLACE_NAME[p]).toBeTruthy();
   });
-  it('[A200] boarding, warp, landing, there; and home again', () => {
-    vi.useFakeTimers(); journey.dive('black holes'); expect(journey.get()).toMatchObject({ at: 'ship', phase: 'boarding' }); vi.advanceTimersByTime(1000); expect(journey.get().phase).toBe('warp'); vi.advanceTimersByTime(5000); expect(journey.get()).toMatchObject({ phase: 'here', place: 'blackhole' });
+  it('[A200] take-off, jump, storm, burning approach, touchdown, there; it can be skipped; and home again', () => {
+    vi.useFakeTimers(); journey.dive('black holes'); const seen = [journey.get().phase]; const off = journey.subscribe(() => seen.push(journey.get().phase)); vi.advanceTimersByTime(FILM_MS + 10); off();
+    expect(seen).toEqual(['boarding', 'warp', 'storm', 'entry', 'landing', 'here']); expect(journey.get()).toMatchObject({ at: 'ship', place: 'blackhole' }); expect(FILM_MS).toBeLessThan(14_000);
+    journey.dive('volcanoes'); expect(journey.get().phase).toBe('warp'); journey.skip(); expect(journey.get()).toMatchObject({ phase: 'here', place: 'volcano' }); vi.advanceTimersByTime(20_000); expect(journey.get().phase).toBe('here');   // from place to place without the take-off; nothing comes back after a skip
     journey.home(); vi.advanceTimersByTime(3000); expect(journey.get()).toMatchObject({ at: 'lab', phase: 'here' });
     journey.dive('the sun', true); expect(journey.get()).toMatchObject({ at: 'ship', phase: 'here', place: 'sun' });             // reduced motion: no flight
+  });
+  it('[A200] the shaking grows through the storm and dies away on the ground; lightning never flickers', () => {
+    const at = (s: string, t: number) => shake(s, t); expect(at('here', 0.5)).toBe(0); expect(at('warp', 0.5)).toBeLessThan(0.25); expect(at('storm', 0.67)).toBeGreaterThan(at('storm', 0.07)); expect(at('storm', 1)).toBe(0); expect(at('landing', 0)).toBe(1); expect(at('landing', 1)).toBeLessThan(0.01);
+    for (let i = 1; i < BOLTS.length; i++) expect((BOLTS[i] - BOLTS[i - 1]) * FILM.storm).toBeGreaterThan(900); expect(shield(0)).toBe(100); expect(shield(1)).toBe(31);
   });
 });
 
