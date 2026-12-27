@@ -69,7 +69,7 @@ export function Behind({ onShip }: { onShip: (aboard: boolean, flying: boolean) 
   return (
     <div className={`sci-behind at-${j.at} ph-${j.phase}`} data-testid="scientist-scene" data-at={j.at} data-phase={j.phase} data-place={j.at === 'ship' ? j.place : ''} aria-hidden>
       <img className="sc-lab" src={pic(dark ? 'lab-night.jpg' : 'lab-day.jpg')} alt="" />{j.at === 'lab' && <Air of="lab" />}
-      {j.at === 'ship' && <div className="sc-ship">{(!arrived || there !== j.place) && <Stars phase={j.phase} />}{arrived && there === j.place && <img className="sc-view" key={j.place} src={pic(`d-${j.place}.jpg`)} alt="" />}{j.phase === 'here' && there === j.place && <Air key={`air-${j.place}`} of={j.place} />}<img className="sc-hull" src={pic('hull.webp')} alt="" /><img className="sc-seat" src={pic('seat.webp')} alt="" /></div>}
+      {j.at === 'ship' && <div className="sc-ship">{(!arrived || there !== j.place) && <Stars phase={j.phase} />}{arrived && there === j.place && <img className="sc-view" key={j.place} src={pic(`d-${j.place}.jpg`)} alt="" />}{j.phase === 'here' && there === j.place && <Air key={`air-${j.place}`} of={j.place} />}<img className="sc-hull" src={pic('hull.webp')} alt="" /></div>}
       <i className="sc-flash" key={`${j.at}${j.phase}`} />
     </div>
   );

@@ -24,6 +24,11 @@ const angle = (x: number, y: number) => Math.asin(Math.max(-1, Math.min(1, sp(x 
 /** the same, by its distance x from the middle, `lift` off the cloth */
 const on = (x: number, y: number, lift = 0): P3 => { const [px, , pz] = at(angle(x, y), y); return [px + lift * 0.35 * Math.sign(x) * Math.min(1, Math.abs(x) / 0.4), y, pz + lift]; };
 
+/** the coat below the belt as a cloth: a point of its rest shape, `c` = 0–1 from one front edge round the back to the other; and back again */
+export const SKIRT = { top: BELT - 0.03, hem: HEM };
+export function skirtAt(c: number, y: number): P3 { const u0 = angle(open(y), y); return at(u0 + (2 * Math.PI - 2 * u0) * c, y); }
+export function skirtParam(x: number, y: number, z: number): number { const r = radius(y); let u = Math.atan2(sp(x / (A * r), 1 / TORSO.e2), sp(z / (C * r), 1 / TORSO.e2)); if (u < 0) u += Math.PI * 2; const u0 = angle(open(y), y); return (u - u0) / (2 * Math.PI - 2 * u0); }
+
 function sheet(THREE: Three, mat: T3.Material, rows: number, cols: number, f: (r: number, c: number) => P3, name: string): T3.Mesh {
   const pos: number[] = [], idx: number[] = [], uv: number[] = [];
   for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) { pos.push(...f(i / rows, j / cols)); uv.push(j / cols, i / rows); }

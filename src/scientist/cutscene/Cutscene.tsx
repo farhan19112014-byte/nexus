@@ -17,9 +17,9 @@ const tools = () => Promise.all([import('three'), import('three/examples/jsm/loa
 /** fetched when the lab opens, so that the first take-off does not wait */
 export const readyFilm = () => { if (!webglAvailable()) return; void tools().catch(() => undefined); void readyLetters(); void image('d-earth.jpg'); };
 async function cast(canvas: HTMLCanvasElement, place: string, light: string, skin: 'dark' | 'light', palette: ReturnType<typeof usePalette>): Promise<Stage> {
-  const [[THREE, { GLTFLoader }, { RoomEnvironment }, bytes], earth, there] = await Promise.all([tools(), image('d-earth.jpg'), image(`d-${place}.jpg`), readyLetters()]).then(([a, b, c]) => [a, b, c] as const);
+  const [[THREE, { GLTFLoader }, { RoomEnvironment }, bytes], earth, there, desk] = await Promise.all([tools(), image('d-earth.jpg'), image(`d-${place}.jpg`), canvas.clientWidth >= 900 ? image('console.webp') : null, readyLetters()]).then(([a, b, c, d]) => [a, b, c, d] as const);
   const gltf = await new GLTFLoader().parseAsync(bytes.slice(0), withBase('/models/')); const model = gltf.scene as unknown as T3.Group;
-  return makeStage({ THREE, model, canvas, skin, palette, light, plain: softwareRenderer(), pictures: { earth, there }, room: (r) => { const p = new THREE.PMREMGenerator(r), t = p.fromScene(new RoomEnvironment(), 0.04).texture; p.dispose(); return t; } });
+  return makeStage({ THREE, model, canvas, skin, palette, light, plain: softwareRenderer(), pictures: { earth, there, desk }, room: (r) => { const p = new THREE.PMREMGenerator(r), t = p.fromScene(new RoomEnvironment(), 0.04).texture; p.dispose(); return t; } });
 }
 
 interface Props { film: Film; place: string; title: string; light: string; onStart: () => void; onEnd: () => void }
@@ -34,10 +34,10 @@ export function Cutscene({ film, place, title, light, onStart, onEnd }: Props) {
       const st = await cast(c, place, light, skin, palette); if (dead) { st.dispose(); return; } await st.warm(); if (dead) { st.dispose(); return; } stage = st; const comic = new Page(st); const g = p.getContext('2d'); const plain = softwareRenderer();
       const view = (): View => { const w = el.clientWidth || 640, h = el.clientHeight || 360, k = plain ? Math.min(0.75, 860 / w) : Math.min(window.devicePixelRatio || 1, 1.5, 1920 / w); return { w: Math.max(2, Math.round(w * k)), h: Math.max(2, Math.round(h * k)) }; };
 // one tiny picture of every kind of scene: whatever the graphics card has to prepare, it prepares now and not at a cut
-      const tiny = { w: 64, h: 36 }; for (const id of (film === 'full' ? ['walk', 'cockpit', 'liftoff', 'flyby', 'bolts', 'wrestle', 'burn', 'crash', 'floor', 'ready'] : ['flyby', 'jump', 'bolts', 'burn', 'crash']) as CutId[]) { st.frame(id, 0.6, 0.5, tiny); st.draw(tiny); await new Promise((r) => setTimeout(r)); if (dead) return; } if (film === 'full') { st.frame('panels', 0, 0, tiny, 3); st.ink(tiny); }
-      let t0 = 0, n = 0, shown: CutId | null = null; const total = lengthOf(film);
+      const tiny = { w: 64, h: 36 }; for (const id of (film === 'full' ? ['walk', 'cockpit', 'liftoff', 'flyby', 'bolts', 'wrestle', 'burn', 'crash', 'floor', 'clean', 'ready'] : ['flyby', 'jump', 'bolts', 'burn', 'crash']) as CutId[]) { st.frame(id, 0.6, 0.5, tiny); st.draw(tiny); await new Promise((r) => setTimeout(r)); if (dead) return; } if (film === 'full') { st.frame('panels', 0, 0, tiny, 3); st.ink(tiny); }
+      let t0 = 0, prev = 1e12, slow = 0, shown: CutId | null = null; const total = lengthOf(film);
       const step = (now: number) => {
-        if (dead) return; if (!t0) { t0 = now; call.current.onStart(); } const t = (now - t0) / 1000, at = cutAt(film, t); if (!at || t >= total) { call.current.onEnd(); return; } if (t > 1) n++; if (t > 4 && n < 15) { call.current.onEnd(); return; }   // fewer than five pictures a second are not a film
+        if (dead) return; if (!t0) { t0 = now; call.current.onStart(); } const t = (now - t0) / 1000, at = cutAt(film, t); if (!at || t >= total) { call.current.onEnd(); return; } const gap = now - prev; prev = now; if (gap > 200 && gap < 2000 && ++slow > 12) { call.current.onEnd(); return; }   // fewer than five pictures a second are not a film (a longer gap: he looked at another tab)
         const v = view(); if (at.id !== shown) { shown = at.id; setCut(at.id); el.dataset.cut = at.id; }
         if (at.id === 'panels' && g) { if (p.width !== v.w || p.height !== v.h) { p.width = v.w; p.height = v.h; } comic.draw(g, v.w, v.h, at.s); p.style.visibility = 'visible'; } else { p.style.visibility = 'hidden'; st.frame(at.id, at.s, at.u, v); st.draw(v); }
         if (WARNS.includes(at.id)) { const s = shield(at.id, at.u); if (gauge.current) gauge.current.textContent = `Shield ${s}%`; if (bar.current) bar.current.style.width = `${s}%`; }

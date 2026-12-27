@@ -63,7 +63,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   const big = !!showAsst && (showsCard(showAsst.creation) || isLong(showAsst.text)) || snap.visual?.status === 'ready';
   const [aside, setAside] = useState(big);
   useEffect(() => { if (big) { setAside(true); return; } const t = setTimeout(() => setAside(false), 900); return () => clearTimeout(t); }, [big]);   // no step back between two messages
-  const [ship, setShip] = useState(false); const [flying, setFlying] = useState(false); const onShip = useCallback((a: boolean, f: boolean) => { setShip(a); setFlying(f); }, []);   // in the spaceship he sits: lower, in his seat
+  const [flying, setFlying] = useState(false); const onShip = useCallback((_aboard: boolean, f: boolean) => setFlying(f), []);
   const lab = companion.mode.id === 'scientist' && !s.highContrast;
   const snow = isWinter(s.winter) && !s.highContrast && !lab;
   // "deep dive in …": into the spaceship and off to that place ("deep dive" alone: the subject before it)
@@ -83,7 +83,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
     const measure = () => {
       const wide = matchMedia('(min-width: 900px)').matches;
       if (lab) {   // behind his table: the legs are below its edge
-        const h = el.clientHeight; if (wide) { const sit = ship ? 0.03 * h : 0; staging.set({ x: 0.225, top: 0.2 * h + sit, bottom: -0.045 * h - sit }); } else { const b = h * 0.36; staging.set({ x: 0.5, top: 0.1 * b, bottom: h - 1.12 * b - (ship ? 0.04 * b : 0) }); } return;
+        const h = el.clientHeight; if (wide) staging.set({ x: 0.225, top: 0.2 * h, bottom: -0.045 * h }); else { const b = h * 0.36; staging.set({ x: 0.5, top: 0.1 * b, bottom: h - 1.12 * b }); } return;
       }
       const side = aside && wide;
       const panel = visual && !wide ? document.querySelector('.robot-layout .visual-panel') : null; const at = el.getBoundingClientRect();
@@ -92,7 +92,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
     };
     const ro = new ResizeObserver(measure); ro.observe(el); ro.observe(box); const p = document.querySelector('.robot-layout .visual-panel'); if (p) ro.observe(p); measure();
     return () => ro.disconnect();
-  }, [aside, visual, visionOn, lab, ship, flying]);
+  }, [aside, visual, visionOn, lab]);
   const submit = () => { const t = text.trim(); if (!t && !snap.attachment) return; setText(''); setSent((n) => n + 1); void companion.send(t); };
   const writing = !!text.trim() || !!snap.attachment;   // the microphone makes way for Send
   const micUnavailable = !companion.stt.supported || snap.mic === 'unsupported';

@@ -25,7 +25,6 @@
 .sc-stars, .sc-view { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sci-behind .sc-view { object-fit: cover; animation: sc-land 1.5s cubic-bezier(.16, .8, .3, 1) both, sc-drift 46s ease-in-out 1.5s infinite alternate; }
 .sci-behind .sc-hull { inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.sci-behind .sc-seat { left: 22.5%; bottom: 6%; height: 82%; transform: translateX(-50%); }
 .sc-flash { position: absolute; inset: 0; background: #dff3ff; opacity: 0; } /* touchdown from the white of the film; back in the lab a short flash */
 .ph-landing .sc-flash { animation: sc-flash .9s ease-out both; }
 @keyframes sc-in { from { opacity: 0; } }
@@ -109,7 +108,7 @@ body:has(.robot-view.flying) .system-panel { visibility: hidden; }
 @media (max-width: 899px) {
   .sci-behind, .sci-front, .sc-light { bottom: auto; height: 36%; } .robot-view.sci { background: #17414b; } .robot-view.sci:has(.at-ship) { background: #1b2540; }
   .robot-view.sci .stage-status { left: 50%; }
-  .sc-lab { object-position: 26% 50%; } .sci-behind .sc-seat { left: 50%; bottom: 8%; height: 76%; } .sc-shade { left: 50%; width: 46vw; height: 4vh; }
+  .sc-lab { object-position: 26% 50%; }  .sc-shade { left: 50%; width: 46vw; height: 4vh; }
   .sci-front { --fw: max(100vw, 62vh); --ratio: .56; --edge: .536; --line: 80%; } .sci-front.at-ship { --edge: .43; } .sci-front img { left: calc(50% - var(--fw) / 2); }
   .sc-place { left: 50%; bottom: 6px; max-width: 94%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 4px 10px; font-size: .64rem; }
   .sci-board { left: 8px; right: 8px; top: calc(36% - 4px); bottom: 138px; } .sci-board.away { transform: translateY(60%); }

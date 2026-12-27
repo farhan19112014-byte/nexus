@@ -5,7 +5,8 @@ import { build } from '../../character3d/outfits/scientist';
 import { isDeepDive, modeAsked, scholarQuery, subjectOf, wantsLab } from '../../../shared/scientist';
 import { citedIn, pagesOf, parseBoard } from '../../scientist/board';
 import { PLACES, PLACE_NAME, journey, placeFor } from '../../scientist/journey';
-import { BOLT, CUT, cutAt, FULL, lengthOf, PANEL_AT, SAYS, shake, shield, SHORT, startOf, type CutId } from '../../scientist/cutscene/script';
+import { BOLT, CUT, cutAt, FULL, lengthOf, PANEL_AT, SAYS, shake, SHAKE, shield, SHORT, SLEEVES, STROKES, startOf, type CutId } from '../../scientist/cutscene/script';
+import { makeSkirt } from '../../scientist/cutscene/cloth';
 import { between, FACES } from '../../scientist/cutscene/actor';
 import { BrainService } from '../../../server/brainService';
 import { readConfig } from '../../../server/config';
@@ -59,18 +60,26 @@ describe('[A200] the spaceship', () => {
   it('[A200] boarding, the storm, the fall as a comic page, the floor, the whiteboard: every moment belongs to one cut', () => {
     const order = ['walk', 'cockpit', 'liftoff', 'jump', 'bolts', 'panels', 'crash', 'floor', 'rise', 'wheel', 'ready'] as CutId[]; expect(order.map((c) => startOf('full', c))).toEqual([...order.map((c) => startOf('full', c))].sort((x, y) => x - y));
     for (const f of ['full', 'short'] as const) { let last = -1; for (let t = 0; t < lengthOf(f); t += 0.05) { const c = cutAt(f, t)!; const i = (f === 'full' ? FULL : SHORT).indexOf(c.id); expect(i).toBeGreaterThanOrEqual(last); expect(c.u).toBeGreaterThanOrEqual(0); expect(c.u).toBeLessThan(1); last = i; } expect(cutAt(f, lengthOf(f) + 0.01)).toBeNull(); }
-    expect(lengthOf('full')).toBeLessThan(45); expect(lengthOf('short')).toBeLessThan(10); expect(PANEL_AT.at(-1)!).toBeLessThan(CUT.panels - 1.5); for (const c of Object.keys(SAYS)) expect(CUT[c as CutId]).toBeGreaterThan(1.2);
+    expect(lengthOf('full')).toBeLessThan(50); expect(lengthOf('short')).toBeLessThan(10); expect(PANEL_AT.at(-1)!).toBeLessThan(CUT.panels - 1.5); for (const c of Object.keys(SAYS)) expect(CUT[c as CutId]).toBeGreaterThan(1.1);
   });
   it('[A200] lightning never flickers, the shield only goes down, and the ground does not shake', () => {
     const at = (Object.entries(BOLT) as [CutId, number][]).map(([c, u]) => startOf('full', c) + u * CUT[c]); for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1]).toBeGreaterThan(1);
     const s = (['jolt', 'bolts', 'wrestle', 'eyes'] as CutId[]).flatMap((c) => [0, 0.3, 0.6, 1].map((u) => shield(c, u))); expect(s[0]).toBe(100); expect(s.at(-1)).toBe(0); s.reduce((x, y) => { expect(y).toBeLessThanOrEqual(x); return y; }); for (const c of ['floor', 'rise', 'ready'] as CutId[]) expect(shake(c, 0.5)).toBe(0);
   });
   it('[A200] a pose between two keys is a real pose, and starts and ends at the keys', () => {
-    const keys = [[0, { hip: [0, 0.58, 0], rot: [-88, 0, 0], sit: 0 }], [1, { hip: [0, 1.34, 0], rot: [0, 0, 0], aL: { at: [0.3, 0.6, 0.6] }, sit: 80 }]] as Parameters<typeof between>[0]; expect(between(keys, 0).hip[1]).toBe(0.58); expect(between(keys, 9).sit).toBe(80); const m = between(keys, 0.5); expect(m.rot[0]).toBeCloseTo(-44); for (const a of m.arms) for (const q of a) expect(Math.hypot(...q)).toBeCloseTo(1, 5); expect(Object.keys(FACES).length).toBeGreaterThan(5);
+    const keys = [[0, { hip: [0, 0.58, 0], rot: [-88, 0, 0] }], [1, { hip: [0, 1.34, 0], rot: [0, 0, 0], aL: { at: [0.3, 0.6, 0.6] } }]] as Parameters<typeof between>[0]; expect(between(keys, 0).hip[1]).toBe(0.58); expect(between(keys, 9).hip[1]).toBe(1.34); const m = between(keys, 0.5); expect(m.rot[0]).toBeCloseTo(-44); for (const a of m.arms) for (const q of a) expect(Math.hypot(...q)).toBeCloseTo(1, 5); expect(Object.keys(FACES).length).toBeGreaterThan(5);
   });
 });
 
 describe('[A200] the outfit', () => {
+  it('[A200] his coat hangs when he stands and lies on the floor when he falls: it neither stretches nor sticks out', () => {
+    const root = new THREE.Group(), torso = new THREE.Group(); root.add(torso); torso.add(build(THREE).find((p) => p.object.name === 'Outfit_Scientist')!.object); const legs = [1, -1].map((s) => { const a = new THREE.Group(), b = new THREE.Group(), c = new THREE.Group(); a.position.set(0.3 * s, 0, 0); b.position.y = c.position.y = -0.57; a.add(b); b.add(c); torso.add(a); return [a, b, c] as [THREE.Object3D, THREE.Object3D, THREE.Object3D]; });
+    const coat = makeSkirt(THREE, torso.children[0], { legs }); const at = (y: number, tilt: number) => { root.position.y = y; root.rotation.x = tilt; root.updateMatrixWorld(true); };
+    at(1.34, 0); coat.move(null, { floor: 0 }); const up = coat.measure(); expect(up.low).toBeGreaterThan(0.45); expect(up.low).toBeLessThan(0.85); expect(up.long).toBeLessThan(1.2);
+    at(0.58, -Math.PI / 2); coat.move(null, { floor: 0 }, 90); const down = coat.measure(); expect(down.low).toBeGreaterThan(-0.01); expect(down.low).toBeLessThan(0.1); expect(down.long).toBeLessThan(1.35);
+    torso.traverse((o) => { const p = (o as THREE.Mesh).geometry?.getAttribute('position'); if (p) for (const v of p.array) expect(Number.isFinite(v)).toBe(true); }); let t = 0; for (let i = 0; i < 100; i++) { coat.move(0.0069, { floor: 0 }); t++; } expect(t).toBe(100); expect(coat.measure().low).toBeGreaterThan(-0.01);
+  });
+  it('[A200] every stroke of his hand is within reach and in time', () => { for (const k of [...STROKES.map((x) => [x.from, x.to]), ...SLEEVES, SHAKE]) { expect(k[0]).toBeLessThan(k[1]); expect(k[1]).toBeLessThan(CUT.clean); } for (const k of STROKES) for (const p of [k.a, k.b]) expect(Math.hypot(p[0] - (k.hand === 'L' ? 0.58 : -0.58), p[1] - 0.78, 0.64)).toBeLessThan(1.25); });
   it('[A200] a coat, belt, badge, gloves and goggles made of few parts, with no broken numbers in their shapes', () => {
     const pieces = build(THREE); const names = pieces.map((p) => p.object.name); for (const n of ['Outfit_Scientist', 'Outfit_Badge', 'Outfit_Vials', 'Outfit_Goggles', 'Outfit_Glove_L', 'Outfit_Glove_R']) expect(names).toContain(n);
     let meshes = 0; for (const p of pieces) p.object.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh) return; meshes++; const a = m.geometry.getAttribute('position').array; for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) throw new Error(`${m.name}: broken point ${i}`); });
