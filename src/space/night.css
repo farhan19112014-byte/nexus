@@ -1,17 +1,24 @@
 /* the night behind NEXUS in dark mode: northern lights over a still lake (painted by tools/scenery/night.py).
-   A second set of lights fades in and out over the first. High contrast, light mode and the lab have none of it. */
-:root:not([data-theme="light"]) .app:not(.hc) .robot-layout:not(:has(.robot-view.sci))::before, :root:not([data-theme="light"]) .app:not(.hc) .robot-layout:not(:has(.robot-view.sci))::after {
+   A second set of lights fades in and out over the first. High contrast and the lab have none of it. */
+:root:not([data-theme="light"]) .app:not(.hc) .robot-space::before, :root:not([data-theme="light"]) .app:not(.hc) .robot-space::after {
   content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: url('/scenery/night.webp') 50% 100% / cover no-repeat; filter: var(--space-filter, none); transition: opacity .8s ease; }
-:root:not([data-theme="light"]) .app:not(.hc) .robot-layout:not(:has(.robot-view.sci))::after { background-image: url('/scenery/lights.webp'); opacity: .15; animation: night-lights 26s ease-in-out infinite alternate; }
+:root:not([data-theme="light"]) .app:not(.hc) .robot-space::after { background-image: url('/scenery/lights.webp'); opacity: .15; animation: night-lights 26s ease-in-out infinite alternate; }
 @keyframes night-lights { 0% { opacity: .08; } 40% { opacity: .85; } 70% { opacity: .35; } 100% { opacity: 1; } }
-/* the drawn circuits belong to the plain backdrop */
-:root:not([data-theme="light"]) .app:not(.hc) .robot-layout:not(:has(.robot-view.sci)) > .robot-space { display: none; }
 /* a soft light behind him, without an edge */
 :root:not([data-theme="light"]) .app:not(.hc) .robot-view .stage-box::before { background: radial-gradient(ellipse 50% 48% at 50% 48%, rgb(var(--k-1268f5) / .3), rgb(var(--k-1268f5) / .17) 28%, rgb(var(--k-38d9ff) / .06) 58%, rgb(var(--k-38d9ff) / .015) 82%, transparent); }
 /* the talk stays easy to read: the lake darkens under it, and all of the night when the talk stands beside him */
 :root:not([data-theme="light"]) .app:not(.hc) .robot-layout .robot-view:not(.sci) > .stage::after { content: ""; position: absolute; inset: 66% 0 0; z-index: -1; pointer-events: none; background: linear-gradient(transparent, rgb(var(--k-05080d) / .78) 40%); }
-:root:not([data-theme="light"]) .app:not(.hc) .robot-layout:not(:has(.robot-view.sci)):has(.robot-view.aside)::before { opacity: .5; }
-:root:not([data-theme="light"]) .app:not(.hc) .robot-layout:not(:has(.robot-view.sci)):has(.robot-view.aside)::after { opacity: 0; animation: none; }
-@media (max-width: 760px) { :root:not([data-theme="light"]) .app:not(.hc) .robot-layout:not(:has(.robot-view.sci))::before { background-image: url('/scenery/night-m.webp'); } :root:not([data-theme="light"]) .app:not(.hc) .robot-layout:not(:has(.robot-view.sci))::after { background-image: url('/scenery/lights-m.webp'); } }
-@media (prefers-reduced-motion: reduce) { .robot-layout::after { animation: none !important; } }
-.app.rm .robot-layout::after, :root[data-gpu="software"] .robot-layout::after { animation: none !important; }
+:root:not([data-theme="light"]) .app:not(.hc) .robot-layout:has(.robot-view.aside) > .robot-space::before { opacity: .5; }
+:root:not([data-theme="light"]) .app:not(.hc) .robot-layout:has(.robot-view.aside) > .robot-space::after { opacity: 0; animation: none; }
+@media (max-width: 760px) { :root:not([data-theme="light"]) .app:not(.hc) .robot-space::before { background-image: url('/scenery/night-m.webp'); } :root:not([data-theme="light"]) .app:not(.hc) .robot-space::after { background-image: url('/scenery/lights-m.webp'); } }
+@media (prefers-reduced-motion: reduce) { .robot-space::after { animation: none !important; } }
+.app.rm .robot-space::after, :root[data-gpu="software"] .robot-space::after { animation: none !important; }
+
+/* the same place by day in light mode: morning sun, snow on the mountains, clouds that drift (painted by tools/scenery/day.py) */
+:root[data-theme="light"] .app:not(.hc) .robot-space::before, :root[data-theme="light"] .app:not(.hc) .robot-space::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: url('/scenery/day.webp') 50% 100% / cover no-repeat; filter: var(--space-filter, none); transition: opacity .8s ease; }
+:root[data-theme="light"] .app:not(.hc) .robot-space::after { inset: 0 -7%; background-image: url('/scenery/clouds.webp'); animation: day-clouds 150s ease-in-out infinite alternate; }
+@keyframes day-clouds { from { transform: translateX(-5%); } to { transform: translateX(5%); } }
+:root[data-theme="light"] .app:not(.hc) .robot-view .stage-box::before { background: radial-gradient(ellipse 50% 48% at 50% 48%, rgb(255 255 255 / .5), rgb(255 255 255 / .26) 34%, rgb(255 255 255 / .08) 66%, transparent); }
+:root[data-theme="light"] .app:not(.hc) .robot-layout .robot-view:not(.sci) > .stage::after { content: ""; position: absolute; inset: 62% 0 0; z-index: -1; pointer-events: none; background: linear-gradient(transparent, rgb(var(--k-f4f8ff) / .9) 34%); }
+:root[data-theme="light"] .app:not(.hc) .robot-layout:has(.robot-view.aside) > .robot-space::before { opacity: .42; } :root[data-theme="light"] .app:not(.hc) .robot-layout:has(.robot-view.aside) > .robot-space::after { opacity: 0; animation: none; }
+@media (max-width: 760px) { :root[data-theme="light"] .app:not(.hc) .robot-space::before { background-image: url('/scenery/day-m.webp'); } :root[data-theme="light"] .app:not(.hc) .robot-space::after { background-image: url('/scenery/clouds-m.webp'); } }

@@ -99,6 +99,12 @@ body:has(.robot-view.flying) .system-panel { visibility: hidden; }
 .sb-tray i, .sb-tray b { font: inherit; } .sb-pages { margin-right: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; } .sb-acts { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .sb-tray button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 3px 11px; font: 600 13px/1 var(--font-sans, system-ui, sans-serif); color: #1c2a3a; background: #f4f7fa; border: 1px solid #8592a0; border-radius: 8px; box-shadow: 0 1px 0 #fff inset; } .sb-tray button:hover:not(:disabled) { background: #fff; border-color: #1f62a8; } .sb-tray button:disabled { opacity: .45; } .sb-tray .ic, .sb-pages button { padding: 3px 9px; } .sb-pages button { font-size: 18px; }
 .sb-tray .dive { color: #fff; background: linear-gradient(135deg, #5b3df5, #d6338f) !important; border-color: transparent; box-shadow: 0 3px 10px -3px #5b3df5; } .sb-tray .dive:hover { background: linear-gradient(135deg, #6d50ff, #ec4aa4) !important; }
+/* by day: the sun comes in through the window, across him and the table, and falls on the board */
+:root[data-theme="light"] .robot-view.sci .sc-lab { filter: brightness(1.08) saturate(1.06); }
+:root[data-theme="light"] .robot-view.sci .sci-behind::after { content: ""; position: absolute; inset: 0; background: radial-gradient(26% 46% at 36% 34%, rgb(255 246 220 / .34), transparent 74%), linear-gradient(118deg, transparent 30%, rgb(255 240 196 / .0) 30.2%, rgb(255 240 196 / .34) 35%, transparent 41%, rgb(255 240 196 / .28) 46%, transparent 53%); }
+:root[data-theme="light"] .robot-view.sci .sci-front.at-lab::before { content: ""; position: absolute; z-index: 1; inset: 74% 0 0; background: radial-gradient(34% 70% at 42% 22%, rgb(255 232 176 / .34), transparent 76%); mix-blend-mode: soft-light; }
+:root[data-theme="light"] .robot-view.sci .sb-face { background-image: linear-gradient(112deg, rgb(255 238 190 / .5), transparent 34%), linear-gradient(168deg, #ffffff, #f8fbff 60%, #eef4fb); box-shadow: 0 24px 50px -16px rgb(30 24 12 / .5), inset 0 0 40px rgb(120 160 210 / .1); }
+@media (max-width: 899px) { :root[data-theme="light"] .robot-view.sci .ai-note { background: none; color: #33445a; } }
 /* at night: lamps and moonlight in the room, and a board lit by the lamp above it instead of glowing by itself */
 :root:not([data-theme="light"]) .robot-view.sci .sc-lab { filter: brightness(1.16) saturate(1.18) contrast(1.04); }
 :root:not([data-theme="light"]) .robot-view.sci .sci-front.at-lab img { filter: brightness(1.08) saturate(1.2); }
@@ -117,7 +123,7 @@ body:has(.robot-view.flying) .system-panel { visibility: hidden; }
 .robot-view.sci.boarded .captions { padding: 0; } .robot-view.sci .captions > .link.small { color: #f3e6d6; text-shadow: 0 1px 3px rgb(0 0 0 / .8); } .robot-view.sci .cap-interim { background: var(--c-panel); border-radius: 12px; padding: 6px 14px; margin-bottom: 8px; }
 
 @media (max-width: 899px) {
-  .sci-behind, .sci-front, .sc-light { bottom: auto; height: 36%; } .robot-view.sci { background: linear-gradient(#1a130f 36%, #0b1428 62%); } :root[data-theme="light"] .robot-view.sci { background: #17414b; } .robot-view.sci:has(.at-ship) { background: #1b2540; }
+  .sci-behind, .sci-front, .sc-light { bottom: auto; height: 36%; } .robot-view.sci { background: linear-gradient(#1a130f 36%, #0b1428 62%); } :root[data-theme="light"] .robot-view.sci { background: linear-gradient(#5b3a26 36%, #cfe4f2 60%, #eaf4fd); } .robot-view.sci:has(.at-ship) { background: #1b2540; }
   .robot-view.sci .stage-status { left: 50%; }
   .sc-lab { object-position: 26% 50%; }  .sc-shade { left: 50%; width: 46vw; height: 4vh; }
   .sci-front { --fw: max(100vw, 62vh); --ratio: .56; --edge: .536; --line: 80%; } .sci-front.at-ship { --edge: .43; } .sci-front img { left: calc(50% - var(--fw) / 2); }

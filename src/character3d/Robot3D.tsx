@@ -12,7 +12,7 @@ import { useResolvedTheme } from '../themeHook';
 import { withBase } from '../webDemo';
 import { applyChannels, RIG_NODES, type Glow, type Rig, type Rest } from './rig3d';
 import { robotColour } from '../theme/robotSkin';
-import { skin3d } from './skins3d';
+import { skin3d, timeOfDay } from './skins3d';
 import { applyBody, applyThumb, type ThumbNode, type ThumbRest } from './body/apply';
 import { attention } from './attention';
 import type { BodyOutput } from './body/controller';
@@ -213,7 +213,7 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
       const rim = new THREE.DirectionalLight(0x2a9dff, 3.2); rim.position.set(4, 2.5, -4);
       const rim2 = new THREE.DirectionalLight(0x00c8ff, 2.2); rim2.position.set(-4.5, 1.5, -3);
       const hemi = new THREE.HemisphereLight(0xbfd8ff, 0x0a1f44, 0.45);
-      scene.add(key, rim, hemi, gltf.scene); if (!soft) scene.add(rim2);   // one light fewer without graphics hardware
+      key.name = 'Light_Key'; rim.name = 'Light_Rim'; rim2.name = 'Light_Rim2'; hemi.name = 'Light_Sky'; scene.add(key, rim, hemi, gltf.scene); if (!soft) scene.add(rim2);   // one light fewer without graphics hardware
       const camera = new THREE.PerspectiveCamera(26, 1, 2, 60);
       // nodes, rest pivots, materials (cloned where one part must glow independently)
       const rig = {} as Rig; const rest: Rest = {}; const missing: string[] = [];
@@ -330,13 +330,14 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
       for (const [name, col] of Object.entries(k.materials)) { const m = c.mats[name]; if (!m) continue; m.color.set(col.color); if (col.emissive) m.emissive.set(col.emissive); }
       for (const s of ['L', 'R']) c.mats[`NX_Lid_${s}`]?.color.set(k.materials.NX_Screen.color);
       c.renderer.toneMappingExposure = k.exposure; snowTone();
+      for (const [name, l] of Object.entries(timeOfDay(skin, obsidian, props.outfit?.id === 'scientist', pal))) { const o = c.scene.getObjectByName(name) as import('three').HemisphereLight | undefined; if (!o) continue; o.color.set(l.color); o.intensity = l.power; if (l.ground) o.groundColor.set(l.ground); }
       // the face and light strips are screens — keep their colour instead of letting tone mapping wash it out
       for (const n of ['NX_Eye', 'NX_Pupil', 'NX_Mouth', 'NX_Brow', 'NX_Trim', 'NX_Core', 'NX_LED_Blue', 'NX_Spark', 'NX_Forehead', 'NX_Cheek']) { const m = c.mats[n]; if (!m) continue; m.roughness = 1; if (m.toneMapped) { m.toneMapped = false; m.needsUpdate = true; } }   // matte: no white glare on the LEDs
       c.dirty = true; if (pending.current.v) { glowTo(applyChannels(c.rig, c.rest, pending.current.v)); clipLids(); }
       indicate(pending.current.ind);
     }, 30);
     return () => clearInterval(id);
-  }, [skin, palKey, obsidian]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [skin, palKey, obsidian, props.outfit?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // stage environment: floor ring for "lab", grid for "grid", nothing for "transparent"
   useEffect(() => {

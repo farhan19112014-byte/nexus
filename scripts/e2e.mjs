@@ -855,19 +855,18 @@ try {
     const sp = await ctx.newPage(); const sErr = []; sp.on('pageerror', (e) => sErr.push(e.message));
     await sp.goto(`${ORIGIN}/app`, { waitUntil: 'networkidle' }); await noBoot(sp);
     await sp.evaluate(async () => { await nexus.memory.updateSettings({ setupDone: true, layout: 'robot', reducedMotion: false }); nexus.companion.applySettings(); }); await sp.keyboard.press('Escape');
-    await sp.waitForSelector('[data-testid=space-field]', { timeout: 8000 }).catch(() => {});
+    await sp.waitForSelector('[data-testid=scenery]', { timeout: 8000 }).catch(() => {});
     if (!(await sp.locator('.system-panel.open').count())) await sp.locator('.sp-toggle').click();   // it starts folded to a dot
-    const geo = await sp.evaluate(() => { const c = document.querySelector('[data-testid=space-field]'); const r = c?.getBoundingClientRect(); const mic = document.querySelector('.mic-btn'); const m = mic?.getBoundingClientRect();
+    const geo = await sp.evaluate(() => { const c = document.querySelector('[data-testid=scenery]'); const r = c?.getBoundingClientRect(); const mic = document.querySelector('.mic-btn'); const m = mic?.getBoundingClientRect();
       return { has: !!c, pe: c && getComputedStyle(c).pointerEvents, hidden: c?.getAttribute('aria-hidden'), w: r?.width, vw: innerWidth, top: m ? document.elementFromPoint(m.x + m.width / 2, m.y + m.height / 2)?.closest('.mic-btn') === mic : false, hud: document.querySelector('[data-testid=system-panel]')?.textContent ?? '' }; });
     check('[A141] the space environment fills the robot page behind the robot, is decorative (aria-hidden, no pointer events) and never covers a control', geo.has && geo.pe === 'none' && geo.hidden === 'true' && geo.w >= geo.vw * 0.95 && geo.top, JSON.stringify({ ...geo, hud: undefined }));
     check('[A142] the status panel is truthful: server ONLINE (it answered), AI OFFLINE on the demo brain, no fake online', /SYSTEM\s*DEMO/.test(geo.hud) && /NEXUS server\s*ONLINE/.test(geo.hud) && /AI model\s*OFFLINE/.test(geo.hud) && /demo brain/.test(geo.hud), geo.hud.slice(0, 160));
-    const px = () => sp.evaluate(() => { const c = document.querySelector('[data-testid=space-field]'); return c.toDataURL().length + ':' + c.toDataURL().slice(-400); });
-    const a1 = await px(); await sp.waitForTimeout(700); const a2 = await px();
-    await sp.evaluate(async () => { await nexus.memory.updateSettings({ reducedMotion: true }); nexus.companion.applySettings(); }); await sp.waitForTimeout(400);
-    const r1 = await px(); await sp.waitForTimeout(700); const r2 = await px();
-    await sp.evaluate(async () => { await nexus.memory.updateSettings({ reducedMotion: false }); nexus.companion.applySettings(); }); await sp.waitForTimeout(400);
-    const b1 = await px(); await sp.waitForTimeout(700); const b2 = await px();
-    check('[A141] the environment animates continuously, holds a still frame under reduced motion, and resumes when it is turned off', a1 !== a2 && r1 === r2 && b1 !== b2);
+    // the lights (night) and the clouds (day) move only with graphics hardware, which this machine lacks: say so to the page, then look
+    const scene = (theme, still) => sp.evaluate(async ([t, r]) => { await nexus.memory.updateSettings({ theme: t, reducedMotion: r }); nexus.companion.applySettings(); document.documentElement.dataset.theme = t; document.documentElement.dataset.gpu = 'hardware'; await new Promise((f) => setTimeout(f, 300));
+      const el = document.querySelector('[data-testid=scenery]'); const cs = (q) => getComputedStyle(el, q); return { pic: cs('::before').backgroundImage, over: cs('::after').backgroundImage, moves: cs('::after').animationName }; }, [theme, still]);
+    const wasTheme = await sp.evaluate(() => nexus.memory.settings.theme);
+    const night = await scene('dark', false), day = await scene('light', false), held = [await scene('dark', true), await scene('light', true)], again = await scene('dark', false); await scene(wasTheme, false);
+    check('[A141] [A202] dark mode shows the night and light mode the day; lights and clouds move, hold still under reduced motion, and resume', /night/.test(night.pic) && /lights/.test(night.over) && /day/.test(day.pic) && /clouds/.test(day.over) && night.moves !== 'none' && day.moves !== 'none' && held.every((h) => h.moves === 'none') && again.moves !== 'none', JSON.stringify({ night, day, held }));
     await sp.setViewportSize({ width: 390, height: 844 }); await sp.waitForTimeout(500);
     await sp.reload({ waitUntil: 'networkidle' }); await sp.keyboard.press('Escape'); await sp.waitForTimeout(500);
     const mob = await sp.evaluate(() => { const p = document.querySelector('[data-testid=system-panel]'); const r = p?.getBoundingClientRect(); const mic = document.querySelector('.mic-btn')?.getBoundingClientRect();

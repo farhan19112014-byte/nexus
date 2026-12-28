@@ -79,8 +79,6 @@
 .robot-layout:has(.robot-view .cc-card) .visual-panel { display: none; }   /* one big thing at a time */
 @media (prefers-reduced-motion: reduce) { .talk, .app:not(.hc) .robot-layout .robot-view .stage-box::before { transition: none; } }
 .app.rm .talk, .app.rm:not(.hc) .robot-layout .robot-view .stage-box::before { transition: none; }
-.robot-layout > .robot-space { opacity: .35; }
-.robot-layout:has(.cap-user) > .robot-space { opacity: 0; transition: opacity .6s ease; }
 
 @keyframes make-room { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .robot-view.aside .captions { animation: none !important; } }
