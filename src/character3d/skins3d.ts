@@ -16,7 +16,7 @@ export const SKIN_3D: Record<'dark' | 'light', Skin3D> = {
       NX_Screen: { color: '#050b1a' }, NX_ChestPanel: { color: COLORS.deepBlack }, NX_Boot: { color: '#10306c' }, NX_Lid: { color: '#081120' },
       // face LEDs: a near-black base + cyan emission, drawn without tone mapping, so the screen glows clean cyan (never washed to white)
       NX_Eye: { color: '#03161d', emissive: '#38D9FF' }, NX_Mouth: { color: '#03161d', emissive: '#38D9FF' }, NX_Brow: { color: '#06141c', emissive: COLORS.paleBlue },
-      NX_Pupil: { color: COLORS.primaryBlue, emissive: '#0a2a80' }, NX_Cheek: { color: '#ff8cc4', emissive: '#ff7ab8' },
+      NX_Pupil: { color: COLORS.primaryBlue, emissive: '#0a2a80' }, NX_Cheek: { color: '#ff2f86', emissive: '#ff2f86' },
       NX_LED_Blue: { color: COLORS.electricBlue, emissive: COLORS.electricBlue }, NX_Trim: { color: COLORS.electricBlue, emissive: COLORS.electricBlue }, NX_Accent: { color: COLORS.primaryBlue, emissive: COLORS.primaryBlue },
       NX_Antenna: { color: COLORS.cyan, emissive: COLORS.cyan },
     },
