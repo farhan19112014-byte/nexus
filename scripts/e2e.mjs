@@ -64,6 +64,8 @@ const LLM_PORT = 8798;
 const llmServer = spawn(process.execPath, ['dist-server/index.js', '--serve-dist'], { env: { ...process.env, PORT: String(LLM_PORT), LLM_PROVIDER: 'openai', OPENAI_BASE_URL: `${MOCK}/v1`, OPENAI_API_KEY: 'sk-e2e-mock-key-000000', TTS_PROVIDER: 'openai', TTS_MODEL: 'mock-tts', TTS_VOICE: 'mock-voice', STT_PROVIDER: 'openai', STT_MODEL: 'mock-stt', OPENAI_MODEL: 'mock-llm', RESEARCH_PROVIDER: 'wikipedia', WIKIPEDIA_BASE_URL: MOCK, ALLOW_RUNTIME_CONFIG: 'false', LOG_REQUESTS: 'false' }, stdio: ['ignore', 'pipe', 'pipe'] });
 await new Promise((res, rej) => { llmServer.stdout.on('data', (d) => String(d).includes('listening') && res()); setTimeout(() => rej(new Error('llm server start timeout')), 30000); });
 
+// a new visitor's theme follows the clock (light by day): run in a time zone where it is night now, so the checks start dark at any hour
+{ const h = new Date().getUTCHours(); process.env.TZ = h <= 11 ? `Etc/GMT+${h}` : `Etc/GMT-${24 - h}`; }
 const PORT = 8799; const ORIGIN = `http://127.0.0.1:${PORT}`; const URL = `${ORIGIN}/app`;
 const results = [];
 /** the startup overlay (index.html #boot) is gone — it never blocks clicks, but it would show in screenshots */

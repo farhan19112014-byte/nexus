@@ -9,7 +9,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#07111F" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
-    <script>try{var t=localStorage.getItem('nexus-theme');if(t==='system')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';var d=document.documentElement;d.dataset.theme=t==='light'?'light':'dark';if(!matchMedia('(prefers-reduced-motion: reduce)').matches)d.classList.add('booting');var c=localStorage.getItem('nexus-palette-css');if(c&&/^:root\[data-palette="custom"\]\{[-\w:; ./()]+\}$/.test(c)){var st=document.createElement('style');st.id='nexus-palette';st.textContent=c;document.head.appendChild(st);d.dataset.palette='custom'}}catch(e){}</script>
+    <script>try{var t=localStorage.getItem('nexus-theme');if(!t||t==='auto'){var h=(localStorage.getItem('nexus-theme-hold')||'').split('|'),n=new Date().getHours();t=h[1]>Date.now()?h[0]:n>=6&&n<18?'light':'dark'}if(t==='system')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';var d=document.documentElement;d.dataset.theme=t==='light'?'light':'dark';if(!matchMedia('(prefers-reduced-motion: reduce)').matches)d.classList.add('booting');var c=localStorage.getItem('nexus-palette-css');if(c&&/^:root\[data-palette="custom"\]\{[-\w:; ./()]+\}$/.test(c)){var st=document.createElement('style');st.id='nexus-palette';st.textContent=c;document.head.appendChild(st);d.dataset.palette='custom'}}catch(e){}</script>
     <style>
       /* NEXUS power-on: wordmark, a scanning line and an honest indeterminate indicator while the page loads.
          Removed as soon as the page is ready (src/boot.ts); a CSS fallback hides it after 6 s even without JavaScript. */

@@ -3,6 +3,7 @@
  *   1. name your robot   2. choose its brain (demo / free Ollama on this computer / a hosted AI)   3. theme & voice
  * Everything is saved through the same paths as Settings (rename → companion, model → loopback-only /api/config).
  */
+import { ThemeOptions } from './ThemeOptions';
 import { WEB_DEMO } from '../webDemo';
 import { useEffect, useId, useRef, useState } from 'react';
 import { OllamaDownload } from './OllamaDownload';
@@ -127,7 +128,7 @@ export function SetupWizard() {
         {step === 2 && <>
           <h2 id={ids.title}>Make it yours</h2>
           <p id={ids.desc} className="muted">Small choices — all of them live in Settings too.</p>
-          <label className="field">Theme<select value={s.theme} onChange={(e) => up({ theme: e.target.value as Settings['theme'] })}><option value="dark">Dark — the classic NEXUS</option><option value="light">Light — white and light-blue NEXUS</option><option value="system">Match my computer</option></select></label>
+          <label className="field">Theme<select value={s.theme} onChange={(e) => up({ theme: e.target.value as Settings['theme'] })}><ThemeOptions /></select></label>
           <label className="toggle"><input type="checkbox" checked={s.voiceOutput} disabled={!companion.tts.supported} onChange={(e) => up({ voiceOutput: e.target.checked })} /> Read replies aloud{companion.tts.supported ? '' : ' (not supported here)'}</label>
           <label className="toggle"><input type="checkbox" checked={s.reducedMotion} onChange={(e) => up({ reducedMotion: e.target.checked })} /> Reduced motion</label>
           <label className="toggle"><input type="checkbox" checked={s.dailyGreeting} onChange={(e) => up({ dailyGreeting: e.target.checked })} /> A short hello once a day</label>
