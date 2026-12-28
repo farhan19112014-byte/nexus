@@ -1,4 +1,5 @@
 /** Asset 85 — main companion workspace; Asset 88 — accessibility; Asset 90 — responsive layout. */
+import { spaceOf } from '../rooms/space';
 import { isWinter } from '../winter/season';
 import RobotView, { COMPOSE_EVENT } from './RobotView';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -80,7 +81,7 @@ export default function App() {
       if (stone !== null) {   // the armour is a dark-mode form: it brings the dark theme with it
         companion.localTurn(t); void memory.updateSettings({ darkForm: stone ? 'obsidian' : 'nexus' });
         if (stone && document.documentElement.dataset.theme === 'light') void import('../theme').then(({ chooseTheme }) => chooseTheme('dark', (theme) => memory.updateSettings({ theme })));
-        companion.announce(!stone ? 'The armour is off.' : companion.mode.id === 'scientist' ? 'My obsidian armour is ready. You will see it when I am out of the lab: say "normal mode".' : 'Obsidian armour on.'); return true;
+        companion.announce(!stone ? 'The armour is off.' : spaceOf(companion.mode.id, memory.settings.highContrast) ? 'My obsidian armour is ready. You will see it when I am out of this room: say "normal mode".' : 'Obsidian armour on.'); return true;
       }
       if (companion.mode.id === 'scientist' && wantsLab(t)) { companion.localTurn(t); void import('../scientist/journey').then((j) => j.journey.home(memory.settings.reducedMotion)); companion.announce('Back in the lab. What shall we look at next?'); return true; }
       if (lesson.take(t)) return true;   // "teach nexus", and everything said while he is the pupil
@@ -116,7 +117,7 @@ export default function App() {
   useEffect(() => { const sys = matchMedia('(prefers-reduced-motion: reduce)'); if (sys.matches && !s.reducedMotion) void memory.updateSettings({ reducedMotion: true }).then(() => companion.applySettings()); }, []);
   // in the top bar; on phones in the menu instead
   const workspaces = (cls: string) => <nav className={cls} aria-label="Workspaces"><Link to={PATHS.holobuild} className="btn btn-ghost" title="HOLOBUILD — build and explore 3D models" aria-label="HOLOBUILD"><Icon name="cube" /><span>HOLOBUILD</span></Link><Link to={PATHS.learning} className="btn btn-ghost" title="What NEXUS has learned, its research and skills" aria-label="Learning"><Icon name="book" /><span>Learning</span></Link><Link to={PATHS.studios} className="btn btn-ghost" title="Studios — documents, research, education, developer, data and creative tools" aria-label="Studios" data-testid={cls === 'app-links' ? 'studios-link' : undefined}><Icon name="grid" /><span>Studios</span></Link><Link to={PATHS.create} className="btn btn-ghost" title="Creation Studio — make presentations and other files" aria-label="Create" data-testid={cls === 'app-links' ? 'create-link' : undefined}><Icon name="spark" /><span>Create</span></Link></nav>;
-  const lab = companion.mode.id === 'scientist' && !s.highContrast;   // his lab replaces the space around him; pictures go on the whiteboard
+  const lab = !!spaceOf(companion.mode.id, s.highContrast);   // his lab or room replaces the space around him; pictures go on its board
   const llm = snap.capabilities.find((c) => c.id === 'llm');
   return (
     <div className={`app ${s.highContrast ? 'hc' : ''} ${s.largeText ? 'lt' : ''} ${s.reducedMotion ? 'rm' : ''}${isWinter(s.winter) && !s.highContrast && !(lab && robotMode) ? ' winter' : ''}`} data-mode={companion.mode.id}>

@@ -2,7 +2,8 @@
  * Safe Markdown for model replies. A small parser turns text into React elements — never HTML strings,
  * never dangerouslySetInnerHTML — so model output can format text but cannot inject markup or scripts.
  * Supported: paragraphs, line breaks, **bold**, *italic*, `code`, fenced code blocks (with copy),
- * - / * / 1. lists, > quotes, #–### headings (rendered small), [links](https://…) and bare https:// URLs.
+ * - / * / 1. lists, > quotes, #–### headings (rendered small), [links](https://…) and bare https:// URLs,
+ * and | tables |.
  * Links are allowed only for http(s); everything else renders as plain text. Works on partial (streaming) text.
  */
 import { Fragment, useState, type ReactNode } from 'react';
@@ -12,6 +13,7 @@ export type Block =
   | { t: 'h'; level: 1 | 2 | 3; text: string }
   | { t: 'code'; lang: string; text: string; open: boolean }
   | { t: 'ul' | 'ol'; items: string[]; start: number }
+  | { t: 'table'; head: string[]; rows: string[][] }
   | { t: 'quote'; text: string };
 
 const FENCE = /^\s*(?:```+|~~~+)\s*([\w+#.-]{0,20})[^`]*$/;
@@ -21,6 +23,9 @@ const HEADING = /^\s{0,3}(#{1,6})\s+(.*)$/;
 const UL = /^\s*[-*+]\s+/;
 const OL = /^\s*(\d{1,4})[.)]\s+/;
 const QUOTE = /^\s*>/;
+const RULE = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const cells = (l: string) => l.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+const isTable = (a: string, b?: string) => a.includes('|') && !!b && b.includes('|') && RULE.test(b);
 const isBlockStart = (l: string) => ONE_LINE_FENCE.test(l) || FENCE.test(l) || HEADING.test(l) || UL.test(l) || OL.test(l) || QUOTE.test(l);
 
 /** Splits markdown into blocks. An unterminated ``` fence (still streaming) becomes an open code block. */
@@ -59,10 +64,15 @@ export function parseBlocks(src: string): Block[] {
       while (i < lines.length && QUOTE.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, ''));
       out.push({ t: 'quote', text: q.join('\n') }); continue;
     }
+    if (isTable(line, lines[i + 1])) {
+      const head = cells(line), rows: string[][] = []; i += 2;
+      while (i < lines.length && lines[i].includes('|')) { const r = cells(lines[i++]); rows.push(head.map((_, c) => r[c] ?? '')); }
+      out.push({ t: 'table', head, rows }); continue;
+    }
     // paragraph: runs until a blank line or a line that one of the parsers above would take.
     // The first line is always consumed, so the loop can never stall (no infinite loop on odd input).
     const para: string[] = [lines[i++]];
-    while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i])) para.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i]) && !isTable(lines[i], lines[i + 1])) para.push(lines[i++]);
     out.push({ t: 'p', text: para.join('\n') });
   }
   return out;
@@ -115,6 +125,7 @@ export function Markdown({ text }: { text: string }) {
           case 'h': { const H = (`h${b.level + 2}`) as 'h3' | 'h4' | 'h5'; return <H key={k}>{inline(b.text, k)}</H>; }
           case 'code': return <CodeBlock key={k} b={b} />;
           case 'quote': return <blockquote key={k}>{inline(b.text, k)}</blockquote>;
+          case 'table': return <div key={k} className="md-table" tabIndex={0}><table><thead><tr>{b.head.map((c, j) => <th key={j} scope="col">{inline(c, `${k}-h${j}`)}</th>)}</tr></thead><tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((c, n) => <td key={n}>{inline(c, `${k}-${j}-${n}`)}</td>)}</tr>)}</tbody></table></div>;
           case 'ul': return <ul key={k}>{b.items.map((it, j) => <li key={j}>{inline(it, `${k}-${j}`)}</li>)}</ul>;
           case 'ol': return <ol key={k} start={b.start}>{b.items.map((it, j) => <li key={j}>{inline(it, `${k}-${j}`)}</li>)}</ol>;
           default: return <Fragment key={k} />;

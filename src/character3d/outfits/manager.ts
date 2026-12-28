@@ -25,7 +25,8 @@ interface Worn { id: OutfitId; accessories: boolean; objects: T3.Object3D[] }
 const state = new WeakMap<T3.Scene, { worn: Worn | null; token: number; fx: number; leaving: T3.Object3D[]; ring: (() => void) | null }>();
 
 const materialsOf = (objs: T3.Object3D[]) => { const out = new Set<T3.Material>(); for (const o of objs) o.traverse((x) => { const m = (x as T3.Mesh).material; if (m) ([] as T3.Material[]).concat(m).forEach((k) => out.add(k)); }); return [...out]; };
-function setOpacity(mats: T3.Material[], k: number) { for (const m of mats) { const fading = k < 1; if (m.transparent !== fading) { m.transparent = fading; m.needsUpdate = true; } m.opacity = k; m.depthWrite = !fading || k > 0.5; } }
+/** `userData.sheer`: a glass keeps this opacity when it is fully worn */
+function setOpacity(mats: T3.Material[], k: number) { for (const m of mats) { const sheer = (m.userData.sheer as number | undefined) ?? 1; const fading = k < 1 || sheer < 1; if (m.transparent !== fading) { m.transparent = fading; m.needsUpdate = true; } m.opacity = k * sheer; m.depthWrite = !fading || (k > 0.5 && sheer === 1); } }
 function dispose(objs: T3.Object3D[]) {
   for (const o of objs) { o.removeFromParent(); o.traverse((x) => { (x as T3.Mesh).geometry?.dispose(); }); }
   for (const m of materialsOf(objs)) m.dispose();

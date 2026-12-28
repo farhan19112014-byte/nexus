@@ -21,6 +21,7 @@ const VisionPanel = lazy(() => import('../vision/VisionPanel'));
 import { engine } from '../core/runtime';
 import { staging } from '../character3d/staging';
 import { lesson } from '../teach/gate';
+import { spaceOf } from '../rooms/space';
 import { isDeepDive, subjectOf } from '../../shared/scientist';
 // scientist mode: the lab, the ship and the whiteboard download when the mode is first used
 /** the snowman on the type box: only in winter, so it is its own small download */
@@ -28,6 +29,8 @@ const Snowballs = lazy(() => import('../winter/Snowballs').then((m) => ({ defaul
 const room = () => import('../scientist/Room');
 const Behind = lazy(() => room().then((m) => ({ default: m.Behind }))), Front = lazy(() => room().then((m) => ({ default: m.Front }))), Board = lazy(() => room().then((m) => ({ default: function Board(p: { m: Parameters<typeof m.Whiteboard>[0]['m']; asked?: string }) { return m.Whiteboard({ ...p, at: m.useJourney() }); } })));
 
+// the rooms of the other specialist modes
+const rooms = () => import('../rooms/Rooms'); const RoomBehind = lazy(() => rooms().then((m) => ({ default: m.RoomBehind }))), RoomFront = lazy(() => rooms().then((m) => ({ default: m.RoomFront }))), RoomBoard = lazy(() => rooms().then((m) => ({ default: m.RoomBoard })));
 const LessonBoard = lazy(() => room().then((m) => ({ default: m.LessonBoard }))); const Offer = lazy(() => import('../teach/Offer'));
 
 /** long enough to need the room beside the robot: about eight lines, or code or a table */
@@ -67,9 +70,9 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   const [aside, setAside] = useState(big);
   useEffect(() => { if (big) { setAside(true); return; } const t = setTimeout(() => setAside(false), 900); return () => clearTimeout(t); }, [big]);   // no step back between two messages
   const [flying, setFlying] = useState(false); const onShip = useCallback((_aboard: boolean, f: boolean) => setFlying(f), []);
-  const lab = companion.mode.id === 'scientist' && !s.highContrast;
+  const space = spaceOf(companion.mode.id, s.highContrast), lab = space === 'lab', den = lab ? null : space;
   const teaching = useSyncExternalStore(lesson.subscribe, lesson.phase); const wasLab = useRef(lab); useEffect(() => { if (wasLab.current && !lab && !s.highContrast) lesson.leave(); wasLab.current = lab; }, [lab, s.highContrast]);
-  const snow = isWinter(s.winter) && !s.highContrast && !lab;
+  const snow = isWinter(s.winter) && !s.highContrast && !space;
   // "deep dive in …": into the spaceship and off to that place ("deep dive" alone: the subject before it)
   const heard = useRef(lastUser?.id), opened = useRef(Date.now());   // only what is said now: a chat that is loaded again does not fly off by itself
   useEffect(() => {
@@ -80,13 +83,13 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   }, [lastUser?.id, lab]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!lab) void import('../scientist/journey').then((j) => j.journey.home(true)); }, [lab]);
   // the board shows the answers; files being made, failed answers and safety notices keep their own card
-  const onBoard = lab && (!!teaching || !showAsst || (!showsCard(showAsst.creation) && !showAsst.error && !showAsst.safety && showAsst.status !== 'cancelled'));
+  const onBoard = !!den || lab && (!!teaching || !showAsst || (!showsCard(showAsst.creation) && !showAsst.error && !showAsst.safety && showAsst.status !== 'cancelled'));
   const talk = useRef<HTMLDivElement>(null); const visual = !!snap.visual;
   useEffect(() => {
     const el = view.current, box = talk.current; if (!el || !box || typeof ResizeObserver !== 'function') return;
     const measure = () => {
       const wide = matchMedia('(min-width: 900px)').matches;
-      if (lab) {   // behind his table: the legs are below its edge
+      if (space) {   // behind his table: the legs are below its edge
         const h = el.clientHeight; if (wide) { const low = teaching === 2 ? 0.05 * h : 0; staging.set({ x: 0.225, top: 0.2 * h + low, bottom: -0.045 * h - low }); }   // the pupil sits down
         else { const b = h * 0.36; staging.set({ x: 0.5, top: 0.1 * b, bottom: h - 1.12 * b }); } return;
       }
@@ -97,7 +100,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
     };
     const ro = new ResizeObserver(measure); ro.observe(el); ro.observe(box); const p = document.querySelector('.robot-layout .visual-panel'); if (p) ro.observe(p); measure();
     return () => ro.disconnect();
-  }, [aside, visual, visionOn, lab, teaching]);
+  }, [aside, visual, visionOn, space, teaching]);
   const submit = () => { const t = text.trim(); if (!t && !snap.attachment) return; setText(''); setSent((n) => n + 1); void companion.send(t); };
   const writing = !!text.trim() || !!snap.attachment;   // the microphone makes way for Send
   const micUnavailable = !companion.stt.supported || snap.mic === 'unsupported';
@@ -108,12 +111,14 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   const toggleVoice = () => void memory.updateSettings({ voiceOutput: !s.voiceOutput }).then(() => { companion.applySettings(); if (s.voiceOutput) companion.stopSpeaking(); companion.acknowledgeVoice(!s.voiceOutput); });
 
   return (
-    <div className={`robot-view${aside || lab ? ' aside' : ''}${lab ? ` sci${onBoard ? ' boarded' : ''}${flying ? ' flying' : ''}` : ''}`} data-testid="robot-view" ref={view}>
+    <div className={`robot-view${aside || space ? ' aside' : ''}${space ? ` sci${den ? ` room room-${den}` : ''}${onBoard ? ' boarded' : ''}${flying ? ' flying' : ''}` : ''}`} data-testid="robot-view" ref={view}>
       {lab && <Suspense fallback={null}><Behind onShip={onShip} /></Suspense>}
+      {den && <Suspense fallback={<div className="sci-behind at-room" />}><RoomBehind of={den} /></Suspense>}
       {snow && <Snow />}
       <Stage compact />
       {snow && <Snow near />}
       {lab && <Suspense fallback={null}><Front />{!!teaching && <LessonBoard />}{onBoard && !teaching && <Board m={showAsst?.role === 'assistant' ? showAsst : null} asked={showAsst?.role === 'assistant' ? snap.messages.find((x) => x.id === showAsst.replyTo)?.text : undefined} />}</Suspense>}
+      {den && <Suspense fallback={null}><RoomFront of={den} /><RoomBoard of={den} m={showAsst?.role === 'system' && showAsst.mode ? null : showAsst} asked={showAsst?.role === 'assistant' ? snap.messages.find((x) => x.id === showAsst.replyTo)?.text : undefined} /></Suspense>}
       {lv && <Suspense fallback={null}><VisionPanel vision={lv} toggle={vToggle} /></Suspense>}
       <div className="talk" ref={talk}>
       <p className="maker-plate" data-testid="maker-plate"><span aria-hidden>◆</span> Made by Farhan</p>
@@ -126,7 +131,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
         {showAsst && !onBoard && !teaching && <div className="cap-reply"><Message m={showAsst} lastAssistant={!snap.busy} /></div>}
         {!snap.messages.length && !snap.listening && !onBoard && <p className="cap-hint">{micUnavailable ? `Type to talk to ${s.robotName}.` : `Press the microphone and talk to ${s.robotName} — or type.`}</p>}
       </div>
-      {!teaching && !snap.listening && <Suspense fallback={null}><Offer quiet={!!lastUser} lab={lab} /></Suspense>}
+      {!teaching && !snap.listening && <Suspense fallback={null}><Offer quiet={!!lastUser} lab={!!space} /></Suspense>}
       {!!teaching && !lab && <Suspense fallback={null}><div className="lesson-plain"><LessonBoard /></div></Suspense>}
       <form className="type-bar" data-sent={sent} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <AttachImage />
