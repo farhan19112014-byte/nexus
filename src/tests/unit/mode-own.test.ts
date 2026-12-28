@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
+import { buildContext, type UIMessage } from '../../ai/context';
 import { MemoryKV } from '../../storage/db';
 import { NOTE_LIMITS, Notebooks, passages } from '../../modes/notebooks';
 import { MemoryStore, ownerOf } from '../../memory/store';
 import { betterMode } from '../../../shared/modeHint';
 import { MODE_IDS, MODES } from '../../../shared/modes';
 import { ChatRequestSchema, type Source } from '../../../shared/schema';
-import { keywords, makeShelves, readMedline, Shelf } from '../../../server/research/shelves';
+import { keywords, lawWords, makeShelves, readMedline, Shelf } from '../../../server/research/shelves';
 import { BrainService, subjectFor } from '../../../server/brainService';
 import { readConfig } from '../../../server/config';
 import { buildSystemPrompt } from '../../../server/prompts/system';
@@ -48,8 +49,13 @@ describe('[A205] every specialist has its own notebook, memories and places', ()
 });
 
 describe('[A205] the shelves', () => {
+  it('[A207] changing the mode by saying so is not part of the next question', () => {
+    const u = (id: string, text: string): UIMessage => ({ id, role: 'user', text, at: 1, status: 'complete' });
+    expect(buildContext([u('1', 'normal mode'), u('2', 'it mode'), u('3', 'How do I keep an API key safe?')], 10, undefined, 'it')).toEqual([{ role: 'user', content: 'How do I keep an API key safe?' }]);
+    expect(buildContext([u('1', 'Tell me about airplane mode'), u('2', 'and night mode?')], 10)[0].content).toBe('Tell me about airplane mode\nand night mode?');
+  });
   it('[A207] the places get keywords, not whole sentences', async () => {
-    const med: [string, string][] = [['What does a haemoglobin test show', 'haemoglobin test'], ['What happens in the body during a fever', 'fever'], ['What should I ask my doctor about high blood pressure', 'high blood pressure'], ['fractions with a pizza', 'fractions pizza']]; for (const [q, k] of med) expect(keywords(q).join(' ')).toBe(k);
+    const med: [string, string][] = [['What does a haemoglobin test show', 'haemoglobin test'], ['What happens in the body during a fever', 'fever'], ['What should I ask my doctor about high blood pressure', 'high blood pressure'], ['fractions with a pizza', 'fractions pizza'], ['photosynthesis for class 7', 'photosynthesis'], ['photosynthesis for 7th class', 'photosynthesis'], ['type 2 diabetes', 'type 2 diabetes']]; expect(lawWords('FIR and how is one filed')).toBe('First information report and how is one filed'); expect(lawWords('Fired without notice in Goa')).toBe('Fired without notice in Goa'); for (const [q, k] of med) expect(keywords(q).join(' ')).toBe(k);
     const it: [string, string][] = [['Compare a Python list and a tuple in a small table, with a short code example', 'Python list tuple'], ['SQL or NoSQL: how do I choose?', 'SQL NoSQL'], ['How do I keep an API key safe?', 'API key safe'], ['TypeError: Cannot read properties of undefined (reading map) in React', 'undefined map React']]; for (const [q, k] of it) expect(keywords(q, true).join(' ')).toBe(k);
     const f = vi.fn(async (_url: string) => Response.json({ items: [{ title: 'What does the &quot;yield&quot; keyword do in Python?', excerpt: 'a list or tuple', question_id: 1, score: 18321, is_accepted: true }, { title: 'Convert list to tuple in Python', question_id: 2, score: 713, has_accepted_answer: true }] })); vi.stubGlobal('fetch', f);
     try { const s = makeShelves(null, null, null, { medline: 'https://med.test', stack: 'https://stack.test', papers: 'https://papers.test' }); expect((await s.it!.search(it[0][0], never)).map((x) => x.title)).toEqual(['Convert list to tuple in Python (Stack Overflow)']); expect(f.mock.calls[0][0]).toContain('q=Python%20list%20tuple'); } finally { vi.unstubAllGlobals(); }
