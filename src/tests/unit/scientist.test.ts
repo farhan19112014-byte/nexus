@@ -6,6 +6,7 @@ import { isDeepDive, modeAsked, scholarQuery, subjectOf, wantsLab } from '../../
 import { citedIn, pagesOf, parseBoard } from '../../scientist/board';
 import { PLACES, PLACE_NAME, journey, placeFor } from '../../scientist/journey';
 import { BOLT, CUT, cutAt, FULL, lengthOf, PANEL_AT, SAYS, shake, SHAKE, shield, SHORT, SLEEVES, STROKES, startOf, type CutId } from '../../scientist/cutscene/script';
+import { bake } from '../../scientist/cutscene/bake';
 import { makeSkirt } from '../../scientist/cutscene/cloth';
 import { between, FACES } from '../../scientist/cutscene/actor';
 import { BrainService } from '../../../server/brainService';
@@ -78,6 +79,10 @@ describe('[A200] the outfit', () => {
     at(1.34, 0); coat.move(null, { floor: 0 }); const up = coat.measure(); expect(up.low).toBeGreaterThan(0.45); expect(up.low).toBeLessThan(0.85); expect(up.long).toBeLessThan(1.2);
     at(0.58, -Math.PI / 2); coat.move(null, { floor: 0 }, 90); const down = coat.measure(); expect(down.low).toBeGreaterThan(-0.01); expect(down.low).toBeLessThan(0.1); expect(down.long).toBeLessThan(1.35);
     torso.traverse((o) => { const p = (o as THREE.Mesh).geometry?.getAttribute('position'); if (p) for (const v of p.array) expect(Number.isFinite(v)).toBe(true); }); let t = 0; for (let i = 0; i < 100; i++) { coat.move(0.0069, { floor: 0 }); t++; } expect(t).toBe(100); expect(coat.measure().low).toBeGreaterThan(-0.01);
+  });
+  it('[A200] joining still shapes keeps every triangle where it was, and the parts that move stay their own', () => {
+    const a = new THREE.MeshStandardMaterial(), b = new THREE.MeshStandardMaterial(), root = new THREE.Group(); root.position.set(5, 1, 0); const box = (m: THREE.Material, x: number, to: THREE.Object3D) => { const o = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m); o.position.x = x; to.add(o); return o; }; box(a, 0, root); box(a, 3, root); box(b, 9, root); const arm = new THREE.Group(), face = new THREE.Group(); root.add(arm, face); arm.position.y = 4; box(a, 1, arm); box(a, 2, arm); box(a, 1, face); box(a, 2, face);
+    const size = () => new THREE.Box3().setFromObject(root), before = size(); const count = () => { let n = 0, t = 0; root.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g) { n++; t += (g.index?.count ?? g.getAttribute('position').count) / 3; } }); return [n, t]; }; const t0 = count()[1]; bake(THREE, root, [arm], [face]); expect(count()).toEqual([5, t0]); const after = size(); expect(after.min.distanceTo(before.min)).toBeLessThan(1e-5); expect(after.max.distanceTo(before.max)).toBeLessThan(1e-5); expect(arm.children).toHaveLength(1); expect(face.children).toHaveLength(2);
   });
   it('[A200] every stroke of his hand is within reach and in time', () => { for (const k of [...STROKES.map((x) => [x.from, x.to]), ...SLEEVES, SHAKE]) { expect(k[0]).toBeLessThan(k[1]); expect(k[1]).toBeLessThan(CUT.clean); } for (const k of STROKES) for (const p of [k.a, k.b]) expect(Math.hypot(p[0] - (k.hand === 'L' ? 0.58 : -0.58), p[1] - 0.78, 0.64)).toBeLessThan(1.25); });
   it('[A200] a coat, belt, badge, gloves and goggles made of few parts, with no broken numbers in their shapes', () => {

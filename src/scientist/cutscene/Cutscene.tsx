@@ -5,7 +5,7 @@ import type * as T3 from 'three';
 import { useResolvedTheme } from '../../themeHook';
 import { usePalette } from '../../theme/usePalette';
 import { loadModelBytes } from '../../character3d/Robot3D';
-import { softwareRenderer, webglAvailable } from '../../character3d/webgl';
+import { smallGpu, softwareRenderer, webglAvailable } from '../../character3d/webgl';
 import { staging } from '../../character3d/staging';
 import { withBase } from '../../webDemo';
 import { makeStage, type Stage, type View } from './director';
@@ -32,12 +32,13 @@ export function Cutscene({ film, place, title, light, onStart, onEnd }: Props) {
     const late = setTimeout(() => { if (!stage) call.current.onEnd(); }, 14_000);
     void (async () => {
       const st = await cast(c, place, light, skin, palette); if (dead) { st.dispose(); return; } await st.warm(); if (dead) { st.dispose(); return; } stage = st; const comic = new Page(st); const g = p.getContext('2d'); const plain = softwareRenderer();
-      const view = (): View => { const w = el.clientWidth || 640, h = el.clientHeight || 360, k = plain ? Math.min(0.75, 860 / w) : Math.min(window.devicePixelRatio || 1, 1.5, 1920 / w); return { w: Math.max(2, Math.round(w * k)), h: Math.max(2, Math.round(h * k)) }; };
+      const small = smallGpu(); let level = small ? 1 : 0, pace = 16, wait = 0; st.ease(level);   // too slow: first without the glow, then with fewer dots
+      const view = (): View => { const w = el.clientWidth || 640, h = el.clientHeight || 360, k = plain ? Math.min(0.75, 860 / w) : Math.min(window.devicePixelRatio || 1, small ? 1.1 : 1.5, 1920 / w) * [1, 1, 0.8, 0.62, 0.5][level]; return { w: Math.max(2, Math.round(w * k)), h: Math.max(2, Math.round(h * k)) }; };
 // one tiny picture of every kind of scene: whatever the graphics card has to prepare, it prepares now and not at a cut
       const tiny = { w: 64, h: 36 }; for (const id of (film === 'full' ? ['walk', 'cockpit', 'liftoff', 'flyby', 'bolts', 'wrestle', 'burn', 'crash', 'floor', 'clean', 'ready'] : ['flyby', 'jump', 'bolts', 'burn', 'crash']) as CutId[]) { st.frame(id, 0.6, 0.5, tiny); st.draw(tiny); await new Promise((r) => setTimeout(r)); if (dead) return; } if (film === 'full') { st.frame('panels', 0, 0, tiny, 3); st.ink(tiny); }
       let t0 = 0, prev = 1e12, slow = 0, shown: CutId | null = null; const total = lengthOf(film);
       const step = (now: number) => {
-        if (dead) return; if (!t0) { t0 = now; call.current.onStart(); } const t = (now - t0) / 1000, at = cutAt(film, t); if (!at || t >= total) { call.current.onEnd(); return; } const gap = now - prev; prev = now; if (gap > 200 && gap < 2000 && ++slow > 12) { call.current.onEnd(); return; }   // fewer than five pictures a second are not a film (a longer gap: he looked at another tab)
+        if (dead) return; if (!t0) { t0 = now; call.current.onStart(); } const t = (now - t0) / 1000, at = cutAt(film, t); if (!at || t >= total) { call.current.onEnd(); return; } const gap = now - prev; prev = now; if (gap > 0 && gap < 1000 && !document.hidden) { pace += (Math.min(gap, 150) - pace) * 0.12; if (++wait > 14 && pace > 27 && level < 4) { level++; wait = 0; pace = 16; st.ease(level); el.dataset.quality = String(4 - level); } } if (gap > 200 && gap < 2000 && ++slow > 12) { call.current.onEnd(); return; }   // fewer than five pictures a second are not a film (a longer gap: he looked at another tab)
         const v = view(); if (at.id !== shown) { shown = at.id; setCut(at.id); el.dataset.cut = at.id; }
         if (at.id === 'panels' && g) { if (p.width !== v.w || p.height !== v.h) { p.width = v.w; p.height = v.h; } comic.draw(g, v.w, v.h, at.s); p.style.visibility = 'visible'; } else { p.style.visibility = 'hidden'; st.frame(at.id, at.s, at.u, v); st.draw(v); }
         if (WARNS.includes(at.id)) { const s = shield(at.id, at.u); if (gauge.current) gauge.current.textContent = `Shield ${s}%`; if (bar.current) bar.current.style.width = `${s}%`; }

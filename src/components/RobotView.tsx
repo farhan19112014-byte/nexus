@@ -71,9 +71,9 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   const teaching = useSyncExternalStore(lesson.subscribe, lesson.phase); const wasLab = useRef(lab); useEffect(() => { if (wasLab.current && !lab && !s.highContrast) lesson.leave(); wasLab.current = lab; }, [lab, s.highContrast]);
   const snow = isWinter(s.winter) && !s.highContrast && !lab;
   // "deep dive in …": into the spaceship and off to that place ("deep dive" alone: the subject before it)
-  const heard = useRef(lastUser?.id);
+  const heard = useRef(lastUser?.id), opened = useRef(Date.now());   // only what is said now: a chat that is loaded again does not fly off by itself
   useEffect(() => {
-    if (!lastUser || heard.current === lastUser.id) return; heard.current = lastUser.id; if (!lab || !isDeepDive(lastUser.text)) return;
+    if (!lastUser || heard.current === lastUser.id) return; heard.current = lastUser.id; if (lastUser.at < opened.current || !lab || !isDeepDive(lastUser.text)) return;
     const said = companion.getSnapshot().messages.filter((m) => m.role === 'user').map((m) => m.text).reverse(); let topic: string | null = null; for (const t of said.slice(0, 5)) { topic = subjectOf(t); if (topic) break; }
     if (!s.reducedMotion) companion.holdSpeech(true);   // he speaks when he is there
     void room().then((r) => { r.journey.dive(topic ?? 'space', s.reducedMotion); if (r.journey.get().phase === 'here') companion.holdSpeech(false); }, () => companion.holdSpeech(false));

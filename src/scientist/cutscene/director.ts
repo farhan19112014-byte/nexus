@@ -5,6 +5,7 @@ import { between, FACES, makeActor, stride, type Face, type Hand, type Key, type
 import { kit, makeCabin, makePad, makeShip, makeSpace, PAD_Y, SHIP_K } from './sets';
 import { BOLT, CUT, shake, SHAKE, SLEEVES, STROKES, type CutId } from './script';
 import type { Around } from './cloth';
+import { bake } from './bake';
 import type { Palette } from '../../theme/palette';
 
 type Three = typeof T3; type P3 = [number, number, number];
@@ -20,13 +21,13 @@ const TUG = (y: number, z = 0.56): Pose => ({ aL: { at: [0.24, y, z], pole: [1, 
 const THUMB: Hand = { at: [-0.44, 0.82, 0.6], pole: [-0.6, -1, -0.2], wrist: [0, 155, 0] };
 
 export interface View { w: number; h: number }
-export interface Stage { frame: (id: CutId, s: number, u: number, v: View, panel?: number) => void; draw: (v: View) => void; ink: (v: View) => void; warm: () => Promise<void>; dispose: () => void; canvas: HTMLCanvasElement }
+export interface Stage { frame: (id: CutId, s: number, u: number, v: View, panel?: number) => void; draw: (v: View) => void; ink: (v: View) => void; warm: () => Promise<void>; /** 0 = everything; from 1 on = no glow, and new shadows every second picture */ ease: (level: number) => void; dispose: () => void; canvas: HTMLCanvasElement }
 export interface Cast { THREE: Three; model: T3.Group; room: (r: T3.WebGLRenderer) => T3.Texture; canvas: HTMLCanvasElement; skin: 'dark' | 'light'; palette: Palette | null; light: string; plain: boolean; pictures: { earth: HTMLImageElement | null; there: HTMLImageElement | null; desk: HTMLImageElement | null } }
 
 export function makeStage({ THREE, model, room, canvas, skin, palette, light, plain, pictures }: Cast): Stage {
   const r = new THREE.WebGLRenderer({ canvas, antialias: !plain, powerPreference: 'high-performance' }); r.toneMapping = THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace; r.localClippingEnabled = true; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.autoClear = true;
   const scene = new THREE.Scene(); const env = room(r); scene.environment = env; const cam = new THREE.PerspectiveCamera(35, 1, 0.1, 480); scene.add(cam); scene.fog = new THREE.Fog(0x141c3f, 40, 210);
-  const K = kit(THREE), pad = makePad(THREE, K), space = makeSpace(THREE, K), cabin = makeCabin(THREE, K), ship = makeShip(THREE, K), nx = makeActor(THREE, model, skin, palette, env, plain); scene.add(pad.group, space.group, cabin.group, ship.group, nx.group); cam.add(space.back);
+  const K = kit(THREE), pad = makePad(THREE, K), space = makeSpace(THREE, K), cabin = makeCabin(THREE, K), ship = makeShip(THREE, K), nx = makeActor(THREE, model, skin, palette, env, plain); scene.add(pad.group, space.group, cabin.group, ship.group, nx.group); cam.add(space.back); bake(THREE, pad.group, []); bake(THREE, cabin.group, cabin.live); bake(THREE, ship.group, ship.live);
   const tex = (im: HTMLImageElement | null) => { if (!im) return null; const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }; const earth = tex(pictures.earth), there = tex(pictures.there);
   // always the same four lights, so that nothing is compiled anew at a cut
   const sky = new THREE.HemisphereLight(0xffffff, 0x223355, 0.5), key = new THREE.DirectionalLight(0xffffff, 2), rim = new THREE.DirectionalLight(0xffffff, 1), lamp = new THREE.PointLight(0xffffff, 0, 40, 1.4); scene.add(sky, key, key.target, rim, rim.target, lamp);
@@ -196,7 +197,7 @@ export function makeStage({ THREE, model, room, canvas, skin, palette, light, pl
       float d0 = dist(q); float e = 0., f = 0.; for (int i = 0; i < 8; i++) { float a = float(i) * .7854; vec2 o = vec2(cos(a), sin(a)) * px; e = max(e, dist(q + o * 1.7) - d0); f += abs(lum(q + o) - lum(q - o)); }
       float line = max(smoothstep(.035, .11, e / d0), smoothstep(.55, 1.05, f)); c = mix(c, vec3(.035, .03, .07), line); gl_FragColor = vec4(clamp(c, 0., 1.), 1.);
     }` })); quad.frustumCulled = false; const flat = new THREE.Scene(), eye = new THREE.Camera(); flat.add(quad); const qu = (quad.material as T3.ShaderMaterial).uniforms; quad.material.toneMapped = false;
-  let W = 0, H = 0; const fit = (v: View) => { if (v.w > W || v.h > H || !W) { W = Math.max(W, v.w); H = Math.max(H, v.h); r.setPixelRatio(1); r.setSize(W, H, false); } };
+  let level = 0, count = 0; let W = 0, H = 0; const fit = (v: View) => { if (v.w > W || v.h > H || !W) { W = Math.max(W, v.w); H = Math.max(H, v.h); r.setPixelRatio(1); r.setSize(W, H, false); } };
   const reset = () => { trail.visible = true; fire(0, 1, 0); soot(0, 1, 0); heap(0, 1, 0); cabin.board.visible = false; cabin.mess.visible = false; cabin.sparks(0, 1, 0); cabin.lever.rotation.x = -0.45; ship.group.scale.setScalar(SHIP_K); ship.group.position.set(0, PAD_Y, 0); ship.group.rotation.set(0, 0, 0); ship.door(0); legs(true); nx.goggles(1); space.boltFade(0); around = { floor: 0, seat: { x: 0, z: -1.45, w: 0.95, d: 0.85, y: 1.17 } }; nx.dirt(0, [], [0, 0]); cabin.haze(0, 1, 0); cabin.brush(0, [0, 0, 0], 1, 0); cabin.rear.visible = true; cabin.board.scale.setScalar(1); front.visible = false; cam.clearViewOffset(); space.starry.visible = true; if (there && cabin.view.material.map !== there) { cabin.view.material.map = there; cabin.view.material.color.set(0xffffff); cabin.view.material.needsUpdate = true; } };
   // the console of the page, as flat as it is there: only for the last seconds
   const front = new THREE.Group(); front.visible = false; cam.add(front); const deskTop = tex(pictures.desk); { const m = (o: T3.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial({ ...o, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, fog: false }); [m({ map: deskTop }), m({ color: 0x35425f })].forEach((q, i) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), q); o.renderOrder = 60 - i; o.frustumCulled = false; front.add(o); }); }
@@ -208,7 +209,8 @@ export function makeStage({ THREE, model, room, canvas, skin, palette, light, pl
   const stage: Stage = {
     canvas,
     frame(id, s, u, v, panel = 0) { if (id === 'black') { on({}); lit({ env: 0, sky: [0, 0, 0], key: [0, 0, [0, 1, 0], [0, 0, 0], 10], rim: [0, 0, [0, 1, 0]], bg: 0 }); return; } reset(); cut[id](s, u, v, panel); const key = `${id}${panel}`, dt = s - last.s; if (nx.group.visible) nx.coat(last.cut === key && dt >= 0 && dt < 0.35 ? dt : null, around, id === 'panels' ? 12 : 50); last = { cut: key, s }; cabin.view.visible = !space.group.visible; if (['fall', 'burn', 'crash'].includes(id) === false) trail.visible = false; },
-    draw(v) { fit(v); r.setRenderTarget(null); r.setViewport(0, 0, v.w, v.h); r.render(scene, cam); if (!plain) bloom(v); },
+    ease(l) { level = l; r.shadowMap.autoUpdate = true; },
+    draw(v) { fit(v); if (level) { r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = count++ % 2 === 0; } r.setRenderTarget(null); r.setViewport(0, 0, v.w, v.h); r.render(scene, cam); if (!plain && !level) bloom(v); },
     ink(v) { fit(v); if (!rt || rt.width !== v.w || rt.height !== v.h) { rt?.dispose(); rt = new THREE.WebGLRenderTarget(v.w, v.h, { type: THREE.HalfFloatType, samples: plain ? 0 : 4 }); rt.depthTexture = new THREE.DepthTexture(v.w, v.h); } r.setRenderTarget(rt); r.render(scene, cam); r.setRenderTarget(null); qu.map.value = rt.texture; qu.z.value = rt.depthTexture; qu.px.value.set(1 / v.w, 1 / v.h).multiplyScalar(Math.max(1, v.h / 420)); qu.nf.value.set(cam.near, cam.far); qu.grain.value = Math.max(4, v.h / 95); r.setViewport(0, 0, v.w, v.h); r.render(flat, eye); },
     // everything is uploaded and compiled before the first picture
     async warm() { on({ pad: true, space: true, cabin: true, ship: true, nx: true, storm: true }); space.back.visible = true; cabin.board.visible = cabin.mess.visible = true; await r.compileAsync(scene, cam); for (const t of [earth, there]) if (t) r.initTexture(t); },
