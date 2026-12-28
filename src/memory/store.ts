@@ -87,7 +87,7 @@ export const SettingsSchema = z.object({
   saveChats: z.boolean().default(true).catch(true),
   dailyGreeting: z.boolean().default(true).catch(true),
   lastGreetDay: z.string().max(10).default('').catch(''),
-  theme: z.enum(['dark', 'light', 'system']).default('dark').catch('dark'),
+  theme: z.enum(['auto', 'dark', 'light', 'system']).default('auto').catch('auto'),
   /** Colour Studio: two colours a theme is generated from (null = the original NEXUS colours) */
   palette: z.object({ a: z.string().regex(/^#[0-9a-f]{6}$/), b: z.string().regex(/^#[0-9a-f]{6}$/) }).refine((p) => p.a !== p.b).nullable().default(null).catch(null),
   ambientBehaviours: z.boolean().default(true).catch(true),

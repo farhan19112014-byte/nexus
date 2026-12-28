@@ -1,4 +1,5 @@
 /** Assets 50, 57, 87, 88, 89 — settings that change real behaviour, plus the secure model configuration panel. */
+import { ThemeOptions } from './ThemeOptions';
 import { REPO_URL, WEB_DEMO } from '../webDemo';
 import { openRenameDialog } from './RenameDialog';
 import { openSetup } from './SetupWizard';
@@ -234,7 +235,7 @@ export default function SettingsPanel() {
       <h4>Animation & appearance</h4>
       <label className="field">Layout<select value={s.layout} onChange={(e) => up({ layout: e.target.value as Settings['layout'] })}><option value="robot">Robot view — the robot fills the window, voice first</option><option value="workspace">Workspace — robot, chat and panels side by side</option></select></label>
       <label className="field">Robot size on the stage<select value={s.robotSize} onChange={(e) => up({ robotSize: e.target.value as Settings['robotSize'] })}><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></label>
-      <label className="field">Theme<select value={s.theme} onChange={(e) => up({ theme: e.target.value as Settings['theme'] })}><option value="dark">Dark — the classic NEXUS</option><option value="light">Light — white and light-blue NEXUS</option><option value="system">Match my computer</option></select></label>
+      <label className="field">Theme<select value={s.theme} onChange={(e) => up({ theme: e.target.value as Settings['theme'] })}><ThemeOptions /></select></label>
       <div className="field colour-row" data-testid="settings-colours">
         <span>Colours</span>
         <span className="colour-now">{s.palette ? <><i style={{ background: s.palette.a }} aria-hidden /><i style={{ background: s.palette.b }} aria-hidden /> Custom · {s.palette.a.toUpperCase()} + {s.palette.b.toUpperCase()}</> : 'NEXUS default'}</span>
