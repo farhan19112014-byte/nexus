@@ -8,6 +8,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { companion, memory } from '../core/runtime';
 import { useStore } from '../components/hooks';
 import { MODE_IDS, MODES, resolveMode } from '../../shared/modes';
+import Notebook from './Notebook';
 import './modes.css';
 
 const OPTION_LABEL = { jurisdiction: ['Jurisdiction', 'e.g. India, England and Wales, California'], language: ['Main language / stack', 'e.g. TypeScript + React, Python'], level: ['Learner level', 'e.g. Class 8, first-year university'] } as const;
@@ -40,7 +41,7 @@ export default function ModeLauncher({ onClose }: { onClose: () => void }) {
   };
   return (
     <div className="mode-panel" ref={panel} role="dialog" aria-label="Choose a mode" data-testid="mode-panel">
-      <div className="mode-panel-head"><b>Mode</b><span className="muted small">One NEXUS, specialised for the job. Your conversation stays when you switch.</span>
+      <div className="mode-panel-head"><b>Mode</b><span className="muted small">The all-rounder, and five specialists with their own notebook and sources.</span>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Close modes"><Icon name="close" /></button></div>
       <div className="mode-cards" role="radiogroup" aria-label="NEXUS modes" onKeyDown={onKey}>
         {MODE_IDS.map((id) => {
@@ -61,6 +62,7 @@ export default function ModeLauncher({ onClose }: { onClose: () => void }) {
           <input value={val} maxLength={opt === 'jurisdiction' ? 60 : 40} placeholder={OPTION_LABEL[opt][1]} onChange={(e) => setVal(e.target.value)} onBlur={saveOption} onKeyDown={(e) => { if (e.key === 'Enter') { saveOption(); (e.target as HTMLInputElement).blur(); } }} data-testid="mode-option" />
         </label>
       )}
+      {active.shelf && <Notebook mode={active} />}
       {active.notice && <p className="mode-notice small" role="note">{active.notice}</p>}
     </div>
   );

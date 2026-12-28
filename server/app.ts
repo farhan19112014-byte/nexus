@@ -30,6 +30,7 @@ import { DemoProvider } from './providers/demo';
 import { RoutedProvider, chainFor, type RouteTask } from './providers/router';
 import { Combined, makeResearch, type ResearchProvider } from './research';
 import { GoogleSearch } from './research/google';
+import { makeShelves, type ShelfBases } from './research/shelves';
 import { PROMPT_VERSION } from './prompts/system';
 import { DailyBudget, makeCounterStore, visitorOf, type CounterStore, type Denied, type MeterName } from './budget';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -123,6 +124,7 @@ export function simpleChat(body: unknown): unknown {
 }
 
 export interface AppOptions {
+  /** tests: other addresses for the modes' own places */ shelfBases?: ShelfBases;
   serveDist?: boolean; distDir?: string; log?: (line: string) => void; persistRuntime?: boolean; ollamaUrl?: string;
   /** tests: the budget counter store (default: chosen from the environment, see makeCounterStore) */
   counterStore?: CounterStore;
@@ -163,8 +165,9 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   };
   /** references for scientist mode: the configured research provider, else Wikipedia (free, no key) */
   const makeScholar = () => (research?.configured().ok ? research : makeResearch({ ...cfg.research, provider: 'wikipedia' }));
-  let brain = new BrainService(cfg, provider, research, makeFresh(), makeScholar());
-  const rebuild = () => { cfg = applyRuntime(base, runtime); provider = makeRouted(cfg, 'chat', opts.log); visionProvider = makeRouted(cfg, 'vision', opts.log); taskProvider = makeRouted(cfg, 'tasks', opts.log); research = makeResearch(cfg.research); brain = new BrainService(cfg, provider, research, makeFresh(), makeScholar()); };
+  const mkShelves = () => makeShelves(makeScholar(), makeResearch({ ...cfg.research, provider: 'wikipedia', wikipediaLang: 'simple' }), cfg.research.googleSearch !== false ? new GoogleSearch({ apiKey: cfg.gemini.apiKey, model: cfg.gemini.model, baseUrl: cfg.gemini.baseUrl }) : null, opts.shelfBases);
+  let brain = new BrainService(cfg, provider, research, makeFresh(), makeScholar(), mkShelves());
+  const rebuild = () => { cfg = applyRuntime(base, runtime); provider = makeRouted(cfg, 'chat', opts.log); visionProvider = makeRouted(cfg, 'vision', opts.log); taskProvider = makeRouted(cfg, 'tasks', opts.log); research = makeResearch(cfg.research); brain = new BrainService(cfg, provider, research, makeFresh(), makeScholar(), mkShelves()); };
 
   const app = express();
   app.disable('x-powered-by');

@@ -1,6 +1,7 @@
 /** Assets 52–60 — inspect, edit, delete, resolve conflicts, consent to suggestions, import/export, boundaries. */
 import { useRef, useState } from 'react';
-import { companion, memory } from '../core/runtime';
+import { companion, memory, notebooks } from '../core/runtime';
+import { MODES } from '../../shared/modes';
 import { download, fmtDate, useStore } from './hooks';
 import { MEMORY_CATEGORIES } from '../../shared/schema';
 
@@ -22,6 +23,7 @@ export default function MemoryPanel() {
         <ul className="small">
           <li><b>Session context</b> — this conversation, kept in this tab only; the most recent messages (Settings → history) are sent with each request.</li>
           <li><b>Persistent memory</b> — the items below, stored on this computer (IndexedDB), only after an explicit request or your approval. Deleting removes the record.</li>
+          <li><b>Mode notebooks</b> — each specialist mode has its own (open the mode menu): only what you put in, read by that mode alone. What a specialist learned about you stays with it too.</li>
           <li><b>Provider-side history</b> — the AI provider receives the messages and relevant memories sent with each request; its retention is governed by that provider's policy.</li>
           <li><b>Retrieved information</b> — research sources are fetched per message and shown with the reply; they are not saved to memory.</li>
           <li><b>Skills</b> — approved motions/expressions live in a separate registry. None of this trains the AI model.</li>
@@ -42,7 +44,7 @@ export default function MemoryPanel() {
           <li key={m.id} className={`col ${m.status}`}>
             {edit?.id === m.id
               ? <span className="row"><input value={edit.text} onChange={(e) => setEdit({ ...edit, text: e.target.value })} aria-label="Edit memory" maxLength={200} /><button onClick={() => void guard(async () => { if (!(await memory.edit(m.id, edit.text))) setMsg('Not saved (empty or looks sensitive).'); setEdit(null); })}>Save</button></span>
-              : <span><b>{m.text}</b> <span className={`badge b-${m.status === 'active' ? 'approved' : 'deprecated'}`}>{m.category}{m.status === 'superseded' ? ' · superseded' : ''}</span></span>}
+              : <span><b>{m.text}</b> <span className={`badge b-${m.status === 'active' ? 'approved' : 'deprecated'}`}>{m.category}{m.status === 'superseded' ? ' · superseded' : ''}</span>{m.mode && <span className="badge">{MODES[m.mode].name} mode only</span>}</span>}
             <span className="muted small">Why: {m.reason || '—'} · source: {m.source.replace('_', ' ')} · saved {fmtDate(m.createdAt)} · updated {fmtDate(m.updatedAt)}{m.lastUsedAt ? ` · last used ${fmtDate(m.lastUsedAt)}` : ''}{m.key ? ` · key ${m.key}` : ''}</span>
             <span className="row">{m.status === 'active' && <button className="link" onClick={() => setEdit({ id: m.id, text: m.text })}>edit</button>}<button className="link danger" onClick={() => void guard(() => memory.forget(m.id))}>delete</button></span>
           </li>
@@ -64,8 +66,8 @@ export default function MemoryPanel() {
         <input ref={file} type="file" accept="application/json" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; const r = await memory.importJSON(await f.text()); setMsg(`Imported ${r.imported}; skipped ${r.skipped} (invalid, duplicate or sensitive).`); e.target.value = ''; }} />
         {!wipeAsk
           ? <button className="danger" onClick={() => setWipeAsk(true)}>Delete all…</button>
-          : <span className="card warn confirm" role="alertdialog" aria-label="Confirm delete all memories">Delete ALL memories, preferences and summaries from this computer? This cannot be undone (copies an AI provider may keep are not affected).
-              <span className="row"><button className="danger" onClick={() => { setWipeAsk(false); void guard(() => memory.wipeAll()); }}>Yes, delete all</button><button onClick={() => setWipeAsk(false)}>Keep them</button></span></span>}
+          : <span className="card warn confirm" role="alertdialog" aria-label="Confirm delete all memories">Delete ALL memories, mode notebooks, preferences and summaries from this computer? This cannot be undone (copies an AI provider may keep are not affected).
+              <span className="row"><button className="danger" onClick={() => { setWipeAsk(false); void guard(async () => { await memory.wipeAll(); await notebooks.wipe(); }); }}>Yes, delete all</button><button onClick={() => setWipeAsk(false)}>Keep them</button></span></span>}
       </div>
     </div>
   );

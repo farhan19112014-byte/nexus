@@ -1,7 +1,8 @@
 /** Assets 85/86 — conversation: history with status & timestamps, streaming, retry, cancel, sources, consent prompts, proposals, disclosures. */
+import { betterMode } from '../../shared/modeHint';
 import { MODES } from '../../shared/modes';
 import { fmtDay, type Freshness } from '../../shared/freshness';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AttachImage, imageInputHandlers } from './AttachImage';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
@@ -57,6 +58,11 @@ function FreshnessLine({ f }: { f: Freshness }) {
   );
 }
 
+/** the all-rounder says who knows it better: the same question goes to that specialist */
+function AskSpecialist({ m }: { m: UIMessage }) {
+  const q = companion.getSnapshot().messages.find((x) => x.id === m.replyTo)?.text ?? ''; const to = betterMode(q, m.mode ?? 'default'); if (!to || memory.settings.mode !== 'default') return null;
+  return <p className="ask-spec"><button type="button" data-testid="ask-specialist" onClick={() => { void companion.setMode(to).then((ok) => { if (ok) void companion.send(q); }); }}><Icon name={MODES[to].icon as IconName} size={16} /> {MODES[to].name} mode knows more about this. Ask there</button></p>;
+}
 export function Message({ m, lastUser, lastAssistant, onEdit }: { m: UIMessage; lastUser?: boolean; lastAssistant?: boolean; onEdit?: () => void }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => { try { await navigator.clipboard.writeText(m.text); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { companion.notifications.push('error', 'Copy failed — your browser blocked clipboard access.'); } };
@@ -93,6 +99,7 @@ export function Message({ m, lastUser, lastAssistant, onEdit }: { m: UIMessage; 
           {m.role === 'assistant' && m.status === 'complete' && meta?.provider !== 'on-device' && <span className="fresh">{m.sources?.length ? `Uses ${m.sources.length} source(s) retrieved ${fmtTime(Date.parse(m.sources[0].retrievedAt))}` : 'Model background knowledge (not live-verified)'}</span>}
         </span>
       </div>}
+      {lastAssistant && m.role === 'assistant' && m.status === 'complete' && !m.creation && !m.safety && meta?.provider !== 'on-device' && <AskSpecialist m={m} />}
       {m.creation && <ErrorBoundary area="creation" compact><Suspense fallback={null}><ChatCreationCard m={m} /></Suspense></ErrorBoundary>}
       {m.error && (
         <div className="card error" role="alert">

@@ -32,34 +32,36 @@ export interface ModeDef {
   /** which short option the mode uses (asked in the selector) */
   option: 'jurisdiction' | 'language' | 'level' | null;
   enabled: boolean;
+  /** where this mode looks things up first, as shown to the user (server/research/shelves.ts); null = the general web only */
+  shelf: string | null;
 }
 
 export const MODES: Record<ModeId, ModeDef> = {
   default: {
-    id: 'default', name: 'Default', tagline: 'Your everyday companion', description: 'Conversation, reasoning, ideas, writing and research — the original NEXUS.',
-    icon: 'robot', outfit: 'default', permissions: { research: true, visuals: 'all', skills: true, memory: true }, notice: null, option: null, enabled: true,
+    id: 'default', name: 'Default', tagline: 'Your everyday all-rounder', description: 'A bit of everything: conversation, ideas, writing and quick questions. For hard ones, a specialist below knows more.',
+    icon: 'robot', outfit: 'default', permissions: { research: true, visuals: 'all', skills: true, memory: true }, notice: null, option: null, enabled: true, shelf: null,
   },
   scientist: {
     id: 'scientist', name: 'Scientist', tagline: 'Explained on the whiteboard', description: 'NEXUS in his lab: explains everything on a whiteboard, with real references. Say “deep dive” and he flies there.',
-    icon: 'flask', outfit: 'scientist', permissions: { research: true, visuals: 'all', skills: false, memory: true }, notice: null, option: 'level', enabled: true,
+    icon: 'flask', outfit: 'scientist', permissions: { research: true, visuals: 'all', skills: false, memory: true }, notice: null, option: 'level', enabled: true, shelf: 'Wikipedia and research papers (Europe PMC)',
   },
   education: {
     id: 'education', name: 'Educational', tagline: 'Learn, step by step', description: 'Explains concepts at your level, works through exercises and builds revision material.',
-    icon: 'book', outfit: 'education', permissions: { research: true, visuals: 'all', skills: false, memory: true }, notice: null, option: 'level', enabled: true,
+    icon: 'book', outfit: 'education', permissions: { research: true, visuals: 'all', skills: false, memory: true }, notice: null, option: 'level', enabled: true, shelf: 'Wikipedia in simple English',
   },
   medical: {
     id: 'medical', name: 'Medical', tagline: 'Health information', description: 'Medical terms, reports, common conditions and questions for your doctor. Never a diagnosis.',
     icon: 'medical', outfit: 'medical', permissions: { research: true, visuals: 'diagrams', skills: false, memory: false },
-    notice: 'General health information, not medical advice or a diagnosis. NEXUS is not a doctor — talk to a qualified healthcare professional about your situation.', option: null, enabled: true,
+    notice: 'General health information, not medical advice or a diagnosis. NEXUS is not a doctor — talk to a qualified healthcare professional about your situation.', option: null, enabled: true, shelf: 'MedlinePlus, the US National Library of Medicine',
   },
   legal: {
     id: 'legal', name: 'Legal', tagline: 'Legal information', description: 'Legal terms, documents, procedures and legal systems explained. Not legal advice.',
     icon: 'scales', outfit: 'legal', permissions: { research: true, visuals: 'diagrams', skills: false, memory: false },
-    notice: 'General legal information, not legal advice. NEXUS is not a lawyer; laws differ by jurisdiction and change — consult a qualified lawyer before acting.', option: 'jurisdiction', enabled: true,
+    notice: 'General legal information, not legal advice. NEXUS is not a lawyer; laws differ by jurisdiction and change — consult a qualified lawyer before acting.', option: 'jurisdiction', enabled: true, shelf: 'official law pages, through web search',
   },
   it: {
     id: 'it', name: 'IT', tagline: 'Engineering & code', description: 'Programming, debugging, architecture, APIs, databases, performance and defensive security.',
-    icon: 'code', outfit: 'it', permissions: { research: true, visuals: 'diagrams', skills: false, memory: true }, notice: null, option: 'language', enabled: true,
+    icon: 'code', outfit: 'it', permissions: { research: true, visuals: 'diagrams', skills: false, memory: true }, notice: null, option: 'language', enabled: true, shelf: 'Stack Overflow',
   },
 };
 

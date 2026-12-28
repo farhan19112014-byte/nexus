@@ -322,6 +322,10 @@ export const ChatRequestSchema = z.object({
   /** check time-sensitive facts (current officeholders, dates, prices…) with live research even when research is off */
   verifyCurrent: z.boolean().default(true),
   modeOptions: ModeOptionsSchema.optional(),
+  /** passages of the active mode's own notebook that fit the question (kept in the browser; absent when there are none) */
+  notebook: z.array(z.object({ title: z.string().max(80), text: z.string().max(900) }).strict()).max(4).optional(),
+  /** false: the user turned off this mode's own lookup */
+  lookUp: z.boolean().optional(),
   /** the browser's id of the saved conversation this turn belongs to (the server stores nothing; validated only) */
   conversationId: z.string().max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),
 }).strict().refine((r) => Array.isArray(r.messages) && r.messages.reduce((n, m) => n + m.content.length, 0) <= LIMITS.totalChars, 'conversation too large')

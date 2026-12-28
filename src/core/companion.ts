@@ -38,6 +38,7 @@ import { sanitizeUserText } from '../security/validation';
 import { SkillSandbox } from '../skills/sandbox';
 import type { ChatStore } from './chats';
 import { applyTheme, settledTheme } from '../theme';
+import type { Notebooks } from '../modes/notebooks';
 import { applyPalette, settledPalette } from '../theme/studio';
 import { describeDue, parseReminder, type Reminder, type ReminderStore } from './reminders';
 import type { ChatContextInput, ResponseMeta } from '../../shared/schema';
@@ -75,6 +76,7 @@ export interface CompanionDeps {
   tts?: SpeechOut; stt?: SpeechIn; persistent: boolean; restAfterMs?: number; silentMsPerChar?: number;
   chats?: ChatStore; reminders?: ReminderStore;
   /** learned knowledge relevant to a message (learning engine; empty when disabled) */
+  notebooks?: Pick<Notebooks, 'find' | 'book'>;
   knowledgeFor?: (text: string) => { claim: string; status: 'verified' | 'pending' | 'conflicting' | 'outdated'; sources: string[] }[];
   /** told after every finished or failed exchange (the learning engine records real experiences from it) */
   onExchange?: (x: { msgId: string; user: string; reply: string; uncertainty?: string | null; failed?: string | null; previousReply?: string | null }) => void;
@@ -664,6 +666,7 @@ export class Companion {
     const prevReply = [...this.snap.messages].reverse().find((m) => m.role === 'assistant' && m.id !== asst.id && m.status === 'complete')?.text ?? null;
     let knowledge: NonNullable<ReturnType<NonNullable<CompanionDeps['knowledgeFor']>>> = [];
     try { knowledge = this.d.knowledgeFor?.(text) ?? []; } catch { knowledge = []; }
+    const own = this.d.notebooks?.find(mode.id, text) ?? [];   // this mode's own notebook
     let vision: VisionChatContext | null = null;
     try { vision = this.visionFor?.() ?? null; } catch { vision = null; }
     // an attached image (upload / paste) takes the place of a camera frame for this one message
@@ -680,10 +683,10 @@ export class Companion {
       const result = await call({
         messages: buildContext(this.snap.messages.filter((m) => m.id !== asst.id), s.historyLimit, undefined, mode.id),
         skills: this.d.registry.catalog(), expressions: this.expressions.ids().filter((x) => x !== '__preview'),
-        memory: this.d.memory.contextLines(text), preferences: this.prefs(),
+        memory: this.d.memory.contextLines(text, mode.id), preferences: this.prefs(),
         profile: { responseStyle: s.responseStyle, language: s.language, robotName: s.robotName, personality: s.personality, visuals: s.visuals }, lastSkillId: this.runner.lastSkillId,
         research, stream: s.streaming, ...(context ? { context } : {}),
-        mode: mode.id, verifyCurrent: s.verifyCurrent, ...(this.modeOptions() ? { modeOptions: this.modeOptions() } : {}), ...(this.d.chats ? { conversationId: this.d.chats.currentId } : {}),
+        mode: mode.id, verifyCurrent: s.verifyCurrent, ...(own.length ? { notebook: own } : {}), ...(mode.id !== 'default' && this.d.notebooks?.book(mode.id).lookUp === false ? { lookUp: false } : {}), ...(this.modeOptions() ? { modeOptions: this.modeOptions() } : {}), ...(this.d.chats ? { conversationId: this.d.chats.currentId } : {}),
       }, ctl.signal, {
         onStatus: (st) => { if (token === this.token) this.patch(asst.id, { stage: st }); },
         onSources: (src) => { if (token === this.token) this.patch(asst.id, { sources: src }); },
@@ -864,12 +867,12 @@ export class Companion {
     for (const c of md.permissions.memory ? resp.memoryCandidates : []) {
       if (!M.settings.memoryEnabled) { notes.push('Memory is off — nothing was saved.'); break; }
       if (c.explicit && explicitAsk) {
-        const r = await M.remember(c, 'explicit_request');
+        const r = await M.remember(c, 'explicit_request', md.id);
         this.diagnostics.log({ type: 'memory', code: r.status });
         changes.push({ scope: 'memory', text: r.status === 'saved' ? `Saved memory: "${r.item!.text}"${r.superseded?.length ? ` (replaced "${r.superseded[0].text}")` : ''}` : r.message });
         if (r.status === 'saved') void this.verifiedSuccess('Memory saved and verified.');
       } else {
-        const sug = M.suggest(c);
+        const sug = M.suggest(c, md.id);
         if (sug) { changes.push({ scope: 'memory', text: `Suggested memory awaiting your OK: "${sug.text}" (nothing saved yet)` }); this.notifications.push('memory', 'NEXUS suggested something to remember — review it below the reply.', { react: true }); }
       }
     }
