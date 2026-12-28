@@ -17,11 +17,8 @@ import { applyCssTokens } from '../character/tokens';
 import { ThemeToggle } from './ThemeToggle';
 import { FormToggle } from './FormToggle';
 import { StudioLink } from './StudioLink';
-import { SpaceField } from '../space/SpaceField';
 import { VisualPanel } from '../visual/VisualPanel';
-import type { Mood } from '../space/techScene';
 /** the robot's state, as the space environment feels it */
-const spaceMood = (s: string, listening: boolean): Mood => (listening || s === 'listening' ? 'listening' : s === 'processing' ? 'thinking' : s === 'speaking' || s === 'responding' ? 'speaking' : s === 'error' ? 'error' : 'idle');
 import { SystemPanel } from '../space/SystemPanel';
 import { RenameDialog, RENAME_EVENT, openRenameDialog } from './RenameDialog';
 import { SetupWizard } from './SetupWizard';
@@ -149,7 +146,7 @@ export default function App() {
       <main className={`layout ${side && !drawerMode ? '' : 'no-side'}${robotMode ? ' robot-layout' : ''}${snap.visual && !(lab && robotMode) ? ' has-visual' : ''}`}>
         {robotMode
           ? <>
-              {!s.highContrast && !lab && <SpaceField focus="right" className="robot-space" reducedMotion={s.reducedMotion} mood={spaceMood(snap.state, snap.listening)} />}
+              {!s.highContrast && !lab && <div className="robot-space" data-testid="scenery" aria-hidden />}
               <ErrorBoundary area="robot view"><RobotView onOpenConversation={() => openTab('conversation')} /></ErrorBoundary>
               {!lab && <ErrorBoundary area="visual" compact><VisualPanel /></ErrorBoundary>}
               {!s.highContrast && <SystemPanel />}

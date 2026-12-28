@@ -353,7 +353,8 @@ export class Companion {
     this.expressions.setBaseline(s.defaultExpression);
     // the first time after loading: a theme or palette choice whose save was cut short by a page change wins (and is saved)
     const first = !this.appearanceSettled; this.appearanceSettled = true;
-    applyTheme(first ? settledTheme(s.theme, (t) => this.d.memory.updateSettings({ theme: t })) : s.theme);
+    const theme = first ? settledTheme(s.theme, (t) => this.d.memory.updateSettings({ theme: t })) : s.theme;
+    applyTheme(s.highContrast ? 'dark' : theme);   // high contrast is a dark look; the saved choice stays as it is
     applyPalette(first ? settledPalette(s.palette, (p) => this.d.memory.updateSettings({ palette: p })) : s.palette, { animate: true });
     this.expressions.allowPlayful = s.playfulReactions && !s.quietMode;
     this.tts.rate = s.speechRate; this.tts.volume = s.speechVolume; this.tts.voiceURI = s.voiceURI; this.tts.character = s.voiceCharacter; if (this.voiceOut) this.voiceOut.allowFallback = s.voiceFallback; this.voiceOut?.configure(!!this.snap.caps?.speech?.tts.configured, s.voiceEngine); this.voiceIn?.configure(!!this.snap.caps?.speech?.stt.configured, s.voiceEngine);

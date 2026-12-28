@@ -7,7 +7,7 @@
 
 /* ---- robot page: robot + conversation on the left/centre, the environment on the right ---- */
 .robot-layout { isolation: isolate; overflow: hidden; }
-.robot-layout > .robot-space { z-index: 0; }
+.robot-layout > .robot-space { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
 .robot-layout > div > .robot-view { position: relative; z-index: 1; }
 .app:not(.hc) .robot-view .stage-box { isolation: isolate; }
 /* the stage is transparent here: the space layer is the backdrop */
@@ -36,8 +36,6 @@
     radial-gradient(ellipse 34% 50% at 30% 44%, #FFFFFF, transparent 72%),
     linear-gradient(180deg, rgb(var(--k-e4edf9)), rgb(var(--k-f4f8ff))); }
 }
-@media (max-width: 1099px) { .robot-layout > .robot-space { opacity: .7; } }
-@media (max-width: 760px) { .robot-layout > .robot-space { opacity: .55; } }
 
 /* ---- system status panel (truthful status, the NEXUS chain, interface sounds) ---- */
 .system-panel { position: absolute; right: 24px; bottom: 24px; z-index: 2; width: 300px; border-radius: 14px; font-size: .8rem; color: var(--c-text);

@@ -25,3 +25,4 @@ data/
 voice-preview.mp3
 tools/art3d/out/
 tools/scientist/out/
+__pycache__/

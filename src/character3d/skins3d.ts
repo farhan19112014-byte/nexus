@@ -4,7 +4,7 @@
  * light = the light-theme NEXUS (white shell, bright blue limbs, deep blue glass with glowing cyan eyes and pink cheeks).
  */
 import { COLORS, DARK_SKIN, LIGHT_SKIN } from '../character/tokens';
-import { themeSkin } from '../theme/robotSkin';
+import { robotColour, themeSkin } from '../theme/robotSkin';
 import type { Palette } from '../theme/palette';
 
 interface Skin3D { materials: Record<string, { color: string; emissive?: string }>; /** emissive multipliers per material (light screens need stronger LEDs) */ glow: Record<string, number>; core: string; indicator: string; brow: string; floor: string; exposure: number }
@@ -57,4 +57,13 @@ export function skin3d(skin: 'dark' | 'light', p: Palette | null, obsidian = fal
   const key = `${skin}|${p.a}|${p.b}`;
   let v = cache.get(key); if (!v) { v = { ...themeSkin(SKIN_3D[skin], p), glow: SKIN_3D[skin].glow, exposure: SKIN_3D[skin].exposure }; cache.set(key, v); }
   return v;
+}
+
+export interface Light3D { color: string; power: number; ground?: string }
+/** The light he stands in. Light mode is a sunny day: a warm sun from the upper left, blue sky around him, light coming back from the snow.
+ *  Dark mode is night: a cool moon and the green of the northern lights along one edge. Indoors, and on the armour, that edge stays blue. */
+export function timeOfDay(skin: 'dark' | 'light', obsidian: boolean, indoors: boolean, p: Parameters<typeof skin3d>[1]): Record<string, Light3D> {
+  if (skin === 'light') return { Light_Key: { color: '#fff1d8', power: 3.3 }, Light_Rim: { color: '#8fcbff', power: 2 }, Light_Rim2: { color: '#ffe2ad', power: 2.4 }, Light_Sky: { color: '#cfe6ff', power: .6, ground: '#dfeaf8' } };
+  const aurora = !obsidian && !indoors;
+  return { Light_Key: { color: indoors ? '#ffe9cf' : aurora ? '#d5e4ff' : '#ffffff', power: 2.1 }, Light_Rim: { color: robotColour('#2a9dff', p), power: 3.2 }, Light_Rim2: { color: robotColour(aurora ? '#2ff0b0' : '#00c8ff', p), power: aurora ? 3 : 2.2 }, Light_Sky: { color: '#bfd8ff', power: .45, ground: '#0a1f44' } };
 }
