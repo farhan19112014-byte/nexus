@@ -11,6 +11,7 @@ import { COLORS } from '../character/tokens';
 import { useResolvedTheme } from '../themeHook';
 import { withBase } from '../webDemo';
 import { applyChannels, RIG_NODES, type Glow, type Rig, type Rest } from './rig3d';
+import { robotColour } from '../theme/robotSkin';
 import { skin3d } from './skins3d';
 import { applyBody, applyThumb, type ThumbNode, type ThumbRest } from './body/apply';
 import { attention } from './attention';
@@ -319,6 +320,8 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
   }, [props.orbit]);  
 
   const obsidian = !!props.obsidian;
+  /** at night the snow takes the hue of the Colour Studio theme, like the sky above it */
+  const snowTone = () => { const m = (ctx.current?.scene.getObjectByName('Winter_Ground') as import('three').Mesh | undefined)?.material as import('three').MeshStandardMaterial | undefined; if (m && skinRef.current === 'dark') m.color.set(robotColour('#182c4c', palRef.current)); };
   // colours for the theme (classic dark NEXUS / white and light-blue NEXUS)
   useEffect(() => {
     const id = setInterval(() => {
@@ -326,7 +329,7 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
       const k = skin3d(skin, pal, obsidian);
       for (const [name, col] of Object.entries(k.materials)) { const m = c.mats[name]; if (!m) continue; m.color.set(col.color); if (col.emissive) m.emissive.set(col.emissive); }
       for (const s of ['L', 'R']) c.mats[`NX_Lid_${s}`]?.color.set(k.materials.NX_Screen.color);
-      c.renderer.toneMappingExposure = k.exposure;
+      c.renderer.toneMappingExposure = k.exposure; snowTone();
       // the face and light strips are screens — keep their colour instead of letting tone mapping wash it out
       for (const n of ['NX_Eye', 'NX_Pupil', 'NX_Mouth', 'NX_Brow', 'NX_Trim', 'NX_Core', 'NX_LED_Blue', 'NX_Spark', 'NX_Forehead', 'NX_Cheek']) { const m = c.mats[n]; if (!m) continue; m.roughness = 1; if (m.toneMapped) { m.toneMapped = false; m.needsUpdate = true; } }   // matte: no white glare on the LEDs
       c.dirty = true; if (pending.current.v) { glowTo(applyChannels(c.rig, c.rest, pending.current.v)); clipLids(); }
@@ -381,7 +384,7 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
       const c = ctx.current; if (!c) return; clearInterval(id);
       void import('../winter/winter3d').then(({ dressForWinter }) => {
         if (off || ctx.current !== c) return;
-        winterLook.current = dressForWinter(c.THREE, c.scene, (n) => c.scene.getObjectByName(n), skin === 'light', snowman); winterLook.current.scarf(plain);
+        winterLook.current = dressForWinter(c.THREE, c.scene, (n) => c.scene.getObjectByName(n), skin === 'light', snowman); snowTone(); winterLook.current.scarf(plain);
         if (el) { el.dataset.winter = '1'; if (snowman) el.dataset.snowman = '1'; }
         if (pending.current.v) { applyChannels(c.rig, c.rest, pending.current.v); clipLids(); } winterLook.current.step(0, null); request();
       }).catch(() => undefined);   // no hat then; nothing else depends on it
