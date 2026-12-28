@@ -20,12 +20,15 @@ import type { LiveVision } from '../vision/liveVision';
 const VisionPanel = lazy(() => import('../vision/VisionPanel'));
 import { engine } from '../core/runtime';
 import { staging } from '../character3d/staging';
+import { lesson } from '../teach/gate';
 import { isDeepDive, subjectOf } from '../../shared/scientist';
 // scientist mode: the lab, the ship and the whiteboard download when the mode is first used
 /** the snowman on the type box: only in winter, so it is its own small download */
 const Snowballs = lazy(() => import('../winter/Snowballs').then((m) => ({ default: m.Snowballs })));
 const room = () => import('../scientist/Room');
 const Behind = lazy(() => room().then((m) => ({ default: m.Behind }))), Front = lazy(() => room().then((m) => ({ default: m.Front }))), Board = lazy(() => room().then((m) => ({ default: function Board(p: { m: Parameters<typeof m.Whiteboard>[0]['m']; asked?: string }) { return m.Whiteboard({ ...p, at: m.useJourney() }); } })));
+
+const LessonBoard = lazy(() => room().then((m) => ({ default: m.LessonBoard }))); const Offer = lazy(() => import('../teach/Offer'));
 
 /** long enough to need the room beside the robot: about eight lines, or code or a table */
 export const isLong = (t: string) => t.length > 520 || t.split('\n').length > 9 || /```|^\s*\|.+\|/m.test(t);
@@ -65,25 +68,27 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   useEffect(() => { if (big) { setAside(true); return; } const t = setTimeout(() => setAside(false), 900); return () => clearTimeout(t); }, [big]);   // no step back between two messages
   const [flying, setFlying] = useState(false); const onShip = useCallback((_aboard: boolean, f: boolean) => setFlying(f), []);
   const lab = companion.mode.id === 'scientist' && !s.highContrast;
+  const teaching = useSyncExternalStore(lesson.subscribe, lesson.phase); const wasLab = useRef(lab); useEffect(() => { if (wasLab.current && !lab && !s.highContrast) lesson.leave(); wasLab.current = lab; }, [lab, s.highContrast]);
   const snow = isWinter(s.winter) && !s.highContrast && !lab;
   // "deep dive in …": into the spaceship and off to that place ("deep dive" alone: the subject before it)
-  const heard = useRef(lastUser?.id);
+  const heard = useRef(lastUser?.id), opened = useRef(Date.now());   // only what is said now: a chat that is loaded again does not fly off by itself
   useEffect(() => {
-    if (!lastUser || heard.current === lastUser.id) return; heard.current = lastUser.id; if (!lab || !isDeepDive(lastUser.text)) return;
+    if (!lastUser || heard.current === lastUser.id) return; heard.current = lastUser.id; if (lastUser.at < opened.current || !lab || !isDeepDive(lastUser.text)) return;
     const said = companion.getSnapshot().messages.filter((m) => m.role === 'user').map((m) => m.text).reverse(); let topic: string | null = null; for (const t of said.slice(0, 5)) { topic = subjectOf(t); if (topic) break; }
     if (!s.reducedMotion) companion.holdSpeech(true);   // he speaks when he is there
     void room().then((r) => { r.journey.dive(topic ?? 'space', s.reducedMotion); if (r.journey.get().phase === 'here') companion.holdSpeech(false); }, () => companion.holdSpeech(false));
   }, [lastUser?.id, lab]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!lab) void import('../scientist/journey').then((j) => j.journey.home(true)); }, [lab]);
   // the board shows the answers; files being made, failed answers and safety notices keep their own card
-  const onBoard = lab && (!showAsst || (!showsCard(showAsst.creation) && !showAsst.error && !showAsst.safety && showAsst.status !== 'cancelled'));
+  const onBoard = lab && (!!teaching || !showAsst || (!showsCard(showAsst.creation) && !showAsst.error && !showAsst.safety && showAsst.status !== 'cancelled'));
   const talk = useRef<HTMLDivElement>(null); const visual = !!snap.visual;
   useEffect(() => {
     const el = view.current, box = talk.current; if (!el || !box || typeof ResizeObserver !== 'function') return;
     const measure = () => {
       const wide = matchMedia('(min-width: 900px)').matches;
       if (lab) {   // behind his table: the legs are below its edge
-        const h = el.clientHeight; if (wide) staging.set({ x: 0.225, top: 0.2 * h, bottom: -0.045 * h }); else { const b = h * 0.36; staging.set({ x: 0.5, top: 0.1 * b, bottom: h - 1.12 * b }); } return;
+        const h = el.clientHeight; if (wide) { const low = teaching === 2 ? 0.05 * h : 0; staging.set({ x: 0.225, top: 0.2 * h + low, bottom: -0.045 * h - low }); }   // the pupil sits down
+        else { const b = h * 0.36; staging.set({ x: 0.5, top: 0.1 * b, bottom: h - 1.12 * b }); } return;
       }
       const side = aside && wide;
       const panel = visual && !wide ? document.querySelector('.robot-layout .visual-panel') : null; const at = el.getBoundingClientRect();
@@ -92,7 +97,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
     };
     const ro = new ResizeObserver(measure); ro.observe(el); ro.observe(box); const p = document.querySelector('.robot-layout .visual-panel'); if (p) ro.observe(p); measure();
     return () => ro.disconnect();
-  }, [aside, visual, visionOn, lab]);
+  }, [aside, visual, visionOn, lab, teaching]);
   const submit = () => { const t = text.trim(); if (!t && !snap.attachment) return; setText(''); setSent((n) => n + 1); void companion.send(t); };
   const writing = !!text.trim() || !!snap.attachment;   // the microphone makes way for Send
   const micUnavailable = !companion.stt.supported || snap.mic === 'unsupported';
@@ -108,7 +113,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
       {snow && <Snow />}
       <Stage compact />
       {snow && <Snow near />}
-      {lab && <Suspense fallback={null}><Front />{onBoard && <Board m={showAsst?.role === 'assistant' ? showAsst : null} asked={showAsst?.role === 'assistant' ? snap.messages.find((x) => x.id === showAsst.replyTo)?.text : undefined} />}</Suspense>}
+      {lab && <Suspense fallback={null}><Front />{!!teaching && <LessonBoard />}{onBoard && !teaching && <Board m={showAsst?.role === 'assistant' ? showAsst : null} asked={showAsst?.role === 'assistant' ? snap.messages.find((x) => x.id === showAsst.replyTo)?.text : undefined} />}</Suspense>}
       {lv && <Suspense fallback={null}><VisionPanel vision={lv} toggle={vToggle} /></Suspense>}
       <div className="talk" ref={talk}>
       <p className="maker-plate" data-testid="maker-plate"><span aria-hidden>◆</span> Made by Farhan</p>
@@ -117,14 +122,16 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
         {snap.listening && <VoiceScope source="mic" label="Your voice" />}
         {!snap.listening && snap.speaking && <VoiceScope source="voice" label={`${s.robotName} is speaking`} />}
         {snap.listening && <p className="cap-interim" role="status"><Icon name="mic" /> {snap.interim || 'Listening…'}</p>}
-        {!snap.listening && lastUser && !onBoard && <p className="cap-user"><span className="sr-only">You said: </span>{lastUser.text}</p>}
-        {showAsst && !onBoard && <div className="cap-reply"><Message m={showAsst} lastAssistant={!snap.busy} /></div>}
+        {!snap.listening && lastUser && !onBoard && !teaching && <p className="cap-user"><span className="sr-only">You said: </span>{lastUser.text}</p>}
+        {showAsst && !onBoard && !teaching && <div className="cap-reply"><Message m={showAsst} lastAssistant={!snap.busy} /></div>}
         {!snap.messages.length && !snap.listening && !onBoard && <p className="cap-hint">{micUnavailable ? `Type to talk to ${s.robotName}.` : `Press the microphone and talk to ${s.robotName} — or type.`}</p>}
       </div>
+      {!teaching && !snap.listening && <Suspense fallback={null}><Offer quiet={!!lastUser} lab={lab} /></Suspense>}
+      {!!teaching && !lab && <Suspense fallback={null}><div className="lesson-plain"><LessonBoard /></div></Suspense>}
       <form className="type-bar" data-sent={sent} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <AttachImage />
         <label className="sr-only" htmlFor="composer">Message</label>
-        <input id="composer" ref={input} value={text} maxLength={4000} autoComplete="off" placeholder={`Message ${s.robotName}`}
+        <input id="composer" ref={input} value={text} maxLength={4000} autoComplete="off" placeholder={teaching === 2 ? `Explain it to ${s.robotName}` : `Message ${s.robotName}`}
           onChange={(e) => { setText(e.target.value); companion.noteTyping(e.target.value.length > 0, e.target.value); }} onBlur={() => companion.noteTyping(false)} {...imageInputHandlers(() => undefined)}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); e.currentTarget.blur(); } }} />
         <div className="dock" role="toolbar" aria-label="Voice controls">

@@ -10,6 +10,8 @@
  *   GET  /api/speech/voices   ElevenLabs voices on the account (loopback only)
  * Logs contain method, path, status and duration only — never message content or secrets.
  */
+import { ListenRequestSchema } from '../shared/teach';
+import { listen } from './teach';
 import { cloneUrlAllowed, listElevenVoices, SpeechError, sttStatus, synthesize, synthesizeElevenTimed, transcribe, ttsStatus, type Alignment, type CloneTiming } from './speech';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { existsSync, readFileSync } from 'node:fs';
@@ -377,6 +379,7 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   app.post('/api/holo/design', limit, aiTask(HoloDesignRequestSchema, (b, signal) => designModel(taskProvider, b.prompt, signal)));
   app.post('/api/holo/edit', limit, aiTask(HoloEditRequestSchema, (b, signal) => editModel(taskProvider, b, signal)));
   // learning engine (research, reflection, workflow skills) — same allowance, same refund rules
+  app.post('/api/teach/listen', limit, aiTask(ListenRequestSchema, (b, signal) => listen(taskProvider, b, signal), 25_000)) /* the student teaches, NEXUS listens */;
   app.post('/api/learn/research', limit, aiTask(ResearchRequestSchema, (b, signal) => researchTask(taskProvider, research, b.question, signal)));
   app.post('/api/learn/reflect', limit, aiTask(ReflectRequestSchema, (b, signal) => reflect(taskProvider, b, signal)));
   app.post('/api/learn/skill/draft', limit, aiTask(SkillDraftRequestSchema, (b, signal) => draftSkill(taskProvider, b, signal)));

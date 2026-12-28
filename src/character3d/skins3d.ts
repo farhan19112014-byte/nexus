@@ -1,6 +1,6 @@
 /**
  * Colours of the 3D NEXUS per theme, by material name (NX_* in public/models/nexus.glb).
- * dark  = the classic NEXUS (same palette as the 2D robot: graphite shell, cyan face, electric-blue lights)
+ * dark  = the night NEXUS (deep sapphire shell on black limbs, cyan face, electric-blue lights, warm cheeks)
  * light = the light-theme NEXUS (white shell, bright blue limbs, deep blue glass with glowing cyan eyes and pink cheeks).
  */
 import { COLORS, DARK_SKIN, LIGHT_SKIN } from '../character/tokens';
@@ -12,11 +12,11 @@ interface Skin3D { materials: Record<string, { color: string; emissive?: string 
 export const SKIN_3D: Record<'dark' | 'light', Skin3D> = {
   dark: {
     materials: {
-      NX_Shell: { color: COLORS.graphiteLight }, NX_Limb: { color: COLORS.graphite }, NX_Joint: { color: DARK_SKIN.cylDarkShade }, NX_Bezel: { color: DARK_SKIN.socket },
-      NX_Screen: { color: '#07101f' }, NX_ChestPanel: { color: COLORS.deepBlack }, NX_Boot: { color: '#232c3d' }, NX_Lid: { color: '#081120' },
+      NX_Shell: { color: '#10306c' }, NX_Limb: { color: '#111a30' }, NX_Joint: { color: DARK_SKIN.cylDarkShade }, NX_Bezel: { color: '#0b1226' },
+      NX_Screen: { color: '#050b1a' }, NX_ChestPanel: { color: COLORS.deepBlack }, NX_Boot: { color: '#10306c' }, NX_Lid: { color: '#081120' },
       // face LEDs: a near-black base + cyan emission, drawn without tone mapping, so the screen glows clean cyan (never washed to white)
       NX_Eye: { color: '#03161d', emissive: '#38D9FF' }, NX_Mouth: { color: '#03161d', emissive: '#38D9FF' }, NX_Brow: { color: '#06141c', emissive: COLORS.paleBlue },
-      NX_Pupil: { color: COLORS.primaryBlue, emissive: '#0a2a80' }, NX_Cheek: { color: COLORS.paleBlue, emissive: COLORS.paleBlue },
+      NX_Pupil: { color: COLORS.primaryBlue, emissive: '#0a2a80' }, NX_Cheek: { color: '#ff2f86', emissive: '#ff2f86' },
       NX_LED_Blue: { color: COLORS.electricBlue, emissive: COLORS.electricBlue }, NX_Trim: { color: COLORS.electricBlue, emissive: COLORS.electricBlue }, NX_Accent: { color: COLORS.primaryBlue, emissive: COLORS.primaryBlue },
       NX_Antenna: { color: COLORS.cyan, emissive: COLORS.cyan },
     },

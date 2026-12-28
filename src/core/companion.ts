@@ -569,8 +569,8 @@ export class Companion {
   suggestDraft(text: string) { this.set({ draft: text }); }
 
   /** A short on-device line (not AI-generated) added to the conversation and spoken if voice is on. */
-  announce(text: string, o: { speak?: boolean } = {}) {
-    this.push({ role: 'assistant', text, status: 'complete', meta: ON_DEVICE_META, notes: ['Written by NEXUS on this device (not an AI reply).'] });
+  announce(text: string, o: { speak?: boolean; /** what stands under it instead */ note?: string } = {}) {
+    this.push({ role: 'assistant', text, status: 'complete', meta: ON_DEVICE_META, notes: [o.note ?? 'Written by NEXUS on this device (not an AI reply).'] });
     if ((o.speak ?? true) && this.settings.voiceOutput && this.tts.supported && !this.snap.busy) this.tts.enqueue(text, 'warm');
   }
 

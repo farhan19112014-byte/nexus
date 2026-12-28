@@ -15,6 +15,7 @@ import './visual/visual.css';
 import './studios/studios.css';
 import './create/create.css';
 import './components/chat.css';
+import './space/night.css';
 import { routeFor, useLocation } from './router';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { initTheme } from './theme';

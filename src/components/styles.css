@@ -297,3 +297,5 @@ button .icon { margin-right: 2px; } button.icon-btn .icon, .skill .row button .i
 .attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .attach-err { color: var(--danger, #e5484d); align-self: center; }
 .type-bar { flex-wrap: wrap; }
+/* Teach NEXUS: the way in, and what he brings up by himself */
+.t-start { margin: 0 0 8px; text-align: center; } .t-offer { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; } .robot-view.sci .captions:has(+ .t-offer) .link { display: none; }

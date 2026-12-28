@@ -27,6 +27,7 @@ import { RenameDialog, RENAME_EVENT, openRenameDialog } from './RenameDialog';
 import { SetupWizard } from './SetupWizard';
 import { Link, PATHS, navigate, useTitle } from '../router';
 import { isChatBuildRequest } from '../holobuild/intent';
+import { lesson } from '../teach/gate';
 import { interceptCreation } from '../create/chatBridge';
 import { modeAsked, obsidianAsked, wantsLab } from '../../shared/scientist';
 import { Logo } from '../site/Site';
@@ -85,6 +86,7 @@ export default function App() {
         companion.announce(!stone ? 'The armour is off.' : companion.mode.id === 'scientist' ? 'My obsidian armour is ready. You will see it when I am out of the lab: say "normal mode".' : 'Obsidian armour on.'); return true;
       }
       if (companion.mode.id === 'scientist' && wantsLab(t)) { companion.localTurn(t); void import('../scientist/journey').then((j) => j.journey.home(memory.settings.reducedMotion)); companion.announce('Back in the lab. What shall we look at next?'); return true; }
+      if (lesson.take(t)) return true;   // "teach nexus", and everything said while he is the pupil
       if (interceptCreation(t)) return true;   // presentations, documents, spreadsheets, designs and video plans are made right here
       if (!isChatBuildRequest(t)) return false;
       companion.announce('Opening HOLOBUILD to build that…', { speak: false });

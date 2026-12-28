@@ -2,3 +2,4 @@
 export { Behind, Front, useJourney } from './Scene';
 export { Whiteboard } from './Whiteboard';
 export { journey } from './journey';
+export { LessonBoard, offer, session as lessonSession, startFix, startLesson } from '../teach/Lesson';
