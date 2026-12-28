@@ -15,6 +15,7 @@ import { nothingToPicture } from '../../shared/visual';
 import { checkCitations } from '../../shared/citations';
 import { citedIn, pagesOf, parseBoard, wobble, type Block, type Word } from './board';
 import { journey, type Journey } from './journey';
+import { lesson } from '../teach/gate';
 
 const TICK = 70;
 const W = memo(function W({ w, on, refs }: { w: Word; on: boolean; refs: Map<number, number> }) {
@@ -26,7 +27,7 @@ const W = memo(function W({ w, on, refs }: { w: Word; on: boolean; refs: Map<num
   })}</span>;
 });
 const TAG = { title: 'h2', head: 'h3', p: 'p', li: 'p', step: 'p', formula: 'p', key: 'p' } as const;
-function Line({ b, pen, refs }: { b: Block; pen: number; refs: Map<number, number> }) {
+export function Line({ b, pen, refs }: { b: Block; pen: number; refs: Map<number, number> }) {
   const Tag = TAG[b.k]; const on = pen > b.from;
   return <Tag className={`cl cl-${b.k}${on ? ' on' : ''}${pen >= b.to ? ' done' : ''}`}>{b.k === 'step' && <span className="c-num" aria-hidden>{b.num}</span>}{b.k === 'li' && <span className="c-dash" aria-hidden />}<span className="c-words">{b.words.map((w, i) => <Fragment key={w.at}>{i > 0 && ' '}<W w={w} on={w.at < pen} refs={refs} /></Fragment>)}</span></Tag>;
 }
@@ -53,6 +54,7 @@ function Drawing({ diagram }: { diagram: Parameters<typeof DiagramView>[0]['diag
 function Welcome({ dive }: { dive: () => void }) {
   return <div className="c-welcome"><h2 className="cl cl-title on done"><span className="c-words">Welcome to my lab!</span></h2><p className="cl cl-p"><span className="c-words">Ask me anything. I’ll write it on this board.</span></p>
     <p className="cl cl-li"><span className="c-dash" aria-hidden /><button type="button" onClick={() => void companion.send('How do black holes form?')}>How do black holes form?</button></p><p className="cl cl-li"><span className="c-dash" aria-hidden /><button type="button" onClick={() => void companion.send('How does photosynthesis work?')}>How does photosynthesis work?</button></p>
+    <p className="cl cl-li"><span className="c-dash" aria-hidden /><button type="button" onClick={() => lesson.start()}>Life Processes, Class 10: I explain, then you teach me</button></p>
     <p className="cl cl-key"><span className="c-words">Say <button type="button" onClick={dive}>“deep dive in volcanoes”</button> and we fly there.</span></p></div>;
 }
 
