@@ -5,7 +5,7 @@ import { MemoryStore, ownerOf } from '../../memory/store';
 import { betterMode } from '../../../shared/modeHint';
 import { MODE_IDS, MODES } from '../../../shared/modes';
 import { ChatRequestSchema, type Source } from '../../../shared/schema';
-import { makeShelves, readMedline, Shelf } from '../../../server/research/shelves';
+import { keywords, makeShelves, readMedline, Shelf } from '../../../server/research/shelves';
 import { BrainService, subjectFor } from '../../../server/brainService';
 import { readConfig } from '../../../server/config';
 import { buildSystemPrompt } from '../../../server/prompts/system';
@@ -48,6 +48,12 @@ describe('[A205] every specialist has its own notebook, memories and places', ()
 });
 
 describe('[A205] the shelves', () => {
+  it('[A207] the places get keywords, not whole sentences', async () => {
+    const med: [string, string][] = [['What does a haemoglobin test show', 'haemoglobin test'], ['What happens in the body during a fever', 'fever'], ['What should I ask my doctor about high blood pressure', 'high blood pressure'], ['fractions with a pizza', 'fractions pizza']]; for (const [q, k] of med) expect(keywords(q).join(' ')).toBe(k);
+    const it: [string, string][] = [['Compare a Python list and a tuple in a small table, with a short code example', 'Python list tuple'], ['SQL or NoSQL: how do I choose?', 'SQL NoSQL'], ['How do I keep an API key safe?', 'API key safe'], ['TypeError: Cannot read properties of undefined (reading map) in React', 'undefined map React']]; for (const [q, k] of it) expect(keywords(q, true).join(' ')).toBe(k);
+    const f = vi.fn(async (_url: string) => Response.json({ items: [{ title: 'What does the &quot;yield&quot; keyword do in Python?', excerpt: 'a list or tuple', question_id: 1, score: 18321, is_accepted: true }, { title: 'Convert list to tuple in Python', question_id: 2, score: 713, has_accepted_answer: true }] })); vi.stubGlobal('fetch', f);
+    try { const s = makeShelves(null, null, null, { medline: 'https://med.test', stack: 'https://stack.test', papers: 'https://papers.test' }); expect((await s.it!.search(it[0][0], never)).map((x) => x.title)).toEqual(['Convert list to tuple in Python (Stack Overflow)']); expect(f.mock.calls[0][0]).toContain('q=Python%20list%20tuple'); } finally { vi.unstubAllGlobals(); }
+  });
   it('[A205] MedlinePlus is read as plain text', () => { expect(readMedline(XML)[0]).toEqual({ url: 'https://medlineplus.gov/asthma.html', title: '<span class="qt0">Asthma</span>', snippet: '<p>Asthma is a chronic disease of the lungs &amp; airways.</p>' }); expect(readMedline('<html>down</html>')).toEqual([]); });
   it('[A205] a mode asks its own place first and the general one only when that is silent', async () => {
     const f = vi.fn(async (url: string) => { if (url.includes('med.test')) return new Response(XML); if (url.includes('stack.test')) return Response.json({ items: [{ item_type: 'answer', title: 'Python loop &amp; list index', excerpt: 'Your loop runs past the list.', question_id: 5, answer_id: 7, score: 9, is_accepted: true }, { title: 'Python bad', question_id: 6, score: -2 }, { title: 'Gardening', excerpt: 'soil', question_id: 8, score: 50 }] }); return new Response('no', { status: 500 }); }); vi.stubGlobal('fetch', f);
@@ -55,7 +61,8 @@ describe('[A205] the shelves', () => {
       const g = wiki(), s = makeShelves(g, null, null, { medline: 'https://med.test', stack: 'https://stack.test', papers: 'https://papers.test' });
       const med = await s.medical!.search('asthma', never); expect(med.map((x) => [x.title, x.snippet, x.authority])).toEqual([['Asthma', 'Asthma is a chronic disease of the lungs & airways.', 'official']]); expect(g.search).not.toHaveBeenCalled();
       const it = await s.it!.search('python loop index', never); expect(it.map((x) => x.url)).toEqual(['https://stackoverflow.com/a/7']); expect(it[0].title).toBe('Python loop & list index (Stack Overflow)');
-      expect((await s.medical!.search('kidney stones', never)).map((x) => x.provider)).toEqual(['wikipedia']);   // nothing about it on the shelf
+      g.search.mockResolvedValue([src('Kidney stone disease'), src('Childbirth', 2)]); expect((await s.medical!.search('What does it mean to have kidney stones?', never)).map((x) => x.title)).toEqual(['Kidney stone disease']);   // nothing about it on the shelf; a page about something else is not a source
+      g.search.mockResolvedValue([src('Bail')]);
       expect((await s.scientist!.search('volcano', never)).map((x) => x.provider)).toEqual(['wikipedia']); expect((await s.legal!.search('bail', never))[0].provider).toBe('wikipedia'); expect(await new Shelf('x', [], null).search('a', never)).toEqual([]);
     } finally { vi.unstubAllGlobals(); }
   });
