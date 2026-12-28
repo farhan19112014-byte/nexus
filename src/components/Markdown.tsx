@@ -109,7 +109,7 @@ function CodeBlock({ b }: { b: Extract<Block, { t: 'code' }> }) {
   return (
     <div className="md-code">
       <div className="md-code-bar"><span>{b.lang || 'code'}{b.open ? ' · streaming…' : ''}</span><button className="link" onClick={() => void copy()} aria-label="Copy code">{copied === 'ok' ? 'Copied' : copied === 'fail' ? 'Copy failed' : 'Copy'}</button></div>
-      <pre><code>{b.text}</code></pre>
+      <pre tabIndex={0}><code>{b.text}</code></pre>
     </div>
   );
 }
