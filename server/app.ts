@@ -12,6 +12,8 @@
  */
 import { ListenRequestSchema } from '../shared/teach';
 import { listen } from './teach';
+import { MarkRequestSchema } from '../shared/exam';
+import { markAnswer } from './exam';
 import { cloneUrlAllowed, listElevenVoices, SpeechError, sttStatus, synthesize, synthesizeElevenTimed, transcribe, ttsStatus, type Alignment, type CloneTiming } from './speech';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { existsSync, readFileSync } from 'node:fs';
@@ -227,7 +229,7 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   app.use('/api/studio/image', featureSwitch(off, 'images'));
   app.use('/api/vision', featureSwitch(off, 'vision'));
   // a camera frame (Live Vision) is larger than a text request: these two routes accept up to 1 MB, everything else 128 KB
-  app.use(['/api/vision/analyze', '/api/chat', '/api/studio'], express.json({ limit: '1mb' }));
+  app.use(['/api/vision/analyze', '/api/chat', '/api/studio', '/api/exam/mark'], express.json({ limit: '1mb' }));
   app.use('/api/files/create', express.json({ limit: '2mb' }));
   // Creation Studio: decks may carry the user's own pictures (each ≤ ~3 MB as a data URL)
   app.use(['/api/files/deck', '/api/create/deck/slide', '/api/create/design/rewrite', '/api/create/media/scene'], express.json({ limit: '25mb' }));
@@ -379,6 +381,7 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   app.post('/api/holo/design', limit, aiTask(HoloDesignRequestSchema, (b, signal) => designModel(taskProvider, b.prompt, signal)));
   app.post('/api/holo/edit', limit, aiTask(HoloEditRequestSchema, (b, signal) => editModel(taskProvider, b, signal)));
   // learning engine (research, reflection, workflow skills) — same allowance, same refund rules
+  app.post('/api/exam/mark', limit, aiTask(MarkRequestSchema, (b, signal) => markAnswer(b.image ? visionProvider : taskProvider, b, signal), 45_000)) /* a photo of an exam answer (or its text), marked */;
   app.post('/api/teach/listen', limit, aiTask(ListenRequestSchema, (b, signal) => listen(taskProvider, b, signal), 25_000)) /* the student teaches, NEXUS listens */;
   app.post('/api/learn/research', limit, aiTask(ResearchRequestSchema, (b, signal) => researchTask(taskProvider, research, b.question, signal)));
   app.post('/api/learn/reflect', limit, aiTask(ReflectRequestSchema, (b, signal) => reflect(taskProvider, b, signal)));

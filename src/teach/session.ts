@@ -40,6 +40,8 @@ export class Session {
   async due() { await this.ready; return dueToday(this.s.progress, this.now()); }
   /** not today: he asks again tomorrow, and says no more about it */
   async later() { const due = await this.due(); if (due) for (const [id, st] of Object.entries(this.s.progress)) if (st.due && st.due <= dayOf(this.now())) this.keep(id, (t) => ({ ...t, due: inDays(this.now(), 1) })); }
+  /** marks lost in an exam answer: he comes back to those points tomorrow */
+  async missed(id: string, points: string[]) { await this.ready; const topic = topicById(id); const ids = points.filter((x) => topic?.points.some((y) => y.id === x)); if (ids.length) this.keep(id, (t) => { for (const x of ids) t.points[x] = { ok: false, slips: (t.points[x]?.slips ?? 0) + 1 }; const tomorrow = inDays(this.now(), 1); return { ...t, due: t.due && t.due < tomorrow ? t.due : tomorrow }; }); }
   leave() { this.stop(); this.d.end(); }
   private stop() { this.turn++; this.waiting = []; if (this.s.busy) this.put({ busy: false }); }
 
