@@ -24,7 +24,7 @@ describe('[A106] safe Markdown rendering of replies', () => {
     const out = html('# Plan\n\nHere is **bold**, *italic* and `x = 1`.\n\n- one\n- two\n\n3. three\n4. four\n\n> quoted\n\n```js\nconst a = 1;\n```');
     expect(out).toContain('<h3>Plan</h3>'); expect(out).toContain('<strong>bold</strong>'); expect(out).toContain('<em>italic</em>'); expect(out).toContain('<code>x = 1</code>');
     expect(out).toMatch(/<ul><li>one<\/li><li>two<\/li><\/ul>/); expect(out).toContain('<ol start="3">'); expect(out).toContain('<blockquote>quoted</blockquote>');
-    expect(out).toContain('<pre><code>const a = 1;</code></pre>'); expect(out).toContain('Copy');
+    expect(out).toContain('<pre tabindex="0"><code>const a = 1;</code></pre>'); expect(out).toContain('Copy');
   });
   it('[A106] never renders model-supplied HTML or script; only http(s) links become links', () => {
     const out = html('<img src=x onerror=alert(1)> <script>alert(1)</script> [click](javascript:alert(1)) [ok](https://example.com/a) see https://wikipedia.org/wiki/Robot.');
