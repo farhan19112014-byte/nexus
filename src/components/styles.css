@@ -190,6 +190,7 @@ kbd { font: 12px ui-monospace, Menlo, Consolas, monospace; background: var(--c-p
 .md h3, .md h4, .md h5 { margin: 10px 0 6px; font-size: 1.02em; font-family: var(--font-display); }
 .md a { color: var(--c-cyan); text-underline-offset: 2px; }
 .md code { font-family: var(--font-mono); font-size: .9em; background: var(--code-bg); border: 1px solid var(--c-panel2); border-radius: 5px; padding: 0 4px; }
+.md-table { max-width: 100%; overflow-x: auto; margin: 6px 0 10px; } .md-table table { border-collapse: collapse; } .md-table :is(th, td) { padding: 6px 14px 6px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--c-panel2); } .md-table th { border-bottom-width: 2px; font-weight: 700; } .md-table td { min-width: 5em; }
 .md blockquote { margin: 6px 0; padding: 2px 10px; border-left: 3px solid var(--c-primary); color: var(--c-muted); }
 .md-code { margin: 6px 0 8px; border: 1px solid var(--c-panel2); border-radius: 10px; overflow: hidden; background: var(--code-bg); }
 .md-code-bar { display: flex; justify-content: space-between; align-items: center; padding: 3px 10px; font-size: .78em; color: var(--c-muted); border-bottom: 1px solid var(--c-panel2); }
@@ -298,4 +299,4 @@ button .icon { margin-right: 2px; } button.icon-btn .icon, .skill .row button .i
 .attach-err { color: var(--danger, #e5484d); align-self: center; }
 .type-bar { flex-wrap: wrap; }
 /* Teach NEXUS: the way in, and what he brings up by himself */
-.t-start { margin: 0 0 8px; text-align: center; } .t-offer { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; } .robot-view.sci .captions:has(+ .t-offer) .link { display: none; }
+.t-start { margin: 0 0 8px; text-align: center; } .t-offer { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; } .robot-view.sci .captions:has(+ .t-offer) .link { display: none; } .t-start { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }

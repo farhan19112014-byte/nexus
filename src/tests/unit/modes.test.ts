@@ -137,16 +137,19 @@ describe('[A150] outfits on the original model', () => {
       // the animated change keeps every piece's own shape (the trouser seat is a flattened sphere, not a 1 m ball)
       const seat = s.getObjectByName('Outfit_Seat')!; expect(seat.scale.x).toBeCloseTo(0.52); expect(seat.scale.y).toBeCloseTo(0.11); expect(seat.scale.z).toBeCloseTo(0.4);
       const box = new THREE.Box3(); s.getObjectByName('Torso')!.traverse((o) => { if (o.userData.outfit || o.parent?.userData.outfit) box.expandByObject(o); });
-      expect(box.max.x).toBeLessThan(0.75); expect(box.min.y).toBeGreaterThan(-0.2);
+      expect(box.max.x).toBeLessThan(0.95); expect(box.min.y).toBeGreaterThan(-0.9);   // the gown is wide and long, but it stays on him
     } finally { globalThis.requestAnimationFrame = raf; globalThis.cancelAnimationFrame = caf; }
   });
-  it('[A150] proper outfits cover the body — torso, full sleeves, trousers — but never the head; covered robot parts are hidden only while clothed', async () => {
+  it('[A150] proper outfits cover the body — torso, full sleeves, trousers — but never the face; covered robot parts are hidden only while clothed', async () => {
     const s = scene();
     for (const id of ['legal', 'medical', 'it', 'education'] as const) {
       await wearOutfit(host(s), id, true, true);
       const on = (n: string) => s.getObjectByName(n)!.children.filter((c) => c.userData.outfit === id).length;
       expect(on('Torso')).toBeGreaterThan(0); for (const n of ['Arm_L', 'Arm_R', 'Forearm_L', 'Forearm_R', 'Leg_L', 'Leg_R', 'Shin_L', 'Shin_R']) expect(on(n), `${id} ${n}`).toBeGreaterThan(0);
-      expect(on('Head')).toBe(0);
+      // glasses, mirror, quill and headphones are extras, and they leave his face free
+      const head = s.getObjectByName('Head')!; head.updateWorldMatrix(true, true); const inv = head.matrixWorld.clone().invert(), v = new THREE.Vector3(); let over = 0;
+      for (const o of head.children.filter((c) => c.userData.outfit === id)) o.traverse((x) => { const pos = (x as THREE.Mesh).geometry?.getAttribute?.('position'); for (let i = 0; pos && i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(x.matrixWorld).applyMatrix4(inv); if (v.z > 0.5 && Math.abs(v.x) < 0.66 && v.y > 0.3 && v.y < 1.2) over++; } });
+      expect(over, `${id} over the face`).toBe(0); await wearOutfit(host(s), id, false, true); expect(on('Head')).toBe(0);
       expect(s.getObjectByName('Chest_Light')!.visible).toBe(false); expect(s.getObjectByName('Torso_Shell')!.visible).toBe(true);
     }
     await wearOutfit(host(s), 'default', true, true);

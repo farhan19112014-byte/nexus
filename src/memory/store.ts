@@ -12,7 +12,7 @@ import { DEFAULT_ROBOT_NAME, effectiveRobotName } from '../../shared/identity';
 import { MEMORY_CATEGORIES, PersonalitySchema, type MemoryCandidate } from '../../shared/schema';
 import { StorageError, type KV } from '../storage/db';
 import { jaccard, rankMemories } from './retrieval';
-import { MODE_IDS, OUTFIT_IDS } from '../../shared/modes';
+import { MODE_IDS, OUTFIT_IDS, type ModeId } from '../../shared/modes';
 import { looksSensitive } from '../security/validation';
 
 export type MemorySource = 'explicit_request' | 'accepted_suggestion' | 'manual' | 'import';
@@ -22,10 +22,15 @@ export const MemoryItemSchema = z.object({
   id: z.string().max(40), text: z.string().min(2).max(200), category: z.enum(MEMORY_CATEGORIES), key: z.string().max(40).regex(/^[a-z0-9_]*$/).optional(),
   reason: z.string().max(160).default(''), source: z.enum(['explicit_request', 'accepted_suggestion', 'manual', 'import']),
   createdAt: z.number(), updatedAt: z.number(), lastUsedAt: z.number().nullable().default(null),
+  /** the specialist mode it was learned in and is used in; absent = every mode */
+  mode: z.enum(MODE_IDS).optional().catch(undefined),
   status: z.enum(['active', 'superseded']).default('active'), supersededBy: z.string().max(40).nullable().default(null),
 }).strict();
 export type MemoryItem = z.infer<typeof MemoryItemSchema>;
-export interface Suggestion extends MemoryCandidate { id: string; at: number }
+export interface Suggestion extends MemoryCandidate { id: string; at: number; mode?: ModeId }
+/** who the user is belongs to every mode, wherever it was said */
+const WHO = /\b(?:name is|call me|my name|i am from|i live in|years old|language|speak)\b/i;
+export const ownerOf = (text: string, mode?: ModeId): ModeId | undefined => (mode && mode !== 'default' && !WHO.test(text) ? mode : undefined);
 export interface Summary { id: string; text: string; createdAt: number; messages: number }
 
 export const SETTINGS_VERSION = 4;
@@ -163,19 +168,19 @@ export class MemoryStore {
   active() { return this.items.filter((i) => i.status === 'active'); }
 
   /** Store a memory (explicit request, accepted suggestion, manual entry or import). */
-  async remember(c: MemoryCandidate, source: MemorySource): Promise<RememberResult> {
+  async remember(c: MemoryCandidate, source: MemorySource, from?: ModeId): Promise<RememberResult> {
     const text = c.text.trim().slice(0, 200);
     if (!this.settings.memoryEnabled) return { status: 'disabled', message: 'Memory is turned off — nothing was saved.' };
     if (looksSensitive(text)) return { status: 'sensitive', message: 'That looks like sensitive data (a password, card or ID number), so it was not saved.' };
-    const act = this.active();
+    const mode = ownerOf(text, from); const act = this.active().filter((m) => !m.mode || m.mode === mode);
     if (act.some((m) => m.text.toLowerCase() === text.toLowerCase() || jaccard(m.text, text) > 0.85)) return { status: 'duplicate', message: 'I already have that saved.' };
     const t = Date.now();
-    const item: MemoryItem = MemoryItemSchema.parse({ id: uid(), text, category: c.category, key: c.key || undefined, reason: c.reason || (source === 'explicit_request' ? 'you asked me to remember this' : ''), source, createdAt: t, updatedAt: t });
+    const item: MemoryItem = MemoryItemSchema.parse({ id: uid(), text, category: c.category, key: c.key || undefined, reason: c.reason || (source === 'explicit_request' ? 'you asked me to remember this' : ''), source, ...(mode ? { mode } : {}), createdAt: t, updatedAt: t });
     // conflict resolution (59): same key → newer wins unless the older one has higher source priority
     const superseded: MemoryItem[] = [];
-    if (item.key) for (const old of act.filter((m) => m.key === item.key)) {
+    if (item.key) for (const old of act.filter((m) => m.key === item.key && m.mode === item.mode)) {
       if (SOURCE_PRIORITY[source] >= SOURCE_PRIORITY[old.source]) superseded.push(old);
-      else { this.conflicts.push({ newer: { ...c, id: item.id, at: t }, older: old }); this.changed(); return { status: 'conflict', message: `This conflicts with "${old.text}", which you set explicitly. Resolve it in the Memory panel.` }; }
+      else { this.conflicts.push({ newer: { ...c, id: item.id, at: t, ...(mode ? { mode } : {}) }, older: old }); this.changed(); return { status: 'conflict', message: `This conflicts with "${old.text}", which you set explicitly. Resolve it in the Memory panel.` }; }
     }
     try {
       await this.kv.put('memory', item);
@@ -190,23 +195,23 @@ export class MemoryStore {
     return { status: 'saved', item, superseded, message: superseded.length ? `Saved, replacing ${superseded.length} older item(s): "${superseded[0].text}".` : 'Saved to memory.' };
   }
 
-  suggest(c: MemoryCandidate) {
+  suggest(c: MemoryCandidate, from?: ModeId) {
     if (!this.settings.memoryEnabled || looksSensitive(c.text)) return null;
     if (this.suggestions.some((s) => jaccard(s.text, c.text) > 0.85) || this.active().some((m) => jaccard(m.text, c.text) > 0.85)) return null;
-    const s: Suggestion = { ...c, id: uid(), at: Date.now() };
+    const mode = ownerOf(c.text, from); const s: Suggestion = { ...c, id: uid(), at: Date.now(), ...(mode ? { mode } : {}) };
     this.suggestions.push(s); this.changed();
     return s;
   }
   async acceptSuggestion(id: string) {
     const s = this.suggestions.find((x) => x.id === id); if (!s) return null;
     this.suggestions = this.suggestions.filter((x) => x.id !== id);
-    const r = await this.remember(s, 'accepted_suggestion'); this.changed(); return r;
+    const r = await this.remember(s, 'accepted_suggestion', s.mode); this.changed(); return r;
   }
   dismissSuggestion(id: string) { this.suggestions = this.suggestions.filter((x) => x.id !== id); this.changed(); }
   async resolveConflict(index: number, keep: 'newer' | 'older') {
     const c = this.conflicts[index]; if (!c) return;
     this.conflicts.splice(index, 1);
-    if (keep === 'newer') { await this.forget(c.older.id); await this.remember({ ...(c.newer as MemoryCandidate), explicit: true }, 'manual'); }
+    if (keep === 'newer') { await this.forget(c.older.id); await this.remember({ ...(c.newer as MemoryCandidate), explicit: true }, 'manual', c.newer.mode); }
     this.changed();
   }
 
@@ -236,18 +241,18 @@ export class MemoryStore {
   async deleteSummary(id: string) { await this.kv.del('summaries', id); this.summaries = this.summaries.filter((s) => s.id !== id); this.changed(); }
 
   /** Asset 54: rules always apply; other items only when relevant to the query. Marks lastUsedAt. */
-  retrieve(query: string, k = 5): MemoryItem[] {
+  retrieve(query: string, k = 5, mode: ModeId = 'default'): MemoryItem[] {
     if (!this.settings.memoryEnabled) return [];
-    const act = this.active();
+    const act = this.active().filter((m) => !m.mode || m.mode === mode);   // a specialist's memories stay with that specialist
     const rules = act.filter((m) => m.category === 'rule').slice(0, 3);
     const ranked = rankMemories(act.filter((m) => m.category !== 'rule'), query, k).map((x) => x.item);
     const out = [...rules, ...ranked];
     const t = Date.now(); for (const m of out) m.lastUsedAt = t;
     return out;
   }
-  contextLines(query: string): string[] {
+  contextLines(query: string, mode: ModeId = 'default'): string[] {
     if (!this.settings.memoryEnabled) return [];
-    const lines = this.retrieve(query).map((m) => `${m.category === 'rule' ? 'Rule from user' : `User ${m.category}`} (saved ${new Date(m.updatedAt).toISOString().slice(0, 10)}): ${m.text}`);
+    const lines = this.retrieve(query, 5, mode).map((m) => `${m.category === 'rule' ? 'Rule from user' : `User ${m.category}`} (saved ${new Date(m.updatedAt).toISOString().slice(0, 10)}): ${m.text}`);
     const s = this.summaries.at(-1);
     if (s && rankMemories([{ id: s.id, text: s.text, category: 'summary', updatedAt: s.createdAt }], query, 1).length) lines.push(`Earlier session summary: ${s.text}`);
     return lines.slice(0, 12).map((l) => l.slice(0, 300));
@@ -267,7 +272,7 @@ export class MemoryStore {
     for (const row of items.slice(0, 200)) {
       const p = MemoryItemSchema.safeParse(row);
       if (!p.success || p.data.status !== 'active') { skipped++; continue; }
-      const r = await this.remember({ text: p.data.text, category: p.data.category, key: p.data.key, reason: `imported (${p.data.reason || 'no reason given'})`, explicit: false }, 'import');
+      const r = await this.remember({ text: p.data.text, category: p.data.category, key: p.data.key, reason: `imported (${p.data.reason || 'no reason given'})`, explicit: false }, 'import', p.data.mode);
       if (r.status === 'saved') imported++; else skipped++;
     }
     return { imported, skipped };

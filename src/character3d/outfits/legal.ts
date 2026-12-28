@@ -1,31 +1,38 @@
-/** Legal outfit: a closed dark-navy suit jacket with lapels, a white shirt and a subtle blue tie in the V, matching
- * trousers, and a small silver scales-of-justice pin. Professional and composed. */
+/** Legal outfit: an advocate's black gown with wide sleeves, satin facings and gold edges, over a charcoal waistcoat with a watch
+ * chain; a white wing collar with the two white bands, a gold scales pin, and a quill behind the ear. */
 import type * as T3 from 'three';
-import { SHIRT, badgeAt, buttons, cloth, collarBand, metal, onLayer, sleeves, torsoLayer, trousers, vEdges, vNeck, type Piece } from './kit';
+import { SHIRT, cloth, metal, onLayer, torsoLayer, trousers, vNeck, type Piece } from './kit';
+import { bump, cord, cutOf, dyed, ease, garment, mix, pack, ring, sheet, sleeve, steps, type P3 } from './tailor';
 
-const V = { bottom: 0.62, slope: 0.78 };
+const cut = cutOf({ hem: -0.78, waist: 0.3, pinch: 1.0, flare: 0.24, fold: 0.05, wide: [1.11, 1.17], open: (y) => 0.15 + 0.12 * ease((y - 0.1) / 0.85) + 0.05 * Math.max(0, (0.1 - y) / 0.88) });
 export function build(THREE: typeof T3): Piece[] {
-  const navy = cloth(THREE, 0x17243f, { roughness: 0.7 }); const lapel = cloth(THREE, 0x1e2e50, { roughness: 0.42, metalness: 0.08 });
-  const shirt = cloth(THREE, 0xf2f5fa, { roughness: 0.6 }); const tie = cloth(THREE, 0x2d5fb8, { roughness: 0.5, metalness: 0.05 });
-  const silver = metal(THREE, 0xc4ccd8); const dark = cloth(THREE, 0x0c1424, { roughness: 0.5 });
-  const torso = new THREE.Group(); torso.name = 'Outfit_Legal';
-  torso.add(
-    torsoLayer(THREE, shirt, { scale: SHIRT, name: 'Outfit_Shirt' }),
-    torsoLayer(THREE, navy, { cut: vNeck(V.bottom, V.slope), hem: -0.05 }),
-    ...vEdges(THREE, lapel, V.bottom, V.slope, 0.085), collarBand(THREE, shirt, { points: true }),
-    ...buttons(THREE, dark, 0, [0.26, 0.12]),
-  );
-  // tie in the V: knot at the collar and a blade that stops above the chest light window
-  const z = (y: number) => onLayer(0, y, SHIRT) + 0.012;
-  const knot = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 0.03), tie); knot.position.set(0, 0.915, z(0.915) + 0.01);
-  const blade = new THREE.Shape(); blade.moveTo(-0.03, 0); blade.lineTo(0.03, 0); blade.lineTo(0.045, -0.13); blade.lineTo(0, -0.17); blade.lineTo(-0.045, -0.13); blade.lineTo(-0.03, 0);
-  const b = new THREE.Mesh(new THREE.ShapeGeometry(blade), tie); b.position.set(0, 0.89, z(0.82) + 0.004); b.rotation.x = -0.12;
-  const tieG = new THREE.Group(); tieG.name = 'Outfit_Tie'; tieG.add(knot, b);
-  // scales-of-justice pin
-  const pin = new THREE.Group(); pin.name = 'Outfit_Emblem';
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.008, 24), silver); disc.rotation.x = Math.PI / 2; pin.add(disc);
-  const post = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.05, 0.004), dark); post.position.z = 0.006; pin.add(post);
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.006, 0.004), dark); beam.position.set(0, 0.018, 0.006); pin.add(beam);
-  for (const s of [1, -1]) { const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.006, 0.006, 12), dark); pan.rotation.x = Math.PI / 2; pan.position.set(s * 0.026, -0.004, 0.006); pin.add(pan); }
-  return [{ attach: 'Torso', object: torso }, { attach: 'Torso', object: tieG, accessory: true }, { attach: 'Torso', object: badgeAt(pin, 0.44, 0.76), accessory: true }, ...sleeves(THREE, navy, shirt), ...trousers(THREE, navy, lapel)];
+  const robe = dyed(THREE, 0x1b1c2a, { roughness: 0.86, side: THREE.FrontSide }), arm = dyed(THREE, 0x1b1c2a, { roughness: 0.86 }), lining = cloth(THREE, 0x6d1f36, { roughness: 0.7, side: THREE.BackSide }), seam = cloth(THREE, 0x0f1019, { roughness: 0.9 }), satin = cloth(THREE, 0x31345a, { roughness: 0.3, metalness: 0.12 });
+  const vest = cloth(THREE, 0x5b6076, { roughness: 0.7 }), stripe = cloth(THREE, 0x7b819b, { roughness: 0.8 }), white = cloth(THREE, 0xf7f9fc, { roughness: 0.55 }), pants = cloth(THREE, 0x20222f, { roughness: 0.78 }), crease = cloth(THREE, 0x34374a, { roughness: 0.6 }), gold = metal(THREE, 0xe0ae48), wine = cloth(THREE, 0x8e2440, { roughness: 0.5 });
+  const torso = new THREE.Group(); torso.name = 'Outfit_Legal'; const add = (...o: T3.Object3D[]) => torso.add(...o); const V = { bottom: 0.6, slope: 0.72 }, W: [number, number, number] = [1.05, 1.018, 1.055]; const v = (x: number, y: number, l: number, on: [number, number, number] = W): P3 => [x, y, onLayer(x, y, on) + l];
+  // shirt and waistcoat, with a fine stripe, gold buttons and a watch chain
+  add(torsoLayer(THREE, white, { scale: SHIRT, name: 'Outfit_Shirt' }), torsoLayer(THREE, vest, { scale: W, cut: vNeck(V.bottom, V.slope), hem: -0.09, name: 'Outfit_Vest' }));
+  for (const s of [1, -1]) { add(cord(THREE, satin, steps(14, V.bottom - 0.02, 0.92).map((y) => v(s * Math.max(0, (y - V.bottom) * V.slope), y, 0.007)), 0.019, 'Outfit_VestEdge')); for (const x of [0.06, 0.12]) add(cord(THREE, stripe, steps(12, -0.07, V.bottom + x / V.slope - 0.05).map((y) => v(s * x, y, 0.002)), 0.0028, 'Outfit_Stripe')); }
+  for (const y of [0.52, 0.37, 0.22, 0.07]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.0195, 16, 12), gold); b.scale.z = 0.6; b.position.set(...v(0, y, 0.01)); b.name = 'Outfit_Button'; add(b); }
+  const chain = new THREE.Group(); chain.name = 'Outfit_Chain'; const link = (t: number): P3 => v(mix(0, 0.17, t), 0.22 - 0.13 * Math.sin(t * Math.PI) - 0.06 * t, 0.018); for (let i = 0; i <= 18; i++) { const l = new THREE.Mesh(new THREE.TorusGeometry(0.0095, 0.0032, 6, 14), gold); l.position.set(...link(i / 18)); l.rotation.set(i % 2 ? 1.2 : 0, 0, i); chain.add(l); }
+  // wing collar and bands
+  add(ring(THREE, white, 0.25, 0.04, 0.955, 'Outfit_Collar')); const bands = new THREE.Group(); bands.name = 'Outfit_Bands';
+  for (const s of [1, -1]) { bands.add(sheet(THREE, white, 10, 4, (r, c) => { const y = 0.915 - 0.235 * r, x = s * (0.006 + (0.042 + 0.036 * r) * c + 0.02 * r); return [x, y, onLayer(Math.abs(x), y, W) + 0.036 + 0.012 * Math.sin(c * Math.PI)]; }, 'Outfit_Band')); add(sheet(THREE, white, 6, 6, (r, c) => { const x = s * mix(0.03, 0.17, c), y = 0.975 - 0.085 * r * (1 - 0.8 * c); return [x, y, onLayer(x, Math.min(0.9, y), SHIRT) + 0.05 + 0.03 * r]; }, 'Outfit_Wing')); }
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.032, 18, 14), white); knot.scale.set(1.25, 0.8, 0.8); knot.position.set(...v(0, 0.922, 0.036)); bands.add(knot);
+  // the gown: satin facings from the neck to the hem, edged in gold, a yoke at the back
+  add(...garment(THREE, cut, { shell: robe, lining, seam, piping: gold, edge: 0.012, reach: (x, y, z) => (z > 0 ? 0.3 * bump(Math.abs(x) - cut.open(y) - 0.13, 0.05) : 0) }));
+  for (const s of [1, -1]) { const S = s > 0 ? 'L' : 'R'; const f = (t: number) => 0.075 + 0.045 * ease((t - 0.35) / 0.4); const y = (r: number) => mix(-0.76, 0.915, r);
+    add(sheet(THREE, satin, 44, 8, (r, c) => cut.on(s * (cut.open(y(r)) + f(r) * c), y(r), 0.012 + 0.018 * Math.sin(c * Math.PI)), `Outfit_Facing_${S}`), cord(THREE, gold, steps(40, 0, 1).map((r) => cut.on(s * (cut.open(y(r)) + f(r)), y(r), 0.014)), 0.0068, `Outfit_FacingEdge_${S}`)); }
+  { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.325, 0.11, 44, 1, true, 1.5, Math.PI * 2 - 3.0), satin); c.scale.z = 0.94; c.position.y = 0.97; c.name = 'Outfit_StandCollar'; add(c, cord(THREE, gold, steps(40, 1.5, Math.PI * 2 - 1.5).map((a): P3 => [0.35 * Math.sin(a), 1.025, 0.35 * 0.94 * Math.cos(a)]), 0.008, 'Outfit_CollarEdge')); }
+  add(cord(THREE, gold, steps(30, Math.PI * 0.62, Math.PI * 1.38).map((a) => cut.at(a, 0.66 + 0.06 * Math.cos((a - Math.PI) * 2.2), 1.006)), 0.006, 'Outfit_Yoke'));
+  // scales of justice, on the facing
+  const pin = new THREE.Group(); pin.name = 'Outfit_Emblem'; const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.012, 36), seam); plate.rotation.x = Math.PI / 2; const edge = new THREE.Mesh(new THREE.TorusGeometry(0.066, 0.0085, 10, 40), gold); pin.add(plate, edge);
+  for (const [w, h, x, y] of [[0.007, 0.07, 0, 0], [0.076, 0.007, 0, 0.024], [0.034, 0.007, 0, -0.036]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.006), gold); b.position.set(x, y, 0.01); pin.add(b); } for (const s of [1, -1]) { const pan = new THREE.Mesh(new THREE.SphereGeometry(0.017, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), gold); pan.scale.z = 0.4; pan.position.set(s * 0.034, 0.002, 0.012); const wire = new THREE.Mesh(new THREE.BoxGeometry(0.0024, 0.024, 0.003), gold); wire.position.set(s * 0.034, 0.012, 0.011); pin.add(pan, wire); }
+  pin.position.set(...cut.on(0.42, 0.62, 0.034)); pin.rotation.set(-0.1, 0.32, 0);
+  const out: Piece[] = [{ attach: 'Torso', object: torso }, { attach: 'Torso', object: bands }, { attach: 'Torso', object: chain, accessory: true }, { attach: 'Torso', object: pin, accessory: true }, ...sleeve(THREE, arm, { bell: 0.075 })];
+  for (const s of ['L', 'R'] as const) { const cuff = new THREE.Group(); cuff.name = `Outfit_Cuff_${s}`; cuff.add(ring(THREE, gold, 0.243, 0.0095, -0.172, 'Outfit_BellEdge'), ring(THREE, white, 0.126, 0.026, -0.222, 'Outfit_ShirtCuff')); const under = new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.128, 0.14, 28), white); under.position.y = -0.16; const stud = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 10), gold); stud.position.set((s === 'L' ? 1 : -1) * 0.14, -0.222, 0.05); cuff.add(under, stud); out.push({ attach: `Forearm_${s}`, object: cuff }); }
+  // a quill behind the ear
+  const quill = new THREE.Group(); quill.name = 'Outfit_Quill'; const line = (t: number): P3 => [0, mix(-0.3, 0.52, t), 0.1 * Math.sin(t * 2.2) - 0.04]; quill.add(cord(THREE, gold, steps(10, 0, 0.3).map(line), 0.0105, 'Outfit_Nib'), cord(THREE, white, steps(14, 0.28, 0.98).map(line), 0.008, 'Outfit_Shaft'));
+  for (const s of [1, -1]) quill.add(sheet(THREE, white, 30, 6, (r, c) => { const t = mix(0.34, 1, r); const [, y, z] = line(t); const w = (0.092 * Math.sin(Math.min(1, r * 1.12) * Math.PI) ** 0.62 + 0.008) * (s > 0 ? 1 : 0.72) * (1 - 0.13 * (Math.floor(r * 30) % 7 === 3 ? 1 : 0)); return [0.014 * Math.sin(c * 2) * s * 0.4, y - 0.075 * c, z + s * w * c]; }, 'Outfit_Vane')); quill.add(sheet(THREE, wine, 6, 6, (r, c) => { const t = mix(0.86, 1.02, r); const [, y, z] = line(t); const w = 0.05 * Math.sin((1 - r * 0.86) * 1.5); return [0.006, y - 0.02 * Math.abs(c - 0.5), z + (c - 0.5) * 2 * w]; }, 'Outfit_Tip'));
+  quill.position.set(-1.09, 1.2, 0.1); quill.rotation.set(-0.12, -1.15, 0.3); quill.scale.setScalar(1.3); out.push({ attach: 'Head', object: quill, accessory: true });
+  return [...pack(THREE, out), ...trousers(THREE, pants, crease)];
 }

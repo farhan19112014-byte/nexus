@@ -137,3 +137,4 @@ button[aria-label="Details"] .icon, button[aria-label="More options"] .icon { st
 @media (max-width: 389px) { .app:has(.robot-layout) .top .brand span { display: none; } .app:has(.robot-layout) .top .menu-toggle { padding-inline: 8px; } }
 /* small tablets: the name beside the logo gives way (rename is in Settings too) */
 @media (max-width: 860px) { .app:has(.robot-layout) .top .robot-id { display: none; } }
+.ask-spec { margin: 8px 0 0; } .ask-spec button { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; }

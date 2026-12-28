@@ -12,6 +12,8 @@
  */
 import { ListenRequestSchema } from '../shared/teach';
 import { listen } from './teach';
+import { MarkRequestSchema } from '../shared/exam';
+import { markAnswer } from './exam';
 import { cloneUrlAllowed, listElevenVoices, SpeechError, sttStatus, synthesize, synthesizeElevenTimed, transcribe, ttsStatus, type Alignment, type CloneTiming } from './speech';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { existsSync, readFileSync } from 'node:fs';
@@ -28,6 +30,7 @@ import { DemoProvider } from './providers/demo';
 import { RoutedProvider, chainFor, type RouteTask } from './providers/router';
 import { Combined, makeResearch, type ResearchProvider } from './research';
 import { GoogleSearch } from './research/google';
+import { makeShelves, type ShelfBases } from './research/shelves';
 import { PROMPT_VERSION } from './prompts/system';
 import { DailyBudget, makeCounterStore, visitorOf, type CounterStore, type Denied, type MeterName } from './budget';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -121,6 +124,7 @@ export function simpleChat(body: unknown): unknown {
 }
 
 export interface AppOptions {
+  /** tests: other addresses for the modes' own places */ shelfBases?: ShelfBases;
   serveDist?: boolean; distDir?: string; log?: (line: string) => void; persistRuntime?: boolean; ollamaUrl?: string;
   /** tests: the budget counter store (default: chosen from the environment, see makeCounterStore) */
   counterStore?: CounterStore;
@@ -161,8 +165,9 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   };
   /** references for scientist mode: the configured research provider, else Wikipedia (free, no key) */
   const makeScholar = () => (research?.configured().ok ? research : makeResearch({ ...cfg.research, provider: 'wikipedia' }));
-  let brain = new BrainService(cfg, provider, research, makeFresh(), makeScholar());
-  const rebuild = () => { cfg = applyRuntime(base, runtime); provider = makeRouted(cfg, 'chat', opts.log); visionProvider = makeRouted(cfg, 'vision', opts.log); taskProvider = makeRouted(cfg, 'tasks', opts.log); research = makeResearch(cfg.research); brain = new BrainService(cfg, provider, research, makeFresh(), makeScholar()); };
+  const mkShelves = () => makeShelves(makeScholar(), makeResearch({ ...cfg.research, provider: 'wikipedia', wikipediaLang: 'simple' }), cfg.research.googleSearch !== false ? new GoogleSearch({ apiKey: cfg.gemini.apiKey, model: cfg.gemini.model, baseUrl: cfg.gemini.baseUrl }) : null, opts.shelfBases);
+  let brain = new BrainService(cfg, provider, research, makeFresh(), makeScholar(), mkShelves());
+  const rebuild = () => { cfg = applyRuntime(base, runtime); provider = makeRouted(cfg, 'chat', opts.log); visionProvider = makeRouted(cfg, 'vision', opts.log); taskProvider = makeRouted(cfg, 'tasks', opts.log); research = makeResearch(cfg.research); brain = new BrainService(cfg, provider, research, makeFresh(), makeScholar(), mkShelves()); };
 
   const app = express();
   app.disable('x-powered-by');
@@ -227,7 +232,7 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   app.use('/api/studio/image', featureSwitch(off, 'images'));
   app.use('/api/vision', featureSwitch(off, 'vision'));
   // a camera frame (Live Vision) is larger than a text request: these two routes accept up to 1 MB, everything else 128 KB
-  app.use(['/api/vision/analyze', '/api/chat', '/api/studio'], express.json({ limit: '1mb' }));
+  app.use(['/api/vision/analyze', '/api/chat', '/api/studio', '/api/exam/mark'], express.json({ limit: '1mb' }));
   app.use('/api/files/create', express.json({ limit: '2mb' }));
   // Creation Studio: decks may carry the user's own pictures (each ≤ ~3 MB as a data URL)
   app.use(['/api/files/deck', '/api/create/deck/slide', '/api/create/design/rewrite', '/api/create/media/scene'], express.json({ limit: '25mb' }));
@@ -379,6 +384,7 @@ export function createApp(base: ServerConfig = readConfig(), opts: AppOptions = 
   app.post('/api/holo/design', limit, aiTask(HoloDesignRequestSchema, (b, signal) => designModel(taskProvider, b.prompt, signal)));
   app.post('/api/holo/edit', limit, aiTask(HoloEditRequestSchema, (b, signal) => editModel(taskProvider, b, signal)));
   // learning engine (research, reflection, workflow skills) — same allowance, same refund rules
+  app.post('/api/exam/mark', limit, aiTask(MarkRequestSchema, (b, signal) => markAnswer(b.image ? visionProvider : taskProvider, b, signal), 45_000)) /* a photo of an exam answer (or its text), marked */;
   app.post('/api/teach/listen', limit, aiTask(ListenRequestSchema, (b, signal) => listen(taskProvider, b, signal), 25_000)) /* the student teaches, NEXUS listens */;
   app.post('/api/learn/research', limit, aiTask(ResearchRequestSchema, (b, signal) => researchTask(taskProvider, research, b.question, signal)));
   app.post('/api/learn/reflect', limit, aiTask(ReflectRequestSchema, (b, signal) => reflect(taskProvider, b, signal)));

@@ -29,7 +29,7 @@ interface Ctx {
   thumbs: Partial<Record<'L' | 'R', { node: ThumbNode; rest: ThumbRest }>>; frame: number;
 }
 
-export interface Robot3DProps extends RobotProps { onFail?: (reason: string) => void; onReady?: () => void; /** the robot page: he stands where the page has room (staging.ts) */ staged?: boolean; /** the winter look: hat, scarf, snow on the ground */ winter?: boolean; /** Snowman NEXUS (light mode only) */ snowman?: boolean; /** Obsidian NEXUS: black shell, violet eyes and lights (dark mode only) */ obsidian?: boolean; /** viewing angle around the robot, radians (0 = front) */ orbit?: number }
+export interface Robot3DProps extends RobotProps { onFail?: (reason: string) => void; onReady?: () => void; /** the robot page: he stands where the page has room (staging.ts) */ staged?: boolean; /** in a room: lamps light him, not the sky */ indoors?: boolean; /** the winter look: hat, scarf, snow on the ground */ winter?: boolean; /** Snowman NEXUS (light mode only) */ snowman?: boolean; /** Obsidian NEXUS: black shell, violet eyes and lights (dark mode only) */ obsidian?: boolean; /** viewing angle around the robot, radians (0 = front) */ orbit?: number }
 
 /**
  * The model file is downloaded ONCE per page (shared by every 3D robot on it), with real byte progress for the loading
@@ -330,14 +330,14 @@ export const Robot3D = forwardRef<RigHandle, Robot3DProps>(function Robot3D(prop
       for (const [name, col] of Object.entries(k.materials)) { const m = c.mats[name]; if (!m) continue; m.color.set(col.color); if (col.emissive) m.emissive.set(col.emissive); }
       for (const s of ['L', 'R']) c.mats[`NX_Lid_${s}`]?.color.set(k.materials.NX_Screen.color);
       c.renderer.toneMappingExposure = k.exposure; snowTone();
-      for (const [name, l] of Object.entries(timeOfDay(skin, obsidian, props.outfit?.id === 'scientist', pal))) { const o = c.scene.getObjectByName(name) as import('three').HemisphereLight | undefined; if (!o) continue; o.color.set(l.color); o.intensity = l.power; if (l.ground) o.groundColor.set(l.ground); }
+      for (const [name, l] of Object.entries(timeOfDay(skin, obsidian, !!props.indoors, pal))) { const o = c.scene.getObjectByName(name) as import('three').HemisphereLight | undefined; if (!o) continue; o.color.set(l.color); o.intensity = l.power; if (l.ground) o.groundColor.set(l.ground); }
       // the face and light strips are screens — keep their colour instead of letting tone mapping wash it out
       for (const n of ['NX_Eye', 'NX_Pupil', 'NX_Mouth', 'NX_Brow', 'NX_Trim', 'NX_Core', 'NX_LED_Blue', 'NX_Spark', 'NX_Forehead', 'NX_Cheek']) { const m = c.mats[n]; if (!m) continue; m.roughness = 1; if (m.toneMapped) { m.toneMapped = false; m.needsUpdate = true; } }   // matte: no white glare on the LEDs
       c.dirty = true; if (pending.current.v) { glowTo(applyChannels(c.rig, c.rest, pending.current.v)); clipLids(); }
       indicate(pending.current.ind);
     }, 30);
     return () => clearInterval(id);
-  }, [skin, palKey, obsidian, props.outfit?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [skin, palKey, obsidian, props.indoors]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // stage environment: floor ring for "lab", grid for "grid", nothing for "transparent"
   useEffect(() => {

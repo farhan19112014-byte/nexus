@@ -8,6 +8,8 @@ import { parseBoard } from '../scientist/board';
 import { meter } from '../../shared/teach';
 import { lesson } from './gate';
 import { offerText, Session, type Mood } from './session';
+import { Exam } from './exam';
+import { ExamButtons, ExamSheet } from './ExamSheet';
 import './teach.css';
 
 const FACE: Record<Mood, [string, string | null, number]> = { confused: ['confused', 'confused', 7], curious: ['curious', 'head_tilt', 7], aha: ['excited', 'nod', 4], proud: ['success', 'celebrate', 6], listening: ['interested', null, 12] };
@@ -18,10 +20,20 @@ export const session = new Session({
   say: (t, by) => companion.announce(t, by === 'ai' ? { note: 'NEXUS as your pupil (AI).' } : {}),
   load: () => kv.get('kv', 'teach.progress'), save: (p, due) => { void kv.put('kv', p, 'teach.progress').catch(() => companion.notifications.push('error', 'Your lesson could not be saved on this device.', { react: false })); void kv.put('kv', due, 'teach.due').catch(() => undefined); },
 });
+export const exam = new Exam({
+  mark: (b) => api.task('/api/exam/mark', b, undefined, 60_000), heard: (t) => { companion.localTurn(t); }, act: (m) => act(m), changed, missed: (id, ids) => { void session.missed(id, ids); },
+  say: (t, by) => companion.announce(t, by === 'ai' ? { note: 'Marked by NEXUS (AI). An estimate.' } : {}),
+  load: () => kv.get('kv', 'exam.log'), save: (l) => { void kv.put('kv', l, 'exam.log').catch(() => companion.notifications.push('error', 'Your marks could not be saved on this device.', { react: false })); },
+});
+let paper = false;   // an exam question is on the board instead of the lesson
+const LEAVE = /^\s*(?:nexus[,\s]+)?(?:please )?(?:stop|exit|quit|leave|end|close|finish|band karo|bas|bye)(?: (?:the )?(?:exam|test|question|lesson|now|it))*[\s.!]*$/i;
+const leaveAll = () => { exam.stop(); paper = false; session.leave(); };
+export async function startExam(id?: string) { await session.menu(); paper = true; await enter(); await exam.ask(id); }
+const toChapter = async () => { exam.stop(); paper = false; companion.stopSpeaking(); await session.menu(); };
 const use = () => { useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => v); return session.s; };
-const enter = async () => { await companion.setMode('scientist'); lesson.set({ hear: (t) => session.hear(t), pupil: () => session.pupil, leave: () => session.leave() }); };
-export async function startLesson() { await session.menu(); await enter(); }
-export async function startFix() { if (await session.fix()) await enter(); }
+const enter = async () => { await companion.setMode('scientist'); lesson.set({ hear: (t) => { if (!paper) return session.hear(t); if (LEAVE.test(t)) { companion.localTurn(t); leaveAll(); return true; } if (exam.s.stage !== 'ask') return false; void exam.text(t); return true; }, pupil: () => (paper ? exam.s.stage !== 'marked' : session.pupil), leave: leaveAll }); };
+export async function startLesson() { exam.stop(); paper = false; await session.menu(); await enter(); }
+export async function startFix() { exam.stop(); paper = false; if (await session.fix()) await enter(); }
 /** a topic from another day: he speaks first, once a day, and takes no for an answer */
 export async function offer(): Promise<string | null> { const due = await session.due(); return due ? offerText(due) : null; }
 
@@ -47,6 +59,11 @@ function Explain({ board }: { board: string }) {
 export function LessonBoard() {
   const s = use(); const topic = s.topic; const st = topic ? session.topicState(topic.id) : null; const open = session.open(); const chapter = session.chapter; const k = session.understood();
   const next = chapter.topics.find((x) => x.id !== topic?.id && meter(x, s.progress[x.id]) < 1);
+  if (paper) return (
+    <div className="sci-board t-board" role="region" aria-label="Exam question" data-testid="exam" data-stage={exam.s.stage}>
+      <div className="sb-face"><ExamSheet x={exam} /></div>
+      <div className="sb-tray"><span className="sb-acts"><ExamButtons x={exam} /><button type="button" onClick={() => void toChapter()}>Learn the chapter</button><button type="button" onClick={leaveAll} data-testid="leave-lesson">Leave</button></span></div>
+    </div>);
   return (
     <div className="sci-board t-board" role="region" aria-label="Lesson" data-testid="lesson" data-stage={s.stage} data-busy={s.busy ? '1' : '0'}>
       <div className="sb-face">
@@ -66,6 +83,7 @@ export function LessonBoard() {
         </div></div>}
       </div>
       <div className="sb-tray"><span className="sb-acts">
+        {s.stage === 'chapter' && <button type="button" className="dive" onClick={() => void startExam()} data-testid="to-exam">Exam question</button>}
         {s.stage === 'explain' && <button type="button" className="dive" onClick={() => void session.swap()} data-testid="my-turn">My turn to teach</button>}
         {session.pupil && <button type="button" onClick={() => session.stuck()} disabled={s.busy} data-testid="stuck">I’m stuck</button>}
         {session.pupil && !s.only && topic && <button type="button" onClick={() => void session.explain(topic.id)}>Explain again</button>}

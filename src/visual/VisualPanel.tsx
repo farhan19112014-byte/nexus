@@ -14,7 +14,7 @@ import type { PresentedVisual } from '../core/companion';
 
 const LEAVE_MS = 320;
 
-function Body({ v }: { v: PresentedVisual }) {
+export function VisualBody({ v }: { v: PresentedVisual }) {
   const r = v.request;
   if (r.kind === 'diagram') return <figure className="vp-figure"><DiagramView diagram={r.diagram} />{r.caption && <figcaption className="vp-caption">{r.caption}</figcaption>}</figure>;
   if (v.status === 'loading') return <div className="vp-loading" role="status"><span className="vp-spinner" aria-hidden />Finding a picture of “{r.query}”…</div>;
@@ -70,7 +70,7 @@ export function VisualPanel({ docked = false }: { docked?: boolean }) {
         <h2 className="vp-title">{title}</h2>
         <button type="button" className="vp-close" onClick={() => companion.dismissVisual()} aria-label="Close the visual" title="Close"><Icon name="close" size={16} /></button>
       </header>
-      <div className="vp-body" key={shown.id}><Body v={shown} /></div>
+      <div className="vp-body" key={shown.id}><VisualBody v={shown} /></div>
     </aside>
   );
 }

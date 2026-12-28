@@ -1,26 +1,41 @@
-/** Education outfit: a modern navy vest over a light-blue shirt with full sleeves, grey-navy trousers, a small
- * open-book badge and an optional slim digital pointer in the right hand. Smart, approachable — not childish. */
+/** Education outfit: a favourite teacher's. A plum corduroy blazer with cream piping and tan elbow patches, open over a mustard
+ * knitted vest, a cream shirt and a teal bow tie; round brass glasses pushed up, chalk in the pocket, a pointer in his hand. */
 import type * as T3 from 'three';
-import { SHIRT, badgeAt, buttons, cloth, collarBand, glow, metal, sleeves, torsoLayer, trousers, vEdges, vNeck, type Piece } from './kit';
+import { SHIRT, cloth, glow, headAt, metal, onLayer, torsoLayer, trousers, vNeck, type Piece } from './kit';
+import { bump, cord, cutOf, dyed, ease, flap, garment, mix, pack, ring, sheet, sleeve, steps, type P3 } from './tailor';
 
-const V = { bottom: 0.56, slope: 0.9 };
+const W = 0.24;
+const cut = cutOf({ hem: -0.27, waist: 0.2, flare: 0.075, open: (y) => (y > W ? 0.03 + 0.3 * ease((y - W) / 0.8) ** 0.8 : 0.03 + 0.17 * ((W - y) / 0.51) ** 0.8) });
 export function build(THREE: typeof T3): Piece[] {
-  const navy = cloth(THREE, 0x1b2b4c, { roughness: 0.72 }); const shirt = cloth(THREE, 0xa9d4ff, { roughness: 0.6 }); const page = cloth(THREE, 0xf5f8ff, { roughness: 0.5 });
-  const pants = cloth(THREE, 0x39465c, { roughness: 0.75 }); const light = glow(THREE, 0x7cc4ff, 0.8); const btn = cloth(THREE, 0x0f1a30, { roughness: 0.4 });
-  const torso = new THREE.Group(); torso.name = 'Outfit_Education';
-  torso.add(
-    torsoLayer(THREE, shirt, { scale: SHIRT, name: 'Outfit_Shirt' }),
-    torsoLayer(THREE, navy, { cut: vNeck(V.bottom, V.slope), hem: -0.05 }),
-    ...vEdges(THREE, navy, V.bottom, V.slope, 0.05, 'Outfit_VestEdge'), collarBand(THREE, shirt, { points: true }),
-    ...buttons(THREE, btn, 0, [0.3, 0.18, 0.06]),
-  );
-  // open-book badge
-  const book = new THREE.Group(); book.name = 'Outfit_Emblem';
-  for (const s of [1, -1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.046, 0.005), page); p.position.x = s * 0.019; p.rotation.y = s * -0.35; book.add(p); }
-  book.add(new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.048, 0.008), navy));
-  // digital pointer: a slim stylus in the right hand with a soft light at the tip
-  const pointer = new THREE.Group(); pointer.name = 'Outfit_Pointer';
-  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.012, 0.3, 12), metal(THREE, 0xc4ccd8)); rod.rotation.x = Math.PI / 2; rod.position.set(0, -0.04, 0.15); pointer.add(rod);
-  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.016, 12, 8), light); tip.position.set(0, -0.04, 0.3); pointer.add(tip);
-  return [{ attach: 'Torso', object: torso }, { attach: 'Torso', object: badgeAt(book, 0.44, 0.76), accessory: true }, { attach: 'Hand_R', object: pointer, accessory: true }, ...sleeves(THREE, shirt), ...trousers(THREE, pants)];
+  const plum = 0x9a2f52; const coat = dyed(THREE, plum, { roughness: 0.82, side: THREE.FrontSide }), arm = dyed(THREE, plum, { roughness: 0.82 }), lapel = cloth(THREE, 0x7a2341, { roughness: 0.7 }), lining = cloth(THREE, 0x5a1a33, { roughness: 0.9, side: THREE.BackSide }), seam = cloth(THREE, 0x6b1f39, { roughness: 0.9 });
+  const cream = cloth(THREE, 0xfff4dc, { roughness: 0.6 }), knit = cloth(THREE, 0xeba52c, { roughness: 0.88 }), rib = cloth(THREE, 0xd48c1a, { roughness: 0.9 }), teal = cloth(THREE, 0x16a08e, { roughness: 0.5 }), tan = cloth(THREE, 0xc98a4b, { roughness: 0.75 }), pants = cloth(THREE, 0x3b4668, { roughness: 0.78 });
+  const brass = metal(THREE, 0xd2a044), horn = cloth(THREE, 0x4a2a18, { roughness: 0.35 });
+  const torso = new THREE.Group(); torso.name = 'Outfit_Education'; const add = (...o: T3.Object3D[]) => torso.add(...o); const V = { bottom: 0.56, slope: 0.72 };
+  // shirt, knitted vest with a ribbed edge and a diamond pattern
+  add(torsoLayer(THREE, cream, { scale: SHIRT, name: 'Outfit_Shirt' })); const vest: [number, number, number] = [1.05, 1.018, 1.055]; add(torsoLayer(THREE, knit, { scale: vest, cut: vNeck(V.bottom, V.slope), hem: -0.08, name: 'Outfit_Vest' }));
+  const v = (x: number, y: number, lift: number): P3 => [x, y, onLayer(x, y, vest) + lift]; for (const s of [1, -1]) add(cord(THREE, rib, steps(14, V.bottom - 0.02, 0.92).map((y) => v(s * Math.max(0, (y - V.bottom) * V.slope), y, 0.006)), 0.02, 'Outfit_VestEdge'));
+  for (const y of [0.36, 0.19, 0.02]) { const d = 0.055; add(sheet(THREE, teal, 1, 1, (r, c) => v((r + c - 1) * d, y + (r - c) * d * 1.25, 0.008), 'Outfit_Diamond')); }
+  // collar and bow tie
+  add(ring(THREE, cream, 0.255, 0.042, 0.955, 'Outfit_Collar')); for (const s of [1, -1]) add(sheet(THREE, cream, 8, 6, (r, c) => { const x = s * mix(0.02, 0.2, c), y = 0.955 - 0.13 * r * (1 - 0.55 * c); return [x, y, onLayer(x, Math.min(0.9, y), SHIRT) + 0.045 + 0.02 * Math.sin(c * 3)]; }, 'Outfit_CollarPoint'));
+  const bow = new THREE.Group(); bow.name = 'Outfit_Emblem'; for (const s of [1, -1]) { const loop = new THREE.Mesh(new THREE.SphereGeometry(0.06, 24, 16), teal); loop.scale.set(1.35, 0.92, 0.5); loop.position.x = s * 0.082; loop.rotation.z = s * 0.12; bow.add(loop); for (const [a, b] of [[0.07, 0.022], [0.115, -0.014], [0.09, -0.03], [0.125, 0.026]]) { const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 10, 8), cream); dot.position.set(s * a, b, 0.027); bow.add(dot); } } const knot = new THREE.Mesh(new THREE.SphereGeometry(0.034, 18, 14), teal); knot.scale.z = 0.8; knot.position.z = 0.012; bow.add(knot); bow.position.set(0, 0.875, onLayer(0, 0.875, SHIRT) + 0.062); bow.rotation.x = -0.16;
+  // the blazer
+  add(...garment(THREE, cut, { shell: coat, lining, seam, reach: (x, y, z) => (z > 0 ? 0.36 * bump(Math.abs(x) - cut.open(y) - 0.17, 0.05) * (y > W ? 1 : 0) : 0) }));
+  for (const s of [1, -1]) {
+    const S = s > 0 ? 'L' : 'R'; add(...flap(THREE, cut, lapel, s, W + 0.03, 0.74, (t) => 0.012 + 0.155 * ease(t) ** 0.85, 0.004, `Outfit_Lapel_${S}`, cream), ...flap(THREE, cut, lapel, s, 0.775, 0.912, (t) => 0.108 - 0.03 * t, 0.012, `Outfit_CollarFlap_${S}`, cream));
+    add(cord(THREE, seam, steps(16, -0.24, 0.52).map((y) => cut.on(s * (0.42 + 0.03 * Math.sin(y * 3)), y, 0.002)), 0.0034, `Outfit_Seam_${S}`), sheet(THREE, lapel, 6, 10, (r, c) => cut.on(s * mix(0.3, 0.5, c), -0.06 + 0.07 * r - 0.012 * Math.sin(c * Math.PI), 0.03 - 0.012 * r), `Outfit_PocketFlap_${S}`));
+  }
+  for (const y of [0.2, 0.09]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.014, 20), brass); b.rotation.x = Math.PI / 2; b.position.set(...cut.on(cut.open(y) + 0.05, y, 0.01)); b.name = 'Outfit_Button'; add(b); }
+  for (const [m, k] of [[lapel, 1], [arm, 1.03]] as const) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.335 * k, 0.315 * k, 0.1, 44, 1, true, 1.62, Math.PI * 2 - 3.24), m === arm ? lapel : m); c.scale.z = 0.94; c.position.y = 0.965; c.name = 'Outfit_StandCollar'; add(c); }
+  // breast pocket: chalk in three colours, and an apple pin
+  const pocket = new THREE.Group(); pocket.name = 'Outfit_Pocket'; pocket.add(sheet(THREE, lapel, 3, 8, (r, c) => cut.on(mix(0.3, 0.47, c), mix(0.47, 0.51, r), 0.016), 'Outfit_Welt')); for (const [x, col, h] of [[0.335, 0xffffff, 0.545], [0.38, 0xffd34d, 0.556], [0.425, 0xff8fb0, 0.54]] as const) { const c = new THREE.Mesh(new THREE.CapsuleGeometry(0.0145, 0.06, 5, 12), cloth(THREE, col, { roughness: 0.95 })); c.position.set(...cut.on(x, h, 0.012)); pocket.add(c); }
+  const pin = new THREE.Group(); pin.name = 'Outfit_Pin'; const red = cloth(THREE, 0xe5342f, { roughness: 0.25 }); for (const s of [1, -1]) { const a = new THREE.Mesh(new THREE.SphereGeometry(0.034, 18, 14), red); a.position.x = s * 0.015; a.scale.z = 0.6; pin.add(a); } const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 8), cloth(THREE, 0x35b35a, { roughness: 0.5 })); leaf.scale.set(1.3, 0.5, 0.4); leaf.position.set(0.018, 0.042, 0); leaf.rotation.z = 0.5; pin.add(leaf); pin.position.set(...cut.on(-0.37, 0.55, 0.03)); pin.rotation.y = -0.3;
+  // pointer in the right hand
+  const pointer = new THREE.Group(); pointer.name = 'Outfit_Pointer'; const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.014, 0.42, 12), tan); rod.rotation.x = Math.PI / 2; rod.position.set(0, -0.04, 0.2); const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.1, 14), horn); grip.rotation.x = Math.PI / 2; grip.position.set(0, -0.04, 0.04); const tip = new THREE.Mesh(new THREE.SphereGeometry(0.02, 14, 10), glow(THREE, 0xffd34d, 0.9)); tip.position.set(0, -0.04, 0.42); pointer.add(rod, grip, tip);
+  const out: Piece[] = [{ attach: 'Torso', object: torso }, { attach: 'Torso', object: bow, accessory: true }, { attach: 'Torso', object: pocket, accessory: true }, { attach: 'Torso', object: pin, accessory: true }, { attach: 'Hand_R', object: pointer, accessory: true }, ...sleeve(THREE, arm)];
+  for (const s of ['L', 'R'] as const) { const cuff = new THREE.Group(); cuff.name = `Outfit_Cuff_${s}`; cuff.add(ring(THREE, cream, 0.134, 0.024, -0.222, 'Outfit_ShirtCuff'), ring(THREE, lapel, 0.144, 0.013, -0.192, 'Outfit_CuffEdge')); out.push({ attach: `Forearm_${s}`, object: cuff }); const patch = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 14), tan); patch.scale.set(0.95, 1.05, 0.62); patch.position.set(0, 0, -0.1); patch.name = `Outfit_ElbowPatch_${s}`; out.push({ attach: `Forearm_${s}`, object: patch }); }
+  // round glasses, pushed up on the forehead
+  const specs = new THREE.Group(); specs.name = 'Outfit_Glasses'; const glass = new THREE.MeshPhysicalMaterial({ color: 0xd8f2ff, roughness: 0.05, transparent: true, opacity: 0.38, clearcoat: 1 }); glass.userData.sheer = 0.38;
+  for (const s of [1, -1]) { const eye = new THREE.Group(); const rim = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.026, 14, 56), brass); const inner = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.012, 10, 48), horn); const lens = new THREE.Mesh(new THREE.CircleGeometry(0.185, 40), glass); lens.position.z = 0.004; eye.add(rim, inner, lens); eye.position.set(s * 0.265, 1.47, 0.68); eye.rotation.set(-0.5, s * 0.12, 0); specs.add(eye); specs.add(cord(THREE, brass, [[s * 0.46, 1.49, 0.64], [s * 0.66, 1.46, 0.56], ...steps(4, 0.95, 1.45).map((a): P3 => { const y = 1.4 - 0.12 * (a - 0.95), R = headAt(a, y) + 0.02; return [s * Math.sin(a) * R, y, Math.cos(a) * R]; })], 0.016, 'Outfit_Temple')); }
+  specs.add(cord(THREE, brass, [[-0.075, 1.5, 0.7], [0, 1.53, 0.7], [0.075, 1.5, 0.7]], 0.018, 'Outfit_Bridge')); out.push({ attach: 'Head', object: specs, accessory: true });
+  return [...pack(THREE, out), ...trousers(THREE, pants)];
 }

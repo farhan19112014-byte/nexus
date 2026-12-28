@@ -14,7 +14,7 @@ import { parseImageDataUrl } from '../shared/vision';
 import { researchQuery, type ResearchProvider } from './research';
 import { freshQueryWith, isTimeSensitive, type Freshness } from '../shared/freshness';
 import { officeLookup } from '../shared/offices';
-import { resolveMode } from '../shared/modes';
+import { resolveMode, type ModeId } from '../shared/modes';
 import { checkCitations } from '../shared/citations';
 import { scholarQuery } from '../shared/scientist';
 import { nothingToPicture } from '../shared/visual';
@@ -54,6 +54,11 @@ export function coerceBrainResponse(raw: unknown): { value: BrainResponse | null
 type Emit = (e: StreamEvent) => void;
 
 /** What the server records about a time-sensitive answer — decided from the real retrieval, never from model text. */
+/** what a specialist looks up: the subject only. For code, the question without its code; for law, with the jurisdiction. */
+export function subjectFor(mode: ModeId, req: ChatRequest): string | null {
+  if (mode === 'it') { const t = req.messages.at(-1)!.content.replace(/```[\s\S]*?(?:```|$)/g, ' ').replace(/https?:\/\/\S+|\S*[/\\]\S*[/\\]\S*|\S+@\S+/g, ' '); const q = researchQuery(t).slice(0, 110); return q.split(/\s+/).length > 1 ? q : scholarQuery(req.messages); }
+  const s = scholarQuery(req.messages); return s && mode === 'legal' && req.modeOptions?.jurisdiction ? `${s} ${req.modeOptions.jurisdiction}` : s;
+}
 export function freshnessOf(sources: Source[], meta: ResponseMeta, req: ChatRequest): Freshness {
   const best = sources[0];
   if (best) {
@@ -71,7 +76,7 @@ export function freshnessOf(sources: Source[], meta: ResponseMeta, req: ChatRequ
 
 export class BrainService {
   /** `freshResearch`: the search used to verify time-sensitive questions (defaults to the research provider) */
-  constructor(private cfg: ServerConfig, private provider: LLMProvider, private research: ResearchProvider | null, private freshResearch: ResearchProvider | null = research, /** where scientist mode looks up its references */ private scholar: ResearchProvider | null = research) {}
+  constructor(private cfg: ServerConfig, private provider: LLMProvider, private research: ResearchProvider | null, private freshResearch: ResearchProvider | null = research, /** where scientist mode looks up its references */ private scholar: ResearchProvider | null = research, /** each specialist mode's own places (research/shelves.ts) */ private shelves: Partial<Record<ModeId, ResearchProvider>> = {}) {}
   /** recent verification searches, so the same question asked again within ten minutes costs no new search */
   private cache = new Map<string, { at: number; sources: Source[] }>();
   private cached(q: string): Source[] | null { const c = this.cache.get(q); if (!c) return null; if (Date.now() - c.at > 600_000) { this.cache.delete(q); return null; } return c.sources; }
@@ -90,11 +95,12 @@ export class BrainService {
    */
   private async gatherSources(req: ChatRequest, signal: AbortSignal, emit: Emit, meta: ResponseMeta, fresh: boolean): Promise<Source[]> {
     const auto = fresh && req.verifyCurrent && !req.research;
-    // scientist mode puts references on the board: they are looked up for every real question
-    const last = req.messages.at(-1)!.content; const topic = resolveMode(req.mode).id === 'scientist' && !fresh && !nothingToPicture(last) ? scholarQuery(req.messages) : null;
+    // a specialist mode looks up the subject of every real question on its own shelf (scientist mode puts the references on the board)
+    const mode = resolveMode(req.mode).id; const shelf = this.shelves[mode] ?? (mode === 'scientist' ? this.scholar ?? this.research : null);
+    const last = req.messages.at(-1)!.content; const topic = shelf && req.lookUp !== false && !fresh && !nothingToPicture(last) ? subjectFor(mode, req) : null;
     if ((!req.research && !auto && !topic) || !resolveMode(req.mode).permissions.research) return [];   // research only where the mode permits it
     if (auto) meta.autoResearch = true;
-    const provider = fresh ? this.freshResearch ?? this.research : topic ? this.scholar ?? this.research : this.research;
+    const provider = fresh ? this.freshResearch ?? this.research : topic ? shelf : this.research;
     meta.research.provider = provider?.id ?? null;
     if (!provider || !provider.configured().ok) {
       meta.research.error = provider ? provider.configured().note : 'No research provider is configured on the server (RESEARCH_PROVIDER).';
@@ -102,7 +108,7 @@ export class BrainService {
     }
     emit({ type: 'status', stage: 'researching' });
     const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), fresh ? 14000 : 9000);
+    const t = setTimeout(() => ctl.abort(), fresh ? 14000 : topic && mode !== 'scientist' ? 7000 : 9000);
     const onAbort = () => ctl.abort(); signal.addEventListener('abort', onAbort);
     try {
       const text = req.messages.at(-1)!.content;

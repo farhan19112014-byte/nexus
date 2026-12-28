@@ -1,39 +1,45 @@
-/**
- * Medical outfit: a clean white coat buttoned over a light-blue scrub top, with cyan piping, scrub trousers, a small
- * cyan cross badge and an optional compact stethoscope. (A costume: it gives NEXUS no medical credentials — the app
- * says so in Medical mode.)
- */
+/** Medical outfit: a crisp white coat to the thigh with teal piping, open over teal scrubs; a stethoscope, an ID card, a pen light,
+ * gloves, and the round mirror doctors once wore on the forehead. (A costume: it gives NEXUS no medical credentials, and
+ * Medical mode says so.) */
 import type * as T3 from 'three';
-import { SHIRT, badgeAt, buttons, cloth, glow, metal, onJacket, sleeves, surfaceStrip, torsoLayer, trousers, vEdges, vHalf, vNeck, type Piece } from './kit';
+import { SHIRT, cloth, glow, headAt, metal, onLayer, torsoLayer, trousers, vNeck, type Piece } from './kit';
+import { bump, cord, cutOf, dyed, ease, flap, garment, gloves, mix, pack, printed, ring, sheet, sleeve, steps, type P3 } from './tailor';
 
-const V = { bottom: 0.6, slope: 0.95 };
+const cut = cutOf({ hem: -0.5, waist: 0.12, flare: 0.1, fold: 0.026, open: (y) => (y > 0.12 ? 0.075 + 0.25 * ease((y - 0.12) / 0.9) ** 0.8 : 0.075 + 0.16 * ((0.12 - y) / 0.62) ** 0.9) });
 export function build(THREE: typeof T3): Piece[] {
-  const coat = cloth(THREE, 0xf4f7fb, { roughness: 0.65 }); const scrub = cloth(THREE, 0x8fc4e8, { roughness: 0.7 }); const scrubDark = cloth(THREE, 0x1d3f63, { roughness: 0.75 });
-  const cyan = glow(THREE, 0x22c6f0, 0.6); const steel = metal(THREE, 0xb7c3d1); const tube = cloth(THREE, 0x1b2a3f, { roughness: 0.4 }); const btn = cloth(THREE, 0xdfe6ee, { roughness: 0.35 });
-  const torso = new THREE.Group(); torso.name = 'Outfit_Medical';
-  torso.add(
-    torsoLayer(THREE, scrub, { scale: SHIRT, name: 'Outfit_Shirt' }),
-    torsoLayer(THREE, coat, { cut: vNeck(V.bottom, V.slope), hem: -0.06 }),
-    ...vEdges(THREE, coat, V.bottom, V.slope, 0.075),
-    ...buttons(THREE, btn, 0, [0.3, 0.16, 0.03]),
-  );
-  // cyan piping along the V and down the front placket
-  for (const s of [1, -1]) { const pts: [number, number][] = []; for (let k = 0; k <= 10; k++) { const y = V.bottom + (0.95 - V.bottom) * (k / 10); pts.push([s * (vHalf(V.bottom, V.slope, y) + 0.004), y]); } torso.add(surfaceStrip(THREE, cyan, pts, 0.012, 0.018, `Outfit_Piping_${s > 0 ? 'L' : 'R'}`)); }
-  torso.add(surfaceStrip(THREE, cyan, [[0.035, 0.33], [0.035, -0.04]], 0.008, 0.016, 'Outfit_Placket'));
-  // chest pocket with a cyan edge (right side)
-  torso.add(surfaceStrip(THREE, coat, [[-0.42, 0.66], [-0.42, 0.56]], 0.15, 0.012, 'Outfit_Pocket'), surfaceStrip(THREE, cyan, [[-0.495, 0.665], [-0.345, 0.665]], 0.01, 0.02, 'Outfit_PocketEdge'));
-  // cross badge (cyan, not the protected red cross emblem)
-  const cross = new THREE.Group(); cross.name = 'Outfit_Emblem';
-  const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.008, 24), cloth(THREE, 0xffffff, { roughness: 0.4 })); plate.rotation.x = Math.PI / 2; cross.add(plate);
-  for (const [w, h] of [[0.052, 0.016], [0.016, 0.052]]) { const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.006), cyan); bar.position.z = 0.006; cross.add(bar); }
-  // stethoscope: tubing around the back of the neck (below the head), both ends resting on the coat
-  const zf = (x: number, y: number) => onJacket(x, y) + 0.035;
-  const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0.27, 0.66, zf(0.27, 0.66)), new THREE.Vector3(0.27, 0.84, zf(0.27, 0.84)), new THREE.Vector3(0.25, 0.99, 0.13), new THREE.Vector3(0.17, 1.03, -0.12),
-    new THREE.Vector3(0, 1.05, -0.24), new THREE.Vector3(-0.17, 1.03, -0.12), new THREE.Vector3(-0.25, 0.99, 0.13), new THREE.Vector3(-0.27, 0.84, zf(-0.27, 0.84)), new THREE.Vector3(-0.25, 0.7, zf(-0.25, 0.7)),
-  ]);
-  const steth = new THREE.Group(); steth.name = 'Outfit_Stethoscope';
-  steth.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.012, 8, false), tube));
-  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.016, 20), steel); head.rotation.x = Math.PI / 2; head.position.set(-0.25, 0.67, zf(-0.25, 0.67) + 0.008); steth.add(head);
-  return [{ attach: 'Torso', object: torso }, { attach: 'Torso', object: badgeAt(cross, 0.44, 0.76), accessory: true }, { attach: 'Torso', object: steth, accessory: true }, ...sleeves(THREE, coat, cyan), ...trousers(THREE, scrubDark)];
+  const coat = dyed(THREE, 0xe4eaf0, { roughness: 0.7, side: THREE.FrontSide }), arm = dyed(THREE, 0xe4eaf0, { roughness: 0.7 }), white = cloth(THREE, 0xeef3f7, { roughness: 0.6 }), lining = cloth(THREE, 0x8fb8bd, { roughness: 0.9, side: THREE.BackSide }), seam = cloth(THREE, 0xb4c3cd, { roughness: 0.9 });
+  const scrub = cloth(THREE, 0x12a59d, { roughness: 0.8 }), deep = cloth(THREE, 0x0b7f7b, { roughness: 0.8 }), pants = cloth(THREE, 0x0f8d88, { roughness: 0.82 }), under = cloth(THREE, 0xf6fafc, { roughness: 0.8 });
+  const teal = glow(THREE, 0x12c4b8, 0.35), light = glow(THREE, 0x5ff5e6, 1.3), steel = metal(THREE, 0xd3dce5), dark = cloth(THREE, 0x16263a, { roughness: 0.38 }), glove = cloth(THREE, 0x7fd6e6, { roughness: 0.45 }), band = cloth(THREE, 0xf2f7fa, { roughness: 0.6 });
+  const torso = new THREE.Group(); torso.name = 'Outfit_Medical'; const add = (...o: T3.Object3D[]) => torso.add(...o); const V = { bottom: 0.66, slope: 0.8 }, top: [number, number, number] = [1.05, 1.016, 1.055];
+  // scrubs: a V-neck with a darker edge over a white undershirt, a pocket with a heartbeat on it
+  add(torsoLayer(THREE, under, { scale: SHIRT, name: 'Outfit_Shirt' }), torsoLayer(THREE, scrub, { scale: top, cut: vNeck(V.bottom, V.slope), hem: -0.1, name: 'Outfit_Scrubs' }), ring(THREE, under, 0.25, 0.03, 0.95, 'Outfit_Neck'));
+  const v = (x: number, y: number, lift: number): P3 => [x, y, onLayer(x, y, top) + lift]; for (const s of [1, -1]) add(cord(THREE, deep, steps(14, V.bottom - 0.02, 0.92).map((y) => v(s * Math.max(0, (y - V.bottom) * V.slope), y, 0.006)), 0.021, 'Outfit_NeckEdge'));
+  const beat = cord(THREE, light, ([[-0.15, 0.42], [-0.075, 0.42], [-0.05, 0.445], [-0.03, 0.42], [-0.012, 0.36], [0.012, 0.53], [0.036, 0.37], [0.055, 0.42], [0.08, 0.44], [0.1, 0.42], [0.15, 0.42]] as const).map(([x, y]) => v(x, y, 0.012)), 0.0085, 'Outfit_Emblem');
+  // the coat
+  add(...garment(THREE, cut, { shell: coat, lining, seam, piping: teal, reach: (x, y, z) => (z > 0 ? 0.3 * bump(Math.abs(x) - cut.open(y) - (y > 0.4 ? 0.17 : 0.02), 0.045) : 0) }));
+  for (const s of [1, -1]) {
+    const S = s > 0 ? 'L' : 'R'; add(...flap(THREE, cut, white, s, 0.4, 0.75, (t) => 0.012 + 0.15 * ease(t) ** 0.85, 0.004, `Outfit_Lapel_${S}`, seam), ...flap(THREE, cut, white, s, 0.785, 0.914, (t) => 0.106 - 0.03 * t, 0.012, `Outfit_Collar_${S}`, seam));
+    add(sheet(THREE, white, 8, 10, (r, c) => cut.on(s * mix(0.25, 0.47, c), mix(-0.33, -0.1, r) - 0.018 * Math.sin(c * Math.PI) * (1 - r), 0.016), `Outfit_Pocket_${S}`), sheet(THREE, teal, 2, 10, (r, c) => cut.on(s * mix(0.245, 0.475, c), mix(-0.115, -0.09, r), 0.022), `Outfit_PocketEdge_${S}`), cord(THREE, seam, steps(16, -0.46, 0.52).map((y) => cut.on(s * (0.43 + 0.02 * Math.sin(y * 3)), y, 0.002)), 0.0032, `Outfit_Seam_${S}`));
+  }
+  for (const y of [0.34, 0.2, 0.06]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 0.013, 20), steel); b.rotation.x = Math.PI / 2; b.position.set(...cut.on(cut.open(y) + 0.045, y, 0.01)); b.name = 'Outfit_Button'; add(b); }
+  { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.335, 0.315, 0.1, 44, 1, true, 1.62, Math.PI * 2 - 3.24), white); c.scale.z = 0.94; c.position.y = 0.965; c.name = 'Outfit_StandCollar'; add(c); }
+  // breast pocket: a pen light and a thermometer
+  const pocket = new THREE.Group(); pocket.name = 'Outfit_BreastPocket'; pocket.add(sheet(THREE, white, 6, 8, (r, c) => cut.on(mix(0.3, 0.46, c), mix(0.36, 0.5, r) - 0.014 * Math.sin(c * Math.PI) * (1 - r), 0.012), 'Outfit_PocketBag'), sheet(THREE, teal, 2, 8, (r, c) => cut.on(mix(0.296, 0.464, c), mix(0.488, 0.508, r), 0.018), 'Outfit_PocketWelt'));
+  for (const [x, m, h, tip] of [[0.345, steel, 0.54, light], [0.405, white, 0.548, cloth(THREE, 0xff5a5a, { roughness: 0.3 })]] as const) { const pen = new THREE.Group(); const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.0135, 0.075, 5, 12), m); const t = new THREE.Mesh(new THREE.SphereGeometry(0.0145, 12, 10), tip); t.position.y = 0.05; pen.add(b, t); pen.position.set(...cut.on(x, h, 0.014)); pocket.add(pen); }
+  // ID card with a teal cross (not the protected red cross)
+  const id = new THREE.Group(); id.name = 'Outfit_Badge'; const plain = cloth(THREE, 0xeaf4f6, { roughness: 0.35 }); const face = printed(THREE, 192, 256, (g) => { g.fillStyle = '#f7fcfd'; g.fillRect(0, 0, 192, 256); g.fillStyle = '#12a59d'; g.fillRect(0, 0, 192, 54); g.fillStyle = '#fff'; g.font = '700 25px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('NEXUS CARE', 96, 36); g.fillStyle = '#12a59d'; g.fillRect(80, 74, 32, 92); g.fillRect(50, 104, 92, 32); g.fillStyle = '#14233a'; g.font = '800 30px system-ui, sans-serif'; g.fillText('NEXUS', 96, 204); g.fillStyle = '#5b6f86'; g.font = '600 18px system-ui, sans-serif'; g.fillText('Health guide', 96, 232); }, 0xf4f8fc);
+  const card = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.2, 0.01), [plain, plain, plain, plain, face, plain]); card.position.y = -0.125; const strap = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.05, 0.006), teal); strap.position.y = -0.012; const grip = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.022, 0.016), steel); id.add(card, strap, grip); id.position.set(...cut.on(-0.38, 0.4, 0.03)); id.rotation.set(-0.02, -0.3, 0.05);
+  // stethoscope: round the neck, down over the lapels, the chest piece on his right
+  const st = new THREE.Group(); st.name = 'Outfit_Stethoscope'; const z = (x: number, y: number, l = 0.062): P3 => cut.on(x, y, l);
+  st.add(cord(THREE, dark, [z(0.17, 0.47), z(0.235, 0.6), z(0.29, 0.75), [0.33, 0.9, 0.3], [0.3, 1.0, 0.08], [0.18, 1.035, -0.2], [0, 1.045, -0.27], [-0.18, 1.035, -0.2], [-0.3, 1.0, 0.08], [-0.33, 0.9, 0.3], z(-0.29, 0.75), z(-0.23, 0.62), z(-0.18, 0.52)], 0.0185, 'Outfit_Tube'));
+  const bell = new THREE.Group(); for (const [r, h, d, m] of [[0.062, 0.022, 0, steel], [0.048, 0.026, 0.006, dark], [0.036, 0.03, 0.008, teal]] as const) { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 32), m); c.rotation.x = Math.PI / 2; c.position.z = d; bell.add(c); } bell.position.set(...z(-0.165, 0.47, 0.066)); bell.rotation.y = -0.2; st.add(bell);
+  for (const s of [1, -1]) { const p = z(0.17, 0.47); st.add(cord(THREE, steel, [p, [p[0] + s * 0.03 - 0.005, 0.42, p[2]], [p[0] + s * 0.045, 0.36, p[2] - 0.002]], 0.009, 'Outfit_EarTube')); const bud = new THREE.Mesh(new THREE.SphereGeometry(0.017, 12, 10), dark); bud.position.set(p[0] + s * 0.045, 0.352, p[2]); st.add(bud); }
+  const out: Piece[] = [{ attach: 'Torso', object: torso }, { attach: 'Torso', object: beat, accessory: true }, { attach: 'Torso', object: pocket, accessory: true }, { attach: 'Torso', object: id, accessory: true }, { attach: 'Torso', object: st, accessory: true }, ...sleeve(THREE, arm), ...gloves(THREE, glove, glove)];
+  for (const s of ['L', 'R'] as const) { const cuff = new THREE.Group(); cuff.name = `Outfit_Cuff_${s}`; cuff.add(ring(THREE, white, 0.146, 0.02, -0.2, 'Outfit_CuffEdge'), ring(THREE, teal, 0.153, 0.008, -0.172, 'Outfit_CuffPiping'), ring(THREE, scrub, 0.13, 0.018, -0.226, 'Outfit_ScrubCuff')); out.push({ attach: `Forearm_${s}`, object: cuff }); }
+  // the head mirror: a band round the head, and a round mirror tipped up on the forehead
+  const mirror = new THREE.Group(); mirror.name = 'Outfit_Mirror'; const h = (a: number) => 1.33 + 0.07 * Math.cos(a); mirror.add(sheet(THREE, band, 5, 96, (r, c) => { const a = c * Math.PI * 2, y = h(a) - 0.05 + 0.1 * r, R = headAt(a, y) + 0.012 + 0.016 * Math.sin(r * Math.PI) ** 0.5; return [Math.sin(a) * R, y, Math.cos(a) * R]; }, 'Outfit_Band'), cord(THREE, teal, steps(80, 0, Math.PI * 2).map((a): P3 => { const R = headAt(a, h(a)) + 0.03; return [Math.sin(a) * R, h(a), Math.cos(a) * R]; }), 0.008, 'Outfit_BandLine'));
+  const disc = new THREE.Group(); const part = (g: T3.BufferGeometry, m: T3.Material, d: number) => { const o = new THREE.Mesh(g, m); o.rotation.x = Math.PI / 2; o.position.z = d; disc.add(o); return o; }; part(new THREE.CylinderGeometry(0.185, 0.16, 0.05, 48), steel, 0); const rim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.018, 12, 56), steel); rim.position.z = 0.026; disc.add(rim);
+  const dish = new THREE.MeshPhysicalMaterial({ color: 0x7fd4ee, roughness: 0.08, metalness: 0.75, clearcoat: 1, emissive: 0x2a8fa8, emissiveIntensity: 0.25, side: THREE.DoubleSide }); const bowl = part(new THREE.SphereGeometry(0.3, 40, 12, 0, Math.PI * 2, 0, 0.62), dish, 0.262); bowl.rotation.x = -Math.PI / 2; bowl.position.z = 0.27; const hole = part(new THREE.CylinderGeometry(0.026, 0.026, 0.012, 24), dark, -0.012); hole.position.z = -0.018; disc.position.set(0, 1.5, 0.76); disc.rotation.x = -0.26; mirror.add(disc);
+  const joint = new THREE.Mesh(new THREE.SphereGeometry(0.036, 18, 14), steel); joint.position.set(0, 1.375, 0.79); mirror.add(joint); out.push({ attach: 'Head', object: mirror, accessory: true });
+  return [...pack(THREE, out), ...trousers(THREE, pants)];
 }

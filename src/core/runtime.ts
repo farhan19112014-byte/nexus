@@ -13,6 +13,7 @@ import { ChatStore } from './chats';
 import { ReminderStore } from './reminders';
 import { LearningEngine } from '../learning/engine';
 import { visionHost } from '../vision/host';
+import { Notebooks } from '../modes/notebooks';
 
 export const kv = openStore();
 export const engine = new AnimationEngine();
@@ -31,7 +32,9 @@ export const learner: LearningEngine = new LearningEngine({
   activity: (kind, label) => companion.beginActivity(kind, label),
   idle: () => companion.sm.state === 'idle' && !companion.getSnapshot().busy,
 });
-export const companion = new Companion({ runtime, registry, memory, learning, api, persistent: kv.persistent, chats, reminders,
+/** what the user keeps in each specialist mode's notebook */
+export const notebooks = new Notebooks(kv);
+export const companion = new Companion({ notebooks, runtime, registry, memory, learning, api, persistent: kv.persistent, chats, reminders,
   knowledgeFor: (t) => learner.contextFor(t), onExchange: (x) => { void learner.observeExchange(x); } });
 /** Live Vision: its code loads only when the user opens it; off until they activate it; observations in memory only */
 companion.visionFor = () => visionHost.instance?.forQuestion() ?? null;
