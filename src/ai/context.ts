@@ -6,6 +6,7 @@ import { CREATION_NOUN, type ChatCreation } from '../../shared/chatCreation';
 import type { BrainResponse, ChatMessage, ResponseMeta, Source } from '../../shared/schema';
 import type { LearnOutcome } from '../skills/learning';
 import { MODES, type ModeId } from '../../shared/modes';
+import { modeAsked } from '../../shared/scientist';
 import { CAMERA_TAG, IMAGE_TAG } from '../../shared/visionContext';
 import type { SafetyNotice } from '../../shared/safety';
 
@@ -47,7 +48,7 @@ export function buildContext(messages: UIMessage[], maxMessages: number, maxChar
   const unanswered = new Set(messages.filter((m) => m.role === 'assistant' && m.status === 'failed' && m.replyTo).map((m) => m.replyTo!));
   const lastUser = [...messages].reverse().find((m) => m.role === 'user')?.id;
   const usable = messages.filter((m) => (m.role === 'user' || m.role === 'assistant') && (m.status === 'complete' || (m.role === 'user' && m.status !== 'cancelled')) && m.text.trim()
-    && !(m.role === 'user' && m.id !== lastUser && unanswered.has(m.id)));
+    && !(m.role === 'user' && m.id !== lastUser && (unanswered.has(m.id) || modeAsked(m.text))));   // "legal mode" was a command to the app: it is no part of the next question
   // the contents of a creation go along once, with its newest message
   const newest = new Map<string, string>(); for (const m of usable) if (m.creation) newest.set(m.creation.ref, m.id);
   const out: ChatMessage[] = [];

@@ -19,7 +19,7 @@ const FILLER = new Set(('a an the this that these those it its i me my we our yo
   + 'what which who whom whose why how when where whether if then than so and or not no yes nor but of to in on for with without from by as at about into between during after before over under up down out off vs versus '
   + 'explain tell describe show give compare list help know understand learn teach mean means meaning please want need like use using used make made get gets put find ask asking say said call called choose pick keep happen happens happening work works working '
   + 'small short simple simply quick quickly brief basic basics easy detail detailed details step steps example examples table diagram picture code snippet word words sentence question questions answer answers thing things something anything everything some any all each every more most much many very just also only really '
-  + 'difference differences different one two best good better right wrong way ways body doctor map person people someone filed practice cannot typeerror read reading property properties'
+  + 'difference differences different one two best good better right wrong way ways body doctor class grade standard chapter ncert cbse level kid kids child beginner beginners map person people someone filed practice cannot typeerror read reading property properties'
 ).split(' '));
 /** technical words that are also everyday ones: kept when nothing else says what the question is about, or beside another subject */
 const TECH = new Set(['list', 'table', 'code', 'call', 'get', 'put', 'find', 'for', 'if', 'while', 'with', 'this', 'map']);
@@ -28,9 +28,12 @@ export function keywords(q: string, tech = false): string[] {
   const words = q.replace(/['’](?:s|t|re|ve|ll|d|m)\b/gi, '').split(/[^\p{L}\p{N}+#.-]+/u).map((w) => w.replace(/^[.-]+|[.-]+$/g, '')).filter(Boolean);
   // "compare a Python list and a tuple in a small table": the list is the subject, the table is how to show it
   const how = /\b(?:in|with|as|using)\s+(?:a|an|the)?\s*(?:\w+\s+){0,2}(?:table|list|code example|example|steps?|words?|diagram)\b.*$/i.exec(q); const end = how && how.index > 12 ? q.slice(0, how.index).toLowerCase() : null;
-  const keep = words.filter((w) => { const l = w.toLowerCase(); if (end !== null && !end.includes(l)) return false; if (FILLER.has(l)) return tech && TECH.has(l) && (l === 'map' || new RegExp(`\\b(?:a|an|the|python|js|javascript|sql|java|html|react)\\s+${l}\\b`, 'i').test(q)); return l.length > 2 || /[\p{Lu}\d+#]/u.test(w); });
+  const keep = words.filter((w) => { const l = w.toLowerCase(); if (end !== null && !end.includes(l)) return false; if (/^\d+(?:th|st|nd|rd)?$/.test(l) && /\b(?:class|grade|standard|chapter|std)\s*$/i.test(q.slice(0, q.toLowerCase().indexOf(l))) || /^\d+(?:th|st|nd|rd)$/.test(l)) return false; if (FILLER.has(l)) return tech && TECH.has(l) && (l === 'map' || new RegExp(`\\b(?:a|an|the|python|js|javascript|sql|java|html|react)\\s+${l}\\b`, 'i').test(q)); return l.length > 2 || /[\p{Lu}\d+#]/u.test(w); });
   return [...new Map(keep.map((w) => [w.toLowerCase(), w])).values()].slice(0, 5);
 }
+/** short names in law that mean something else to everyone else ("FIR" is also a tree) */
+const LAW: Record<string, string> = { FIR: 'First information report', PIL: 'Public interest litigation', RTI: 'Right to Information Act', IPC: 'Indian Penal Code', BNS: 'Bharatiya Nyaya Sanhita', BNSS: 'Bharatiya Nagarik Suraksha Sanhita', BSA: 'Bharatiya Sakshya Adhiniyam', CRPC: 'Code of Criminal Procedure', CPC: 'Code of Civil Procedure', NDA: 'Non-disclosure agreement', POCSO: 'Protection of Children from Sexual Offences Act', LLP: 'Limited liability partnership', IPR: 'Intellectual property' };
+export const lawWords = (q: string) => q.replace(/\b[A-Z][A-Za-z]{1,4}\b/g, (w) => LAW[w.toUpperCase()] ?? w);
 /** the same word in British and American spelling, singular */
 const plain = (s: string) => terms(s).map((w) => w.replace(/ae|oe/g, 'e').replace(/our$/, 'or'));
 /** a page counts only when its title or text speaks about the subject */
@@ -64,10 +67,10 @@ const papers = (base: string): Place => async (q, s) => {
 
 /** Several places asked together: the best page of each first, then the second of each */
 export class Shelf implements ResearchProvider {
-  constructor(public id: string, private places: Place[], private general: ResearchProvider | null, private alongside = false) {}
+  constructor(public id: string, private places: Place[], private general: ResearchProvider | null, private alongside = false, private say: (q: string) => string = (q) => q) {}
   configured() { return { ok: true }; }
   async search(q: string, signal: AbortSignal, o: { fresh?: boolean; study?: boolean } = {}): Promise<Source[]> {
-    const k = keywords(q).join(' ') || q;
+    q = this.say(q); const k = keywords(q).join(' ') || q;
     const wide = async () => { if (!this.general?.configured().ok) return []; if (this.alongside) return this.general.search(q, signal, { ...o, study: true }); return (await this.general.search(k, signal, { ...o, study: true })).filter((r) => inTitle(k, r.title) > 0); };   // no source is better than one about something else
     const [own, more] = await Promise.all([Promise.allSettled(this.places.map((p) => p(q, signal))), this.alongside ? wide().catch(() => []) : null]);
     const lists = own.map((x) => (x.status === 'fulfilled' ? x.value.filter((r) => about(q, r)) : [])); const mixed: Raw[] = []; for (let i = 0; i < 3; i++) for (const l of lists) if (l[i]) mixed.push(l[i]);
@@ -80,5 +83,5 @@ const LIVE: ShelfBases = { medline: 'https://wsearch.nlm.nih.gov', stack: 'https
 /** simple: Wikipedia in simple English, for learners. law: a web search that is steered to official law pages. */
 export function makeShelves(general: ResearchProvider | null, simple: ResearchProvider | null, law: ResearchProvider | null, bases: ShelfBases = LIVE): Partial<Record<ModeId, ResearchProvider>> {
   return { scientist: new Shelf('scientist shelf', [papers(bases.papers)], general, true), medical: new Shelf('medical shelf', [medline(bases.medline)], general), it: new Shelf('IT shelf', [stack(bases.stack)], general),
-    education: new Shelf('education shelf', simple ? [async (q, s) => { const k = keywords(q).join(' ') || q; return (await simple.search(k, s, { study: true })).filter((r) => inTitle(k, r.title) > 0); }] : [], general), legal: new Shelf('legal shelf', law ? [(q, s) => law.search(`${q}. Prefer official law pages (indiacode.nic.in, courts, government and parliament sites).`, s)] : [], general) };
+    education: new Shelf('education shelf', simple ? [async (q, s) => { const k = keywords(q).join(' ') || q; return (await simple.search(k, s, { study: true })).filter((r) => inTitle(k, r.title) > 0); }] : [], general), legal: new Shelf('legal shelf', law ? [(q, s) => law.search(`${q}. Prefer official law pages (indiacode.nic.in, courts, government and parliament sites).`, s)] : [], general, false, lawWords) };
 }
