@@ -32,6 +32,11 @@ describe('[A231] what a real model gets wrong', () => {
     expect(fitting({ head: 'x', show: null, body: 'The sun warms the water.' })).toMatchObject({ k: 'things', items: [{ art: 'sun' }, { art: 'drop' }] });
   });
 });
+describe('[A232] the page about the heart', () => {
+  const HEART = '# The Human Heart\nHere we are.\n## Chambers\n@parts Whole: Right Atrium, Right Ventricle, Left Atrium, Left Ventricle\nThe top two are the atria, which collect blood coming into the heart [heart]. The bottom two are the ventricles [target].';
+  it('[A232] "Whole" becomes the name of the thing, and Latin plurals still name their piece', () => { const p = chapterOf(HEART)!.parts[0]; expect(p.body).not.toMatch(/\[/); const s = fitting(p); expect(s).toMatchObject({ k: 'parts', whole: { label: 'The Human Heart', art: 'heart' } }); const l = (s as { items: { label: string }[] }).items.map((i) => i.label); expect(named('The top two are the atria.', l)).toEqual([0, 2]); expect(named('The bottom two are the ventricles.', l)).toEqual([1, 3]); });
+  it('[A232] names of objects in a sentence are not said or shown, but only where there are pages', () => { expect(stripShow(HEART)).not.toMatch(/\[(?:heart|target)\]/); const g = new ShowGate(); g.next(HEART); expect(g.clean('into the heart [heart].')).toBe('into the heart.'); expect(new ShowGate().clean('see [heart]')).toBe('see [heart]'); expect(stripShow('mail a@b.in about [heart]')).toBe('mail a@b.in about [heart]'); });
+});
 describe('[A230] show lines are not words', () => {
   it('[A230] never said, however the text is cut on its way', () => {
     const want = stripShow(REPLY); expect(want).not.toMatch(/@/);

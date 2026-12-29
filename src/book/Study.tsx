@@ -79,7 +79,7 @@ function Book({ m, asked, world, away, topic }: { m: UIMessage | null; asked?: s
       <i className="bk-block" aria-hidden />
       <div className={`bk-page${back ? ' back' : ''}`} key={at}>
         {P ? <>
-          <PopUp show={show} head={P.head} world={world} said={!own || reading.current === at ? said : ''} talking={voiced && !away} ready={!away} />
+          <PopUp show={show} head={P.head} topic={`${chapter?.title ?? ''} ${topic}`} world={world} said={!own || reading.current === at ? said : ''} talking={voiced && !away} ready={!away} />
           <div className="bk-words" ref={words} tabIndex={0} aria-live="polite">
             {at === 0 && chapter?.title && <p className="bk-chapter">{chapter.title}</p>}{at === 0 && chapter?.intro && <div className="bk-intro"><Markdown text={chapter.intro} /></div>}
             <h2>{P.head}</h2><Markdown text={P.body} />{live && at === parts.length - 1 && <span className="cursor" aria-hidden>▍</span>}{last && !!m?.sources?.length && <p className="bk-from">Read for this: {m.sources.slice(0, 3).map((x, i) => <span key={x.id}>{i > 0 && ', '}<a href={x.url} target="_blank" rel="noreferrer noopener">{x.title}</a></span>)}</p>}

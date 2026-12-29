@@ -17,7 +17,7 @@ const pictures = new Map<string, Promise<ImageResult | null>>();
 export function fetchPicture(q: string) { let p = pictures.get(q); if (!p) { p = companion.picture(q); pictures.set(q, p); void p.then((r) => { if (!r) pictures.delete(q); }); if (pictures.size > 60) pictures.delete(pictures.keys().next().value!); } return p; }
 
 const amount = (v: number) => (v >= 1e9 ? `${+(v / 1e9).toFixed(1)} billion` : v >= 1e6 ? `${+(v / 1e6).toFixed(1)} million` : v >= 1e4 ? v.toLocaleString('en-IN') : String(+v.toFixed(2)));
-export function PopUp({ show, head, world, said, talking, ready }: { show: Show | null; head: string; world: World; /** the sentence he is saying */ said: string; talking: boolean; /** false while the film plays: nothing stands up yet */ ready: boolean }) {
+export function PopUp({ show, head, topic = '', world, said, talking, ready }: { show: Show | null; head: string; /** what the whole chapter is about */ topic?: string; world: World; /** the sentence he is saying */ said: string; talking: boolean; /** false while the film plays: nothing stands up yet */ ready: boolean }) {
   const labels = labelsOf(show); const [lit, setLit] = useState<number[]>([]); const [tick, setTick] = useState(0);
   useEffect(() => { const hit = talking && said ? named(said, labels) : []; if (hit.length) setLit(hit); }, [said, talking]); // eslint-disable-line react-hooks/exhaustive-deps
   // without a voice the pieces are shown one after the other, once
@@ -29,7 +29,7 @@ export function PopUp({ show, head, world, said, talking, ready }: { show: Show 
   const card = (it: Item, i: number, more?: CSSProperties) => <li className={cls(i, it.art ? '' : ' bare')} key={i} style={nth(i, more)}><span className="pu-card">{art(it.art, i)}<b>{it.label}</b></span></li>;
   const big = (name: ArtName | null, label: string): ReactNode => <div className="pu-one pu" style={nth(0)}><span className="pu-card">{art(name ?? 'book', 0)}<b>{label}</b></span></div>;
   let body: ReactNode = null;
-  if (!show || (show.k === 'picture' && pic === null)) body = big((show?.k === 'picture' && show.art) || artFor(`${head} ${query ?? ''}`), show?.k === 'picture' ? show.query : head);
+  if (!show || (show.k === 'picture' && pic === null)) body = big((show?.k === 'picture' ? show.art : null) ?? artFor(`${head} ${query ?? ''}`) ?? artFor(topic), show?.k === 'picture' ? show.query : head);
   else if (show.k === 'picture') body = pic ? <figure className="pu-photo pu" style={nth(0)}><span className="pu-card"><img src={pic.url} alt={show.caption || pic.title} referrerPolicy="no-referrer" decoding="async" /><figcaption>{show.caption || pic.title}<small><a href={pic.fileUrl} target="_blank" rel="noopener noreferrer">{pic.author !== 'Unknown' ? pic.author : 'Author unknown'}, {pic.license}</a></small></figcaption></span></figure> : <p className="pu-wait" role="status">Finding a picture of “{show.query}”…</p>;
   else if (show.k === 'flow') body = <ol className={`pu-flow n${show.items.length}`}>{show.items.map((it, i) => card(it, i))}</ol>;
   else if (show.k === 'things') body = <ol className={`pu-flow things n${show.items.length}`}>{show.items.map((it, i) => card(it, i))}</ol>;
