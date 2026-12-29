@@ -7,6 +7,7 @@
  * Every turn has a token: a cancelled or superseded turn can never overwrite a newer one (Asset 46).
  * Success reactions only follow verified results (Asset 36); failures get an explanation + retry (35, 47).
  */
+import { ShowGate, stripShow } from '../../shared/showLines';
 import type { ChatCreation } from '../../shared/chatCreation';
 import { UiSounds } from './uiSounds';
 import { curatedFor } from '../../shared/curatedImages';
@@ -128,7 +129,7 @@ export class Companion {
     this.sm.on((s, prev) => this.onState(s, prev));
     this.tts.hooks = {
       onStart: () => { if (this.voiceOut?.engineName === 'server') this.set({ voiceIssue: null, voiceOkAt: Date.now() }); this.engine.setSpeaking(true); if (this.sm.state === 'responding' || this.sm.state === 'processing') this.sm.go('speaking'); this.set({ speaking: true }); },
-      onSentence: (t, sec) => { this.pres()?.sentence(t, sec); },   // the 3D presence plans gestures from what is being said
+      onSentence: (t, sec) => { this.pres()?.sentence(t, sec); this.sayings.forEach((f) => f(t)); },   // the 3D presence plans gestures from what is being said
       onWord: (w) => { const v = visemeFor(w); this.engine.speechPulse(v.open, v.round); },
       onLevel: (l, sh) => { if (this.engine.isSpeaking()) this.engine.speechLevel(l, sh); },
       onIdle: () => { this.engine.setSpeaking(false); this.engine.cancelTag('speechbeat'); this.set({ speaking: false }); const f = this.speechDone; this.speechDone = null; f?.(); },
@@ -675,7 +676,7 @@ export class Companion {
     else if (vision) { this.smallTalk.add(asst.id); this.patch(user.id, { vision: true }); }   // the camera is the picture: no reference image is looked up for this reply; the turn is marked [camera on] in later context
     const context = o.context || knowledge.length || vision ? { ...(o.context ?? {}), ...(knowledge.length ? { knowledge } : {}), ...(vision ? { vision } : {}) } : null;
     const t0 = performance.now();
-    let streamed = '', ttsBuf = '', firstDelta = true, headApplied = false;
+    let streamed = '', ttsBuf = '', firstDelta = true, headApplied = false; const gate = new ShowGate();   // what a page shows is not said
     let mouthTimer: ReturnType<typeof setInterval> | null = null;
     const voiceOn = s.voiceOutput && this.tts.supported;
     try {
@@ -705,7 +706,7 @@ export class Companion {
           streamed += t;
           if (wasShort && streamed.length > 280) queueMicrotask(() => { if (token === this.token && (this.sm.state === 'responding' || this.sm.state === 'speaking')) this.d.runtime.setMotion(this.motionFor(this.sm.state)); });
           this.patch(asst.id, { text: streamed, status: 'streaming', stage: 'streaming' });
-          if (voiceOn) { ttsBuf += t; const [sent, rest] = takeSentences(ttsBuf); ttsBuf = rest; for (const x of sent) this.voice(x, 'warm'); }
+          if (voiceOn) { ttsBuf += gate.next(t); const [sent, rest] = takeSentences(ttsBuf); ttsBuf = rest; for (const x of sent) this.voice(x, 'warm'); }
         },
       });
       // the approximate text-mouth stops whatever happens next (a superseded turn must not leave it pulsing forever)
@@ -713,8 +714,8 @@ export class Companion {
       if (token !== this.token) return;
       this.reqAbort = null;
       const resp = BrainResponseSchema.parse(result.response);   // client-side re-validation (Asset 93)
-      if (voiceOn && ttsBuf.trim()) this.voice(ttsBuf, resp.speakingStyle);
-      if (voiceOn && !streamed) this.voice(resp.reply, resp.speakingStyle);
+      ttsBuf += gate.end(); if (voiceOn && ttsBuf.trim()) this.voice(ttsBuf, resp.speakingStyle);
+      if (voiceOn && !streamed) this.voice(stripShow(resp.reply), resp.speakingStyle);
       this.diagnostics.log({ type: 'request', code: result.meta.isLLM ? 'llm_ok' : 'demo_ok', ms: Math.round(performance.now() - t0), detail: `${result.meta.provider}${result.meta.streamed ? ' streamed' : ''}${result.meta.droppedFields.length ? ` dropped:${result.meta.droppedFields.join(',')}` : ''}` }, text);
       const notes: string[] = [];
       if (result.offline) notes.push('You chose the offline demo: this answer is scripted (not an AI) because the NEXUS server was unreachable.');
@@ -1008,6 +1009,11 @@ export class Companion {
     this.tts.resume(); this.engine.setSpeaking(true); this.go('speaking'); return true;
   }
   /** the words of a reply wait while something plays that he should not talk over (the flight of a deep dive) */
+  private sayings = new Set<(sentence: string) => void>();
+  /** hears every sentence as he begins to say it (the pages of the textbook turn with his voice) */
+  onSaying(f: (sentence: string) => void) { this.sayings.add(f); return () => { this.sayings.delete(f); }; }
+  /** a free, credited picture of something, for a page that shows it; null when there is none */
+  picture(query: string): Promise<ImageResult | null> { if (this.settings.visuals === 'off' || typeof this.d.api.visualImage !== 'function') return Promise.resolve(null); return this.d.api.visualImage(query).then((r) => r.image, () => null); }
   private held: [string, BrainResponse['speakingStyle']][] | null = null; private heldFor: ReturnType<typeof setTimeout> | undefined;
   private voice(text: string, style: BrainResponse['speakingStyle']) { if (this.held) this.held.push([text, style]); else this.tts.enqueue(text, style); }
   holdSpeech(on: boolean) {
@@ -1018,7 +1024,7 @@ export class Companion {
   /** Reads one reply aloud on request (spec §13.2 play control). Uses the system's speech voices; reports when unavailable. */
   readAloud(text: string): boolean {
     if (!this.tts.supported) { this.notifications.push('error', 'Spoken replies are not available here — this system has no speech voices.', { react: false }); return false; }
-    const plain = text.replace(/```[\s\S]*?```/g, ' (code) ').replace(/[*_`#>]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').trim();
+    const plain = stripShow(text).replace(/```[\s\S]*?```/g, ' (code) ').replace(/[*_`#>]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').trim();
     if (!plain) return false;
     this.stopSpeaking(); this.tts.enqueue(plain.slice(0, 4000), 'warm'); return true;
   }

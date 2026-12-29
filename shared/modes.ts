@@ -46,7 +46,7 @@ export const MODES: Record<ModeId, ModeDef> = {
     icon: 'flask', outfit: 'scientist', permissions: { research: true, visuals: 'all', skills: false, memory: true }, notice: null, option: 'level', enabled: true, shelf: 'Wikipedia and research papers (Europe PMC)',
   },
   education: {
-    id: 'education', name: 'Educational', tagline: 'Learn, step by step', description: 'Explains concepts at your level, works through exercises and builds revision material.',
+    id: 'education', name: 'Educational', tagline: 'Learn, step by step', description: 'Explains concepts at your level, works through exercises and builds revision material. Say “deep dive” and he takes you into the textbook.',
     icon: 'book', outfit: 'education', permissions: { research: true, visuals: 'all', skills: false, memory: true }, notice: null, option: 'level', enabled: true, shelf: 'Wikipedia in simple English',
   },
   medical: {

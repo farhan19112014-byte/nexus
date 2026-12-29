@@ -1,4 +1,5 @@
 /** Assets 85/86 — conversation: history with status & timestamps, streaming, retry, cancel, sources, consent prompts, proposals, disclosures. */
+import { stripShow } from '../../shared/showLines';
 import { betterMode } from '../../shared/modeHint';
 import { MODES } from '../../shared/modes';
 import { fmtDay, type Freshness } from '../../shared/freshness';
@@ -65,7 +66,7 @@ function AskSpecialist({ m }: { m: UIMessage }) {
 }
 export function Message({ m, lastUser, lastAssistant, onEdit }: { m: UIMessage; lastUser?: boolean; lastAssistant?: boolean; onEdit?: () => void }) {
   const [copied, setCopied] = useState(false);
-  const copy = async () => { try { await navigator.clipboard.writeText(m.text); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { companion.notifications.push('error', 'Copy failed — your browser blocked clipboard access.'); } };
+  const copy = async () => { try { await navigator.clipboard.writeText(stripShow(m.text)); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { companion.notifications.push('error', 'Copy failed — your browser blocked clipboard access.'); } };
   const [open, setOpen] = useState(false);
   useStore(memory);
   if (m.role === 'system') return <div className={`msg system${m.mode ? ' mode-switch-note' : ''}`}>{m.text}</div>;
@@ -75,7 +76,7 @@ export function Message({ m, lastUser, lastAssistant, onEdit }: { m: UIMessage; 
     <article className={`msg ${m.role} ms-${m.status}`} aria-busy={m.status === 'streaming' || m.status === 'sending'}>
       {m.safety && <div className="safety-banner" role="alert" data-testid="safety-banner">{m.safety.notice}</div>}
       <div className="bubble">
-        {m.role === 'assistant' && m.text ? <Markdown text={m.text} /> : m.text || (m.status === 'sending' ? <span className="typing" aria-label={m.stage === 'researching' ? 'Researching' : 'Waiting for the AI'}><i /><i /><i /> {m.stage === 'researching' ? 'researching…' : ''}</span> : m.status === 'cancelled' ? <em>cancelled before any reply</em> : '')}
+        {m.role === 'assistant' && m.text ? <Markdown text={stripShow(m.text)} /> : m.text || (m.status === 'sending' ? <span className="typing" aria-label={m.stage === 'researching' ? 'Researching' : 'Waiting for the AI'}><i /><i /><i /> {m.stage === 'researching' ? 'researching…' : ''}</span> : m.status === 'cancelled' ? <em>cancelled before any reply</em> : '')}
         {m.status === 'streaming' && <span className="cursor" aria-hidden>▍</span>}
       </div>
       {m.status !== 'sending' && m.status !== 'streaming' && <div className="msg-meta">

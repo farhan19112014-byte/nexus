@@ -20,3 +20,7 @@ One NEXUS, five operational modes: **Default** (the original companion), **Educa
 ## Tests
 - Unit: `src/tests/unit/modes.test.ts`, `src/tests/integration/companion.test.ts` (`[A150]`).
 - Browser: `npm run build && npm run test:e2e:modes` — real Gemini SDK against a mock endpoint, mock ElevenLabs, WebGL outfits.
+
+## The deep dive of Educational mode: into the textbook
+
+"Deep dive in …" (or the button **Go into the book** under an answer) takes NEXUS into the textbook: a 17-second film (`src/book/film`, skippable, left out under reduced motion), then a page for every part of his answer (`src/book/Study.tsx`). Under each heading the model writes one show line (`@flow Sunlight [sun] > Leaf [plant] > Sugar`), read by `shared/show.ts` and drawn as a paper pop-up (`src/book/PopUp.tsx`); it is never spoken or shown as text (`shared/showLines.ts`). The pages turn with his voice, and the piece he names lights up. The ten paper worlds are drawn in `src/book/worlds.ts`.
