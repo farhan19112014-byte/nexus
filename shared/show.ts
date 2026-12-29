@@ -8,7 +8,9 @@ import { LINE } from './showLines';
 
 export interface Item { label: string; art: ArtName | null }
 export type Show =
-  | { k: 'picture'; query: string; caption: string }
+  | { k: 'picture'; query: string; caption: string; art?: ArtName }
+  /** things from the text itself, when the show line was missing or about something else */
+  | { k: 'things'; items: Item[] }
   | { k: 'flow' | 'cycle'; items: Item[] }
   | { k: 'parts'; whole: Item; items: Item[] }
   | { k: 'compare'; sides: [Side, Side] }
@@ -28,7 +30,7 @@ export function item(t: string): Item | null {
 const items = (t: string, by: RegExp, max: number) => t.split(by).map(item).filter((x): x is Item => !!x).slice(0, max);
 export function readShow(line: string): Show | null {
   const m = LINE.exec(line); if (!m) return null; const k = m[1].toLowerCase(), t = m[2].trim(); if (!t) return null;
-  if (k === 'picture') { const [q, c = ''] = t.split('|'); const query = cut(q, 80); return query.length > 1 ? { k, query, caption: cut(c, 120) } : null; }
+  if (k === 'picture') { const [q, c = ''] = t.split('|'); const i = item(q), query = cut(q.replace(/\[[^\]]*\]/g, ''), 80); return i && query.length > 1 ? { k, query, caption: cut(c, 120), ...(/\[/.test(q) && i.art ? { art: i.art } : {}) } : null; }
   if (k === 'flow' || k === 'cycle') { const list = items(t, /\s*(?:>|→|->)\s*/, 6); return list.length >= (k === 'flow' ? 2 : 3) ? { k, items: list } : null; }
   if (k === 'parts') { const i = t.indexOf(':'); if (i < 1) return null; const whole = item(t.slice(0, i)), list = items(t.slice(i + 1), /\s*[,;]\s*/, 6); return whole && list.length > 1 ? { k, whole, items: list } : null; }
   if (k === 'compare') { const side = (x: string): Side | null => { const i = x.indexOf(':'); if (i < 1) return null; const title = item(x.slice(0, i)), points = x.slice(i + 1).split(/\s*[,;]\s*/).map((p) => cut(p, 48)).filter(Boolean).slice(0, 4); return title && points.length ? { title, points } : null; }; const [a, b] = t.split(/\s+(?:\/|vs\.?)\s+/i).map(side); return a && b ? { k, sides: [a, b] } : null; }
@@ -38,7 +40,8 @@ export function readShow(line: string): Show | null {
   return null;
 }
 /** a reply written inside the book: its title and first words, then one page per "## " heading; null when it has no such pages */
-export function chapterOf(text: string): Chapter | null {
+export function chapterOf(reply: string): Chapter | null {
+  const text = reply.replace(/[ \t]*\[\d{1,2}(?:\s*,\s*\d{1,2})*\](?!\()/g, '');   // no reference marks on the page: the source stands on the last one
   let title = ''; const intro: string[] = []; const parts: Part[] = []; let body: string[] = []; let code = false;
   const close = () => { const p = parts.at(-1); if (p) p.body = body.join('\n').trim(); else intro.push(...body); body = []; };
   for (const l of text.split('\n')) {
@@ -48,6 +51,22 @@ export function chapterOf(text: string): Chapter | null {
     if (!code && /^\s*@[a-z]{0,8}$/i.test(l)) continue; body.push(l);
   }
   close(); return parts.length ? { title, intro: intro.join('\n').trim(), parts } : null;
+}
+const NOUNS: [RegExp, ArtName][] = [
+  [/^sun(?:light|shine)?s?$/, 'sun'], [/^(?:water|rain|rivers?|oceans?|drops?|blood|oil)$/, 'drop'], [/^(?:plants?|lea(?:f|ves)|trees?|roots?|seeds?|crops?|flowers?|forests?|soil)$/, 'plant'], [/^(?:food|sugar|glucose|starch|meals?)$/, 'food'], [/^(?:hearts?|lungs?|muscles?|body)$/, 'heart'], [/^(?:earth|world|countr(?:y|ies)|india|continents?)$/, 'globe'],
+  [/^(?:moon|night)$/, 'moon'], [/^(?:planets?|stars?|space|galax(?:y|ies))$/, 'planet'], [/^(?:energy|electricity|current|lightning|batter(?:y|ies))$/, 'bolt'], [/^(?:atoms?|molecules?|electrons?|protons?|nucleus)$/, 'atom'], [/^(?:acids?|chemicals?|solutions?|gas(?:es)?|oxygen|carbon|hydrogen)$/, 'flask'], [/^(?:volcano(?:es)?|lava|magma)$/, 'volcano'], [/^(?:rockets?|satellites?)$/, 'rocket'],
+  [/^(?:machines?|engines?|gears?|factor(?:y|ies)|cars?|wheels?)$/, 'gear'], [/^(?:computers?|phones?|internet|software)$/, 'laptop'], [/^(?:money|coins?|taxes|trade|banks?)$/, 'coins'], [/^(?:temples?|kings?|empires?|parliament|court|government)$/, 'temple'], [/^(?:books?|letters?|stor(?:y|ies)|poems?|laws?|constitution)$/, 'book'], [/^(?:clocks?|hours?|minutes?|seconds?)$/, 'clock'], [/^(?:balls?|cricket|football)$/, 'ball'], [/^(?:students?|teachers?|schools?)$/, 'cap'], [/^(?:pencils?|pens?|writing)$/, 'pencil'],
+];
+const plain = (t: string) => t.replace(/[*_`#]+/g, ''); const wordsIn = (t: string) => plain(t).match(/[\p{L}\p{M}]+/gu) ?? [];
+/** up to four things that the text names, in its order, each with its own object */
+export function thingsIn(text: string): Item[] {
+  const out: Item[] = []; for (const w of wordsIn(text)) { const l = w.toLowerCase(), art = NOUNS.find(([r]) => r.test(l))?.[1]; if (!art || out.some((x) => x.art === art)) continue; out.push({ label: w[0].toUpperCase() + w.slice(1), art }); if (out.length === 4) break; } return out;
+}
+/** What really stands on a finished page: pieces that the text never names help nobody, so then things from the text itself stand there. */
+export function fitting(p: Part): Show | null {
+  const s = p.show; const own = (): Show | null => { const items = thingsIn(p.body); return items.length > 1 ? { k: 'things', items } : null; }; if (!s) return own();
+  const labels = s.k === 'flow' || s.k === 'cycle' || s.k === 'parts' ? s.items.map((i) => i.label) : s.k === 'compare' ? s.sides.map((x) => x.title.label) : null; if (!labels) return s;
+  const said = named(plain(`${p.head} ${p.body}`), labels).length; return said >= Math.min(2, labels.length) ? s : own() ?? (said ? s : null);
 }
 /** letters and digits only: what is said and what is written differ in marks and spaces */
 export const bare = (t: string) => t.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '');

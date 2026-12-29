@@ -13,7 +13,7 @@ import { attention, rectPoint } from '../character3d/attention';
 import { speakable } from '../voice/speakable';
 import { RoomBehind, RoomBoard, RoomFront } from '../rooms/Rooms';
 import type { UIMessage } from '../ai/context';
-import { chapterOf, pageOf, type Part } from '../../shared/show';
+import { chapterOf, fitting, pageOf, type Part } from '../../shared/show';
 import { isDeepDive, subjectOf } from '../../shared/scientist';
 import { nothingToPicture } from '../../shared/visual';
 import { trip, WORLD_NAME, type World } from './trip';
@@ -68,7 +68,7 @@ function Book({ m, asked, world, away, topic }: { m: UIMessage | null; asked?: s
   const voiced = snap.speaking || snap.state === 'paused';
   useEffect(() => { if (!said) return; reading.current = pageOf(said, pages.current, reading.current); if (!ownRef.current) { setBack(false); setPage(reading.current); } }, [said]);
   const turn = (to: number) => { setBack(to < at); setOwn(true); setPage(to); }; const follow = () => { setOwn(false); setBack(reading.current < at); setPage(reading.current); };
-  const P: Part | null = parts[at] ?? null; const next = parts[at + 1]; useEffect(() => { if (next?.show?.k === 'picture') void fetchPicture(next.show.query); }, [next]);
+  const P: Part | null = parts[at] ?? null; const show = useMemo(() => (P ? (live && at === parts.length - 1 ? P.show : fitting(P)) : null), [P, live, at, parts.length]); const next = parts[at + 1]; useEffect(() => { if (next?.show?.k === 'picture') void fetchPicture(next.show.query); }, [next]);
   // he looks at what he shows, and points at every new page
   const box = useRef<HTMLElement>(null); useEffect(() => { if (away) { attention.set('visual', null); return; } attention.set('visual', { label: 'the page', point: () => rectPoint(box.current?.querySelector('.pu.lit .pu-card') ?? box.current, 0.4, box.current?.querySelector('.pu.lit') ? 0.5 : 0.25) }); const h = setTimeout(() => attention.focus('visual'), 500); return () => { clearTimeout(h); attention.set('visual', null); }; }, [away]);
   const seen = useRef(0); useEffect(() => { if (seen.current === at || away) return; seen.current = at; attention.focus('visual'); if (voiced && !calm && !own) void companion.playSkill('point_right'); }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -79,10 +79,10 @@ function Book({ m, asked, world, away, topic }: { m: UIMessage | null; asked?: s
       <i className="bk-block" aria-hidden />
       <div className={`bk-page${back ? ' back' : ''}`} key={at}>
         {P ? <>
-          <PopUp show={P.show} head={P.head} world={world} said={!own || reading.current === at ? said : ''} talking={voiced && !away} ready={!away} />
+          <PopUp show={show} head={P.head} world={world} said={!own || reading.current === at ? said : ''} talking={voiced && !away} ready={!away} />
           <div className="bk-words" ref={words} tabIndex={0} aria-live="polite">
             {at === 0 && chapter?.title && <p className="bk-chapter">{chapter.title}</p>}{at === 0 && chapter?.intro && <div className="bk-intro"><Markdown text={chapter.intro} /></div>}
-            <h2>{P.head}</h2><Markdown text={P.body} />{live && at === parts.length - 1 && <span className="cursor" aria-hidden>▍</span>}
+            <h2>{P.head}</h2><Markdown text={P.body} />{live && at === parts.length - 1 && <span className="cursor" aria-hidden>▍</span>}{last && !!m?.sources?.length && <p className="bk-from">Read for this: {m.sources.slice(0, 3).map((x, i) => <span key={x.id}>{i > 0 && ', '}<a href={x.url} target="_blank" rel="noreferrer noopener">{x.title}</a></span>)}</p>}
           </div></>
           : <>
             <PopUp show={null} head={m && !live ? (asked && subjectOf(asked)) || topic : topic} world={world} said="" talking={false} ready={!away} />

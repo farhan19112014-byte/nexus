@@ -10,7 +10,7 @@ import type { World } from './trip';
 
 /** the words on the pieces, in their order */
 export function labelsOf(s: Show | null): string[] {
-  if (!s) return []; switch (s.k) { case 'flow': case 'cycle': case 'parts': return s.items.map((i) => i.label); case 'compare': return s.sides.map((x) => x.title.label); case 'timeline': return s.events.map((e) => `${e.date} ${e.item.label}`); case 'bars': return s.bars.map((b) => b.label); default: return []; }
+  if (!s) return []; switch (s.k) { case 'flow': case 'cycle': case 'parts': case 'things': return s.items.map((i) => i.label); case 'compare': return s.sides.map((x) => x.title.label); case 'timeline': return s.events.map((e) => `${e.date} ${e.item.label}`); case 'bars': return s.bars.map((b) => b.label); default: return []; }
 }
 const pictures = new Map<string, Promise<ImageResult | null>>();
 /** asked for once; the next page's picture is fetched while this one is explained */
@@ -29,9 +29,10 @@ export function PopUp({ show, head, world, said, talking, ready }: { show: Show 
   const card = (it: Item, i: number, more?: CSSProperties) => <li className={cls(i, it.art ? '' : ' bare')} key={i} style={nth(i, more)}><span className="pu-card">{art(it.art, i)}<b>{it.label}</b></span></li>;
   const big = (name: ArtName | null, label: string): ReactNode => <div className="pu-one pu" style={nth(0)}><span className="pu-card">{art(name ?? 'book', 0)}<b>{label}</b></span></div>;
   let body: ReactNode = null;
-  if (!show || (show.k === 'picture' && pic === null)) body = big(artFor(`${head} ${query ?? ''}`), show?.k === 'picture' ? show.query : head);
+  if (!show || (show.k === 'picture' && pic === null)) body = big((show?.k === 'picture' && show.art) || artFor(`${head} ${query ?? ''}`), show?.k === 'picture' ? show.query : head);
   else if (show.k === 'picture') body = pic ? <figure className="pu-photo pu" style={nth(0)}><span className="pu-card"><img src={pic.url} alt={show.caption || pic.title} referrerPolicy="no-referrer" decoding="async" /><figcaption>{show.caption || pic.title}<small><a href={pic.fileUrl} target="_blank" rel="noopener noreferrer">{pic.author !== 'Unknown' ? pic.author : 'Author unknown'}, {pic.license}</a></small></figcaption></span></figure> : <p className="pu-wait" role="status">Finding a picture of “{show.query}”…</p>;
   else if (show.k === 'flow') body = <ol className={`pu-flow n${show.items.length}`}>{show.items.map((it, i) => card(it, i))}</ol>;
+  else if (show.k === 'things') body = <ol className={`pu-flow things n${show.items.length}`}>{show.items.map((it, i) => card(it, i))}</ol>;
   else if (show.k === 'cycle' || show.k === 'parts') { const n = show.items.length, turn = show.k === 'parts' && n % 2 === 0 ? Math.PI / n : 0; body = <div className={`pu-round ${show.k}`}><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>{show.k === 'cycle' ? <ellipse cx="50" cy="50" rx="36" ry="33" /> : show.items.map((_, i) => { const g = -Math.PI / 2 + turn + (i / n) * Math.PI * 2; return <line key={i} x1="50" y1="50" x2={50 + Math.cos(g) * 38} y2={50 + Math.sin(g) * 34} />; })}</svg>{show.k === 'parts' && <div className="pu pu-mid" style={nth(0)}><span className="pu-card">{art(show.whole.art ?? artFor(head), 0)}<b>{show.whole.label}</b></span></div>}<ol>{show.items.map((it, i) => { const g = -Math.PI / 2 + turn + (i / n) * Math.PI * 2; return card(it, i, { left: `${50 + Math.cos(g) * 38}%`, top: `${50 + Math.sin(g) * 34}%` }); })}</ol></div>; }
   else if (show.k === 'compare') body = <ol className="pu-two">{show.sides.map((s, i) => <li className={cls(i)} key={i} style={nth(i)}><div className="pu-card">{art(s.title.art, i)}<b>{s.title.label}</b><ul>{s.points.map((p) => <li key={p}>{p.split(' ').map((w, j) => <Fragment key={j}>{j > 0 && ' '}{scripts(w)}</Fragment>)}</li>)}</ul></div></li>)}</ol>;
   else if (show.k === 'timeline') body = <ol className="pu-time">{show.events.map((e, i) => <li className={cls(i)} key={i} style={nth(i)}><span className="pu-card">{art(e.item.art, i)}<em>{e.date}</em><b>{e.item.label}</b></span></li>)}</ol>;

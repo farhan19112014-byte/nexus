@@ -1,6 +1,6 @@
 /** [A230] The deep dive of Educational mode: what stands on a page is read from the reply and never spoken or shown as text, the pages follow the voice, and every world can be drawn. */
 import { afterEach, describe, expect, it } from 'vitest';
-import { chapterOf, named, pageOf, readShow } from '../../../shared/show';
+import { chapterOf, fitting, named, pageOf, readShow } from '../../../shared/show';
 import { ShowGate, stripShow } from '../../../shared/showLines';
 import { modeBlock } from '../../../server/modes/prompts';
 import { speakable } from '../../voice/speakable';
@@ -22,6 +22,14 @@ describe('[A230] what stands on a page', () => {
   it('[A230] a reply becomes pages; one without headings does not', () => {
     const c = chapterOf(REPLY)!; expect(c.title).toBe('Photosynthesis'); expect(c.parts.map((p) => p.head)).toEqual(['What it is', 'The recipe', 'Your turn']); expect(c.parts[0].show?.k).toBe('flow'); expect(c.parts[2].show).toBeNull(); expect(c.parts.every((p) => !p.body.includes('@'))).toBe(true);
     expect(chapterOf('Gravity pulls.')).toBeNull(); expect(chapterOf('## Code\n```\n## not a page\n```')!.parts).toHaveLength(1);
+  });
+});
+describe('[A231] what a real model gets wrong', () => {
+  it('[A231] an object named after a picture is not part of what is looked for', () => { expect(readShow('@ picture Sunlight [sun] | bright rays')).toEqual({ k: 'picture', query: 'Sunlight', caption: 'bright rays', art: 'sun' }); });
+  it('[A231] pieces the text never names make way for things from the text', () => {
+    const c = chapterOf('# P\nHi [1].\n## The output\n@ parts Plant cell [plant]: Nucleus, Cell wall, Chloroplast\nIt makes glucose, a sugar that feeds the plant. Oxygen goes into the air [1].\n## Steps\n@flow Sunlight > Leaf > Sugar\nSunlight falls on the leaf.\n## Bare\n@parts Car: Wheel, Door\nNothing here fits.')!;
+    expect(c.intro).toBe('Hi.'); expect(c.parts[0].body).not.toMatch(/\[1\]/); expect(fitting(c.parts[0])).toEqual({ k: 'things', items: [{ label: 'Glucose', art: 'food' }, { label: 'Plant', art: 'plant' }, { label: 'Oxygen', art: 'flask' }] }); expect(fitting(c.parts[1])?.k).toBe('flow'); expect(fitting(c.parts[2])).toBeNull();
+    expect(fitting({ head: 'x', show: null, body: 'The sun warms the water.' })).toMatchObject({ k: 'things', items: [{ art: 'sun' }, { art: 'drop' }] });
   });
 });
 describe('[A230] show lines are not words', () => {
