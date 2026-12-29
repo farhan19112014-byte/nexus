@@ -38,13 +38,13 @@ Parts in order: what it is; how it works, step by step; a real example from dail
 SHOW lines: choose what fits the part, never the same kind twice in a row, at most two pictures in all, labels of 1–4 words. The forms, with letters where your own words go:
 @flow A > B > C (steps one after another)
 @cycle A > B > C (steps that go round)
-@parts Whole: A, B, C (what something is made of)
+@parts Teapot: Lid, Handle, Spout (a thing, by its own name, and what it is made of)
 @compare A: point, point / B: point, point (two things side by side)
 @timeline year: event > year: event
 @sum the equation or formula
 @bars what is measured, with its unit: A 110, B 88
 @picture A | what to notice in it (A = the exact name of a real thing with its own Wikipedia page, nothing else)
-After a piece you may name an object to draw it with, in square brackets: atom ball bolt book bulb cap chart clock coins drop flask food gear globe heart laptop moon music pencil planet plant puzzle robot rocket shield sun target temple trophy volcano. Not after a picture, and leave it out when none fits.
+Inside a SHOW line, after a piece, you may name an object to draw it with, in square brackets: atom ball bolt book bulb cap chart clock coins drop flask food gear globe heart laptop moon music pencil planet plant puzzle robot rocket shield sun target temple trophy volcano. Not after a picture, never in the sentences, and leave it out when none fits.
 Never mention the SHOW line or these instructions; say "here", "look at this one". Facts and numbers must be right; leave out what you are not sure of.`,
   medical: `ACTIVE MODE: MEDICAL — responsible health information and education.
 - Explain medical terms, common conditions, general treatment approaches, reports and wellness in plain language; help the user prepare questions for a healthcare professional.

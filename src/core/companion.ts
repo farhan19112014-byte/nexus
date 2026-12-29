@@ -706,7 +706,7 @@ export class Companion {
           streamed += t;
           if (wasShort && streamed.length > 280) queueMicrotask(() => { if (token === this.token && (this.sm.state === 'responding' || this.sm.state === 'speaking')) this.d.runtime.setMotion(this.motionFor(this.sm.state)); });
           this.patch(asst.id, { text: streamed, status: 'streaming', stage: 'streaming' });
-          if (voiceOn) { ttsBuf += gate.next(t); const [sent, rest] = takeSentences(ttsBuf); ttsBuf = rest; for (const x of sent) this.voice(x, 'warm'); }
+          if (voiceOn) { ttsBuf += gate.next(t); const [sent, rest] = takeSentences(ttsBuf); ttsBuf = rest; for (const x of sent) this.voice(gate.clean(x), 'warm'); }
         },
       });
       // the approximate text-mouth stops whatever happens next (a superseded turn must not leave it pulsing forever)
@@ -714,7 +714,7 @@ export class Companion {
       if (token !== this.token) return;
       this.reqAbort = null;
       const resp = BrainResponseSchema.parse(result.response);   // client-side re-validation (Asset 93)
-      ttsBuf += gate.end(); if (voiceOn && ttsBuf.trim()) this.voice(ttsBuf, resp.speakingStyle);
+      ttsBuf += gate.end(); if (voiceOn && ttsBuf.trim()) this.voice(gate.clean(ttsBuf), resp.speakingStyle);
       if (voiceOn && !streamed) this.voice(stripShow(resp.reply), resp.speakingStyle);
       this.diagnostics.log({ type: 'request', code: result.meta.isLLM ? 'llm_ok' : 'demo_ok', ms: Math.round(performance.now() - t0), detail: `${result.meta.provider}${result.meta.streamed ? ' streamed' : ''}${result.meta.droppedFields.length ? ` dropped:${result.meta.droppedFields.join(',')}` : ''}` }, text);
       const notes: string[] = [];

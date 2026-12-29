@@ -4,7 +4,7 @@
  * spoken and never shown as text. Anything that does not fit is dropped: the page then shows an object for its heading.
  */
 import { ART, artFor, type ArtName } from './art3d';
-import { LINE } from './showLines';
+import { LINE, untag } from './showLines';
 
 export interface Item { label: string; art: ArtName | null }
 export type Show =
@@ -43,14 +43,17 @@ export function readShow(line: string): Show | null {
 export function chapterOf(reply: string): Chapter | null {
   const text = reply.replace(/[ \t]*\[\d{1,2}(?:\s*,\s*\d{1,2})*\](?!\()/g, '');   // no reference marks on the page: the source stands on the last one
   let title = ''; const intro: string[] = []; const parts: Part[] = []; let body: string[] = []; let code = false;
-  const close = () => { const p = parts.at(-1); if (p) p.body = body.join('\n').trim(); else intro.push(...body); body = []; };
+  const close = () => { const p = parts.at(-1); if (p) p.body = untag(body.join('\n')).trim(); else intro.push(...body); body = []; };
   for (const l of text.split('\n')) {
     if (/^\s*```/.test(l)) code = !code; const h = code ? null : /^\s*(#{1,4})\s+(.+?)\s*#*$/.exec(l);
     if (h) { const t = cut(h[2].replace(/:$/, ''), 70); if (h[1].length === 1 && !title && !parts.length) { title = t; continue; } close(); parts.push({ head: t, show: null, body: '' }); continue; }
     if (!code && LINE.test(l)) { const p = parts.at(-1); if (p && !p.show) p.show = readShow(l); continue; }
     if (!code && /^\s*@[a-z]{0,8}$/i.test(l)) continue; body.push(l);
   }
-  close(); return parts.length ? { title, intro: intro.join('\n').trim(), parts } : null;
+  close(); if (!parts.length) return null;
+  // "Whole" is the name of the place in the pattern, not of the thing
+  for (const p of parts) if (p.show?.k === 'parts' && /^(?:the )?(?:whole|thing|a)$/i.test(p.show.whole.label)) p.show = { ...p.show, whole: { label: title || p.head, art: p.show.whole.art ?? artFor(title || p.head) } };
+  return { title, intro: untag(intro.join('\n')).trim(), parts };
 }
 const NOUNS: [RegExp, ArtName][] = [
   [/^sun(?:light|shine)?s?$/, 'sun'], [/^(?:water|rain|rivers?|oceans?|drops?|blood|oil)$/, 'drop'], [/^(?:plants?|lea(?:f|ves)|trees?|roots?|seeds?|crops?|flowers?|forests?|soil)$/, 'plant'], [/^(?:food|sugar|glucose|starch|meals?)$/, 'food'], [/^(?:hearts?|lungs?|muscles?|body)$/, 'heart'], [/^(?:earth|world|countr(?:y|ies)|india|continents?)$/, 'globe'],
@@ -65,7 +68,7 @@ export function thingsIn(text: string): Item[] {
 /** What really stands on a finished page: pieces that the text never names help nobody, so then things from the text itself stand there. */
 export function fitting(p: Part): Show | null {
   const s = p.show; const own = (): Show | null => { const items = thingsIn(p.body); return items.length > 1 ? { k: 'things', items } : null; }; if (!s) return own();
-  const labels = s.k === 'flow' || s.k === 'cycle' || s.k === 'parts' ? s.items.map((i) => i.label) : s.k === 'compare' ? s.sides.map((x) => x.title.label) : null; if (!labels) return s;
+  const labels = s.k === 'flow' || s.k === 'cycle' || s.k === 'parts' ? s.items.map((i) => i.label) : null; if (!labels) return s;
   const said = named(plain(`${p.head} ${p.body}`), labels).length; return said >= Math.min(2, labels.length) ? s : own() ?? (said ? s : null);
 }
 /** letters and digits only: what is said and what is written differ in marks and spaces */
@@ -83,4 +86,4 @@ export function named(said: string, labels: string[]): number[] {
   const words = new Set((said.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).map(stem)); const whole = bare(said);
   return labels.flatMap((l, i) => { if (bare(l).length > 2 && whole.includes(bare(l))) return [i]; const w = (l.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).filter((x) => x.length > 2 && !STOP.has(x)).map(stem); return w.length && w.filter((x) => words.has(x)).length >= Math.ceil(w.length / 2) ? [i] : []; });
 }
-const stem = (w: string) => (w.length > 4 ? w.replace(/(?:ies|es|s)$/, '') : w);
+const stem = (w: string) => (w.length > 4 ? w.replace(/(?:ies|es|s|um|us|[aeiy])$/, '') : w);
