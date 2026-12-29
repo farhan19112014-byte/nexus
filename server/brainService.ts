@@ -16,7 +16,7 @@ import { freshQueryWith, isTimeSensitive, type Freshness } from '../shared/fresh
 import { officeLookup } from '../shared/offices';
 import { resolveMode, type ModeId } from '../shared/modes';
 import { checkCitations } from '../shared/citations';
-import { scholarQuery } from '../shared/scientist';
+import { isDeepDive, scholarQuery } from '../shared/scientist';
 import { nothingToPicture } from '../shared/visual';
 import { detectEmergency } from '../shared/safety';
 import { allowedVisual, applyModePermissions } from './modes/permissions';
@@ -196,8 +196,8 @@ export class BrainService {
     } finally { clearTimeout(timer); clientSignal.removeEventListener('abort', onAbort); }
   }
 
-  /** a deep dive on the whiteboard needs more room than a chat reply */
-  private room(req: ChatRequest) { return resolveMode(req.mode).id === 'scientist' ? Math.max(this.cfg.maxTokens, 2600) : this.cfg.maxTokens; }
+  /** a deep dive on the whiteboard or in the textbook needs more room than a chat reply */
+  private room(req: ChatRequest) { const mode = resolveMode(req.mode).id; return mode === 'scientist' || (mode === 'education' && isDeepDive(req.messages.at(-1)!.content)) ? Math.max(this.cfg.maxTokens, 2600) : this.cfg.maxTokens; }
   /** Live Vision: the camera frame sent with this question goes to the model with the newest user message (vision models only) */
   private images(req: ChatRequest): { images?: ImagePart[] } {
     const img = this.provider.supportsVision ? parseImageDataUrl(req.context?.vision?.frame) : null;

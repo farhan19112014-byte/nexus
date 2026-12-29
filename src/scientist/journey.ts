@@ -20,7 +20,9 @@ const ABOUT: [RegExp, Place][] = [
   [/\b(histor\w*|ancient|egypt\w*|roman?s?|rome|greek|greece|empires?|mughal|dynast\w*|civili[sz]ations?|pyramids?|kings?|queens?|wars?|temples?|indus|maurya|medieval|revolutions?|culture|religions?|philosoph\w*)\b/i, 'temple'],
   [/\b(earth|sky|skies|rainbows?|winds?|seasons?|climate|weather|atmosphere|global|satellites?|countr(?:y|ies)|india|continents?|clouds?|rain|hurricanes?|monsoons?|ozone|geography|gps|orbits?)\b/i, 'earth'],
 ];
-export const placeFor = (topic: string): Place => ABOUT.find(([r]) => r.test(topic))?.[1] ?? 'galaxy';
+/** null when the topic names none of the places */
+export const placeOf = (topic: string): Place | null => ABOUT.find(([r]) => r.test(topic))?.[1] ?? null;
+export const placeFor = (topic: string): Place => placeOf(topic) ?? 'galaxy';
 
 /** `film` = the film of the flight is running; `warp` and `landing` = the short way home */
 export type Phase = 'here' | 'film' | 'warp' | 'landing';
