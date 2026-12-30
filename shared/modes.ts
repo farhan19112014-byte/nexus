@@ -60,7 +60,7 @@ export const MODES: Record<ModeId, ModeDef> = {
     notice: 'General legal information, not legal advice. NEXUS is not a lawyer; laws differ by jurisdiction and change — consult a qualified lawyer before acting.', option: 'jurisdiction', enabled: true, shelf: 'official law pages, through web search',
   },
   it: {
-    id: 'it', name: 'IT', tagline: 'Engineering & code', description: 'Programming, debugging, architecture, APIs, databases, performance and defensive security.',
+    id: 'it', name: 'IT', tagline: 'Engineering & code', description: 'Programming, debugging, architecture, APIs, databases, performance and defensive security. Say “deep dive” and he takes you inside the computer.',
     icon: 'code', outfit: 'it', permissions: { research: true, visuals: 'diagrams', skills: false, memory: true }, notice: null, option: 'language', enabled: true, shelf: 'Stack Overflow',
   },
 };

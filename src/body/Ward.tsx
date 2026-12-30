@@ -19,10 +19,10 @@ import { bodyReel } from './film/reel';
 import { bodySound } from './film/sound';
 import './body.css';
 
-export { voyage };
+export { voyage as way };
 const pic = (n: string) => `${import.meta.env.BASE_URL}body/${n}`;
 const useVoyage = () => useSyncExternalStore(voyage.subscribe, voyage.get);
-export function WardBehind({ onDive }: { onDive: (inside: boolean, flying: boolean) => void }) {
+export function Behind({ onDive }: { onDive: (inside: boolean, flying: boolean) => void }) {
   const v = useVoyage(); const inside = v.at === 'body', flying = inside && v.phase === 'film';
   useEffect(() => { onDive(inside, flying); return () => onDive(false, false); }, [inside, flying, onDive]); useEffect(readyFilm, []);
   useEffect(() => { if (flying) return () => companion.holdSpeech(false); }, [flying]);   // the voice waits for the end of the film
@@ -31,7 +31,7 @@ export function WardBehind({ onDive }: { onDive: (inside: boolean, flying: boole
     <img className="bd-place" key={v.organ} src={pic(`${v.organ}.jpg`)} alt="" />{!flying && <Air key={`air-${v.organ}`} of={v.organ} />}<img className="bd-dome" src={pic('dome.webp')} alt="" />
   </div>;
 }
-export function WardFront() {
+export function Front() {
   const v = useVoyage(); const inside = v.at === 'body', film = inside && v.phase === 'film'; const [, again] = useState(0);
   // the last picture of the film melts into the page
   const show = useRef<{ id: number; reel: Reel } | null>(null); if (film && !show.current) show.current = { id: Date.now(), reel: bodyReel(v.film, v.organ, pic(`${v.organ}.jpg`)) };
@@ -47,7 +47,7 @@ export function WardFront() {
     <span className="sr-only" role="status">{film ? 'Going into the body' : inside ? `Inside the body: ${ORGAN_NAME[v.organ]}` : ''}</span>
   </>);
 }
-export function WardBoard({ m, asked }: { m: UIMessage | null; asked?: string }) {
+export function Board({ m, asked }: { m: UIMessage | null; asked?: string }) {
   const v = useVoyage(); const snap = useSnapshot(); const topic = asked && !nothingToPicture(asked) ? subjectOf(asked) : null;
   if (v.at === 'body') return <Book key={m?.id} m={m} asked={asked} world="body" away={v.phase === 'film'} topic={v.topic} place={BODY} />;
   const offer = m?.role === 'assistant' && m.status === 'complete' && m.meta?.isLLM && !m.creation && !m.safety && topic && !snap.busy && !isDeepDive(asked!);

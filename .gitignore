@@ -28,3 +28,4 @@ tools/scientist/out/
 __pycache__/
 tools/rooms/out/
 tools/body/out/
+tools/chip/out/

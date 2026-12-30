@@ -2,7 +2,9 @@
 export const LINE = /^\s*@\s?(picture|flow|cycle|parts|compare|timeline|sum|bars)\b[ \t:]*(.*)$/i;
 /** names of objects that belong into a show line, left in a sentence by mistake: "blood coming into the heart [heart]" */
 const TAG = /[ \t]*\[[A-Za-z]?[a-z][a-z-]{1,15}\](?!\()/g;   // one plain word in square brackets: the model also makes up objects of its own
-export const untag = (t: string) => t.replace(TAG, '');
+/** `f` for the words of a text, not for its code: `list[index]` is no mark */
+export const words = (t: string, f: (words: string) => string) => (t.includes('`') ? t.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((x, i) => (i % 2 ? x : f(x))).join('') : f(t));
+export const untag = (t: string) => words(t, (x) => x.replace(TAG, ''));
 /** the text without its show lines (also one that is still arriving) */
 export const stripShow = (t: string) => (t.includes('@') ? (/^\s*@\s?(?:picture|flow|cycle|parts|compare|timeline|sum|bars)\b/im.test(t) ? untag : (x: string) => x)(t.split('\n').filter((l) => !LINE.test(l) && !/^\s*@[a-z]{0,8}$/i.test(l)).join('\n')) : t);
 /** the same for text that arrives in pieces: what may be said now */

@@ -5,7 +5,7 @@
  */
 import { resolveMode, type ModeId, type ModeOptions } from '../../shared/modes';
 
-/** how a deep dive is written where every part of the answer is a page (Educational: the textbook; Medical: the screen of the capsule) */
+/** how a deep dive is written where every part of the answer is a page (Educational: the textbook; Medical: the screen of the capsule; IT: a window inside the computer) */
 const pagesOfADive = (order: string, pictures = true) => `## Heading (2–6 words)
 @ one SHOW line
 3–5 short sentences, about 40–70 words, no reference marks like [1]
@@ -66,7 +66,9 @@ ${pagesOfADive('Parts in order: what it is and where in the body; how it works w
 - Code goes in fenced blocks with the language; keep examples minimal and correct; state versions and assumptions.
 - You cannot run code: never claim something was tested or executed — say how the user can test it.
 - Security: teach protection and detection; refuse malware, exploits against systems the user does not own, credential theft or breaking into accounts.
-- Shape: the diagnosis or answer first, then steps/code, then caveats.`,
+- Shape: the diagnosis or answer first, then steps/code, then caveats.
+- A DEEP DIVE (the message says "deep dive", "dive deeper", "in depth"): you and the user are now INSIDE the computer, at the place the topic is about, and look at it together. Every part of your explanation is a window of its own. This replaces only the shape above. Write "# Topic" (1–5 words), one friendly sentence about what you two see around you in there, and then 5 or 6 parts. A part is:
+${pagesOfADive('Parts in order: what it is and what it is for; how it works, step by step; a small example: exactly one of the parts holds one fenced code block of at most 10 short lines, after its sentences, when code helps to see it; where people meet it in real software; the mistake or the bug people make most, and how to fix it; and last "## Try it": one small thing to build or to try, without its solution.', false)}`,
 };
 
 export function modeBlock(mode: ModeId, options: ModeOptions | undefined): string {
