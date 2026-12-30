@@ -1,9 +1,8 @@
-/** NEXUS the teacher as an actor in a film: his own model in his classroom clothes, posed by keys, and thin as paper when the story asks for it. */
+/** NEXUS as an actor in a film: his own model in the clothes of the mode, posed by keys, and thin as paper when the story asks for it. */
 import type * as T3 from 'three';
 import { applyChannels, RIG_NODES, type Rest, type Rig } from '../../character3d/rig3d';
 import { skin3d } from '../../character3d/skins3d';
-import { COVERED_PARTS } from '../../character3d/outfits/kit';
-import { build as clothes } from '../../character3d/outfits/education';
+import { COVERED_PARTS, type Piece } from '../../character3d/outfits/kit';
 import { SKELETON } from '../../character3d/body/skeleton';
 import { restPose, type ChannelValues } from '../../../shared/channels';
 import type { Palette } from '../../theme/palette';
@@ -12,7 +11,7 @@ import { bake } from '../../scientist/cutscene/bake';
 
 type Solved = ReturnType<typeof between>;
 export interface Performer { /** where he stands; its scale makes him flat */ group: T3.Group; pose: (p: Solved, face: ChannelValues) => void }
-export function makePerformer(THREE: typeof T3, model: T3.Group, skin: 'dark' | 'light', pal: Palette | null, env: T3.Texture, plain: boolean): Performer {
+export function makePerformer(THREE: typeof T3, model: T3.Group, skin: 'dark' | 'light', pal: Palette | null, env: T3.Texture, plain: boolean, clothes: (three: typeof T3) => Piece[]): Performer {
   const group = new THREE.Group(), hips = new THREE.Group(); hips.rotation.order = 'YXZ'; group.add(hips); hips.add(model); model.position.y = -SKELETON.hipHeight; const get = (n: string) => model.getObjectByName(n) as T3.Object3D;
   const rig = {} as Rig, rest: Rest = {}; for (const n of RIG_NODES) { const o = get(n); rig[n] = o as unknown as Rig[typeof n]; rest[n] = { x: o.position.x, y: o.position.y, z: o.position.z }; }
   if (plain) { const swap = new Map<T3.Material, T3.Material>(); model.traverse((o) => { const m = o as T3.Mesh, mat = m.material as T3.MeshPhysicalMaterial | undefined; if (!mat?.isMeshPhysicalMaterial) return; let q = swap.get(mat); if (!q) { q = new THREE.MeshStandardMaterial(); THREE.MeshStandardMaterial.prototype.copy.call(q, mat); q.name = mat.name; swap.set(mat, q); } m.material = q; }); }

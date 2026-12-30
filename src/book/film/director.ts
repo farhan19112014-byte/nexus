@@ -6,6 +6,7 @@ import type { ChannelValues } from '../../../shared/channels';
 import type { Palette } from '../../theme/palette';
 import { PAPER, SHEET } from '../worlds';
 import type { World } from '../trip';
+import { build as clothes } from '../../character3d/outfits/education';
 import { makePerformer } from './performer';
 import { CUT, POP, RISE, type CutId } from './script';
 
@@ -55,7 +56,7 @@ export function makeStage({ THREE, model, room, canvas, skin, palette, plain, wo
   const backs = sheets.map((im, i) => { const hinge = new THREE.Group(); hinge.position.set(4.2, 0, -9 + i * 1.75); land.add(hinge); if (!im) return hinge; const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; const w = 31 - i * 2.6, h = (w * SHEET.H) / SHEET.W; const o = mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.03, side: THREE.DoubleSide, toneMapped: false }), [0, h / 2 - 0.3, 0], hinge, false); o.renderOrder = i; return hinge; });
   const day = draw2d(8, 256, (g) => { const q = g.createLinearGradient(0, 0, 0, 256); q.addColorStop(0, paper.sky[0]); q.addColorStop(0.8, paper.sky[1]); g.fillStyle = q; g.fillRect(0, 0, 8, 256); }); const bits = Array.from({ length: 60 }, (_, i) => mesh(new THREE.PlaneGeometry(0.2, 0.28), new THREE.MeshBasicMaterial({ color: inks[i % 5], side: THREE.DoubleSide, toneMapped: false }), [0, 0, 0], land, false));
 
-  const nx = makePerformer(THREE, model, skin, palette, env, plain); scene.add(nx.group);
+  const nx = makePerformer(THREE, model, skin, palette, env, plain, clothes); scene.add(nx.group);
   const look = (v: View, pos: P3, at: P3, fov: number, roll = 0) => { const a = v.w / v.h, half = Math.tan((fov * Math.PI) / 360), wide = Math.min(half * 2.1, (half * 1.25) / a); cam.fov = (Math.atan(Math.max(half, wide)) * 360) / Math.PI; cam.aspect = a; cam.position.set(...pos); cam.up.set(0, 1, 0); cam.lookAt(...at); cam.rotateZ(roll); cam.updateProjectionMatrix(); };
   /** the same shot from further back on a tall screen, so that he and the book both fit */
   const hallShot = (v: View, pos: P3, at: P3, fov: number, roll = 0) => { const tall = v.h > v.w; look(v, tall ? [pos[0] + 0.5, pos[1] + 0.6, pos[2] * 1.32] : pos, tall ? [at[0] + 0.5, at[1], at[2]] : at, fov, roll); };
