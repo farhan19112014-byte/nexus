@@ -23,6 +23,12 @@ import { finishBoot } from './boot';
 
 initTheme();
 
+// After an update the files of the page before it are gone: a page that is still open (or cached) then loads itself anew, once.
+window.addEventListener('vite:preloadError', (e) => {
+  try { const k = 'nexus:reloaded', last = Number(sessionStorage.getItem(k) ?? 0); if (!navigator.onLine || Date.now() - last < 60_000) return; sessionStorage.setItem(k, String(Date.now())); } catch { return; }
+  e.preventDefault(); location.reload();
+});
+
 // Each destination is its own chunk: the landing page loads without the workspace runtime.
 const Landing = lazy(() => import('./site/Landing'));
 const App = lazy(() => import('./components/App'));

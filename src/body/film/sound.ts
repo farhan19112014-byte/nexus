@@ -1,5 +1,5 @@
-/** The sound of the film, made on the spot (no files): the glass closes, the ring hums them small, a dive, the heart beats through the blood, the guard's siren and roar, a chime, and the organ. */
-import { CARD, CUT, cutsOf, lengthOf, READ, startOf, type CutId, type Film } from './script';
+/** The sound of the film, made on the spot (no files): the glass closes, the ring hums them small, a dive, the heart beats faster and faster, the guard roars and slams, the glass cracks, the pass rings, a push, and the organ. */
+import { BEATS, CAUGHT_AT, CUT, cutsOf, lengthOf, OPEN, PUSH, ROAR_AT, startOf, type CutId, type Film } from './script';
 
 /** Plays the whole film's sound from now on. Returns how to stop it. */
 export function bodySound(volume: number, film: Film): () => void {
@@ -16,13 +16,26 @@ export function bodySound(volume: number, film: Film): () => void {
       tone(at('shrink'), 90, 0.7, 0.14, 'triangle', 130); tone(at('shrink', 0.5), 1400, 1.5, 0.09, 'sine', 180, 0.2); tone(at('shrink', 0.5), 1407, 1.5, 0.07, 'triangle', 184, 0.2); for (let i = 0; i < 9; i++) bell(at('shrink', 0.6 + i * 0.13), 2093 * 0.89 ** i, 0.03);
       puff(at('dive'), CUT.dive, 0.5, 'bandpass', 400, 2400, 1.2); puff(at('dive', 1.35), 0.6, 0.6, 'lowpass', 1800, 240);
     }
-    const under = (c: CutId) => { puff(at(c), CUT[c], 0.24, 'lowpass', 420, 320, 0.2); for (let i = 0; i < CUT[c] * 3; i++) blub(at(c, i * 0.33 + Math.random() * 0.2)); }; under('stream'); for (let i = 0; i < 3; i++) beat(at('stream', 0.25 + i * 0.86));
-    if (has('spot')) {
-      under('spot'); tone(at('spot', 0.05), 120, 0.7, 0.3, 'sawtooth', 58, 0.2); for (let i = 0; i < 5; i++) tone(at('spot', 0.5 + i * 0.36), i % 2 ? 620 : 830, 0.34, 0.07, 'square'); tone(at('spot', 1.1), 180, 0.5, 0.26, 'sawtooth', 110, 0.05);
-      under('chase'); for (let i = 0; i < 9; i++) tone(at('chase', i * 0.37), i % 2 ? 620 : 830, 0.35, 0.05, 'square'); const run = [196, 233, 262, 233, 196, 233, 294, 262]; for (let i = 0; i < 21; i++) { tone(at('chase', i * 0.16), run[i % 8], 0.13, 0.12, 'triangle'); if (i % 2 === 0) tone(at('chase', i * 0.16), 82, 0.12, 0.3, 'sine', 50); }
-      under('pass'); puff(at('pass'), 0.4, 0.35, 'bandpass', 1500, 400); [784, 1175].forEach((f, i) => bell(at('pass', CARD + i * 0.1), f, 0.08)); [523, 659, 784, 1047].forEach((f, i) => bell(at('pass', READ + 0.08 + i * 0.09), f, 0.07)); tone(at('pass', READ + 0.1), 150, 0.3, 0.16, 'triangle', 210);
+    const under = (c: CutId, k = 0.24) => { puff(at(c), CUT[c], k, 'lowpass', 420, 320, 0.2); for (let i = 0; i < CUT[c] * 3; i++) blub(at(c, i * 0.33 + Math.random() * 0.2)); };
+    for (const [c, list] of Object.entries(BEATS) as [CutId, number[]][]) if (has(c)) list.forEach((b, i) => beat(at(c, b), c === 'eyes' ? 0.75 + i * 0.05 : 0.65));
+    /** a throat as big as a house: three rough voices that fall, and a lot of air */
+    const roar = (w: number, dur: number, k = 1) => { for (const [f, d2] of [[92, 1], [138, 0.8], [61, 1]]) tone(w, f * 1.5, dur, 0.24 * k * d2, 'sawtooth', f * 0.62, 0.08); puff(w, dur, 0.5 * k, 'bandpass', 520, 210, 0.1); puff(w, dur * 0.8, 0.22 * k, 'highpass', 1800, 900, 0.08); };
+    const slam = (w: number, k = 1) => { tone(w, 130, 0.55, 0.9 * k, 'sine', 30); puff(w, 0.32, 0.8 * k, 'lowpass', 1500, 120); puff(w, 0.08, 0.5 * k, 'highpass', 1800, 900); }; const swish = (w: number, k = 0.4) => puff(w, 0.26, k, 'bandpass', 600, 3400, 0.18);
+    under('stream');
+    if (has('dark')) {
+      under('dark', 0.16); tone(at('dark', 0.3), 55, 3.2, 0.3, 'sine', 41, 1.2); tone(at('dark', 0.3), 58.5, 3.2, 0.2, 'triangle', 43, 1.2); puff(at('dark', 0.4), 1.6, 0.1, 'highpass', 5200, 2600, 1.2);
+      tone(at('eyes', OPEN), 988, 1.2, 0.09, 'sawtooth', 932); tone(at('eyes', OPEN), 1047, 1.2, 0.08, 'sawtooth', 988); tone(at('eyes', OPEN), 49, 1.3, 0.55, 'sine', 40); puff(at('eyes', OPEN + 0.5), 0.8, 0.16, 'bandpass', 300, 1500, 0.7); tone(at('eyes', OPEN + 0.5), 70, 0.85, 0.2, 'sawtooth', 150, 0.6);
+      ROAR_AT.forEach((s) => { swish(at('roar', s), 0.3); }); beat(at('roar', 0.14), 0.9); beat(at('roar', 0.42), 0.8); roar(at('roar', ROAR_AT[1] + 0.12), 1); slam(at('roar', ROAR_AT[2] + 0.3), 0.8); slam(at('roar', ROAR_AT[3] + 0.06), 1.15); roar(at('roar', ROAR_AT[3] + 0.1), 1.7, 1.1);
+      // a chase: drums, a running bass, the siren
+      const run: [CutId, number][] = [['run', 0.5], ['weave', 0.6], ['boost', 0.7]]; const bass = [98, 98, 117, 98, 131, 98, 117, 87]; let step = 0; for (const [c, k] of run) { under(c, 0.3); for (let q = 0; q < CUT[c] - 0.05; q += 0.14, step++) { const w = at(c, q); tone(w, bass[step % 8], 0.13, 0.17 * k + 0.06, 'sawtooth', bass[step % 8] * 0.98); if (step % 2 === 0) tone(w, 110, 0.13, 0.55 * k, 'sine', 42); if (step % 4 === 2) puff(w, 0.1, 0.4 * k, 'highpass', 1500, 2600); puff(w, 0.04, 0.08, 'highpass', 6000, 7000); } for (let q = 0; q < CUT[c]; q += 0.3) tone(at(c, q), Math.round(q / 0.3) % 2 ? 620 : 830, 0.28, 0.035, 'square'); }
+      roar(at('run', 0.2), 0.8, 0.5); roar(at('run', 1.5), 0.8, 0.5); for (const q of [0.48, 0.95, 1.43, 1.9, 2.38]) slam(at('run', q), 0.35); swish(at('weave', 0.3)); swish(at('weave', 0.9)); swish(at('weave', 1.25), 0.6); slam(at('weave', 1.55), 0.6); puff(at('weave', 1.5), 0.6, 0.2, 'highpass', 4200, 6800);
+      tone(at('boost', 0.1), 110, 0.55, 0.2, 'sawtooth', 440, 0.4); slam(at('boost', 0.64), 0.7); puff(at('boost', 0.64), 1.4, 0.55, 'bandpass', 700, 3200, 0.06); tone(at('boost', 0.64), 220, 1.3, 0.13, 'sawtooth', 880, 0.05); tone(at('boost', 1.6), 180, 0.5, 0.4, 'sine', 40);
+      CAUGHT_AT.forEach((s) => { swish(at('caught', s), 0.3); }); slam(at('caught', CAUGHT_AT[0] + 0.1), 1); for (let i = 0; i < 9; i++) tone(at('caught', CAUGHT_AT[0] + 0.16 + i * 0.05), 90 + Math.random() * 80, 0.06, 0.2, 'sawtooth', 60); for (let i = 0; i < 12; i++) { const w = at('caught', CAUGHT_AT[1] + 0.16 + i * 0.035 + (i > 6 ? 0.18 : 0)); puff(w, 0.05, 0.4, 'highpass', 3200, 6200); tone(w, 2400 + Math.random() * 1800, 0.07, 0.07, 'triangle'); } roar(at('caught', CAUGHT_AT[2] + 0.1), 1.2, 0.55); tone(at('caught', CAUGHT_AT[2] + 0.75), 190, 0.22, 0.4, 'sine', 80); tone(at('caught', CAUGHT_AT[2] + 0.98), 90, 0.2, 0.4, 'sine', 170);
+      const f = at('caught', CAUGHT_AT[3] + 0.06); puff(f, 0.7, 0.4, 'highpass', 2500, 7000, 0.02); [523, 784, 1047, 1319, 1568, 2093].forEach((q, i) => bell(f + i * 0.045, q, 0.11)); tone(f, 262, 1.8, 0.12, 'triangle', 262, 0.05); tone(f, 392, 1.8, 0.1, 'triangle', 392, 0.05);
+      under('pass', 0.18); tone(at('pass', 0.5), 300, 0.18, 0.16, 'sine', 520); [659, 784, 988].forEach((q, i) => bell(at('pass', 0.62 + i * 0.1), q, 0.06)); for (let i = 0; i < 3; i++) tone(at('pass', 1.7 + i * 0.18), 420 - i * 40, 0.12, 0.09, 'sine', 330);
+      under('launch', 0.2); tone(at('launch', 0.1), 90, 0.68, 0.2, 'sawtooth', 240, 0.5); slam(at('launch', PUSH), 1.1); puff(at('launch', PUSH), 0.85, 0.75, 'bandpass', 500, 4200, 0.05); tone(at('launch', PUSH), 300, 0.85, 0.16, 'sine', 1400);
     }
-    puff(at('arrive'), 1.7, 0.3, 'bandpass', 1600, 300, 0.1); for (let i = 0; i < 3; i++) beat(at('arrive', 0.5 + i * 0.86), 0.4); [392, 523, 659, 784].forEach((f, i) => bell(at('arrive', 1.1 + i * 0.13), f, 0.08));
+    puff(at('arrive'), 1.5, 0.45, 'bandpass', 2600, 300, 0.02); if (has('dark')) slam(at('arrive', 0.02), 0.8); [392, 523, 659, 784, 1047].forEach((f, i) => bell(at('arrive', 0.9 + i * 0.12), f, 0.08));
     const h = setTimeout(() => void ctx.close(), (lengthOf(film) + 2) * 1000); return () => { clearTimeout(h); const t = ctx.currentTime; out.gain.setTargetAtTime(0, t, 0.12); setTimeout(() => void ctx.close().catch(() => undefined), 700); };
   } catch { return () => undefined; }
 }

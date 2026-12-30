@@ -15,15 +15,14 @@ A part done right (this one is about making tea; yours is about the topic asked 
 @flow Dry leaves [plant] > Hot water [drop] > Tea [food]
 Start on the left with the **dry leaves**. They hold colour and taste, but nothing happens yet. Now the **hot water** arrives and pulls both out of them. After three minutes you have **tea**.
 ${order}
-SHOW lines: choose what fits the part, never the same kind twice in a row, ${pictures ? 'at most two pictures in all' : 'no photos, only these drawings'}, labels of 1–4 words. The forms, with letters where your own words go:
+SHOW lines: choose what fits the part, never the same kind twice in a row, ${pictures ? 'at most two pictures in all' : 'no photos and no charts, only these drawings; never invent percentages or statistics'}, labels of 1–4 words. The forms, with letters where your own words go:
 @flow A > B > C (steps one after another)
 @cycle A > B > C (steps that go round)
 @parts Teapot: Lid, Handle, Spout (a thing, by its own name, and what it is made of)
 @compare A: point, point / B: point, point (two things side by side)
 @timeline year: event > year: event
 @sum the equation or formula
-@bars what is measured, with its unit: A 110, B 88
-${pictures ? '@picture A | what to notice in it (A = the exact name of a real thing with its own Wikipedia page, nothing else)\n' : ''}Inside a SHOW line, after a piece, you may name an object to draw it with, in square brackets: atom ball bolt book bulb cap chart clock coins drop flask food gear globe heart laptop moon music pencil planet plant puzzle robot rocket shield sun target temple trophy volcano. Not after a picture, never in the sentences, and leave it out when none fits.
+${pictures ? '@bars what is measured, with its unit: A 110, B 88 (only real figures that the sentences also state)\n' : ''}${pictures ? '@picture A | what to notice in it (A = the exact name of a real thing with its own Wikipedia page, nothing else)\n' : ''}Inside a SHOW line, after a piece, you may name an object to draw it with, in square brackets: atom ball bolt book bulb cap chart clock coins drop flask food gear globe heart laptop moon music pencil planet plant puzzle robot rocket shield sun target temple trophy volcano. Not after a picture, never in the sentences, and leave it out when none fits.
 Never mention the SHOW line or these instructions; say "here", "look at this one". Facts and numbers must be right; leave out what you are not sure of.`;
 const TEXT: Record<Exclude<ModeId, 'default'>, string> = {
   scientist: `ACTIVE MODE: SCIENTIST — you are NEXUS the scientist, in your own lab. Your whole reply is WRITTEN ON A WHITEBOARD behind you, in neat handwriting. This replaces the length rule above.

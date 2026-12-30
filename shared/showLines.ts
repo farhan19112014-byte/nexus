@@ -1,7 +1,7 @@
 /** The show lines of a reply written inside the textbook (shared/show.ts reads them): found and left out wherever the reply is read as words. */
 export const LINE = /^\s*@\s?(picture|flow|cycle|parts|compare|timeline|sum|bars)\b[ \t:]*(.*)$/i;
 /** names of objects that belong into a show line, left in a sentence by mistake: "blood coming into the heart [heart]" */
-const TAG = /[ \t]*\[(?:atom|balls?|bolt|book|bulb|cap|chart|clock|coins|drop|flask|food|gear|globe|heart|laptop|moon|music|pencil|planet|plant|puzzle|ribbon|robot|rocket|shapes|shield|sun|target|temple|trophy|volcano)\](?!\()/gi;
+const TAG = /[ \t]*\[[A-Za-z]?[a-z][a-z-]{1,15}\](?!\()/g;   // one plain word in square brackets: the model also makes up objects of its own
 export const untag = (t: string) => t.replace(TAG, '');
 /** the text without its show lines (also one that is still arriving) */
 export const stripShow = (t: string) => (t.includes('@') ? (/^\s*@\s?(?:picture|flow|cycle|parts|compare|timeline|sum|bars)\b/im.test(t) ? untag : (x: string) => x)(t.split('\n').filter((l) => !LINE.test(l) && !/^\s*@[a-z]{0,8}$/i.test(l)).join('\n')) : t);

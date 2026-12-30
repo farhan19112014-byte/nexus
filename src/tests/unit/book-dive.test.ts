@@ -58,3 +58,8 @@ describe('[A230] into the book and out again', () => {
   it('[A230] every world is four sheets of sound SVG', () => { for (const w of WORLDS) { const s = sheetsOf(w); expect(s, w).toHaveLength(4); for (const u of s) { const x = decodeURIComponent(u.split(',').slice(1).join(',')); expect(x).toMatch(/^<svg .*<\/svg>$/s); expect(x).not.toMatch(/NaN|undefined|<script/); } } });
   it('[A230] only the modes that explain in pages are told how to write one', () => { expect(modeBlock('education', undefined)).toContain('SHOW lines'); for (const m of ['legal', 'it', 'scientist'] as const) expect(modeBlock(m, undefined)).not.toContain('SHOW line'); });
 });
+describe('[A242] what a real model gets wrong, in medicine', () => {
+  it('[A242] a chart whose figures the text does not state is not shown', () => { const p = (body: string) => ({ head: 'Signs', show: readShow('@bars Signs: Wheezing 85, Coughing 75'), body }); expect(fitting(p('People notice wheezing and coughing.'))?.k).not.toBe('bars'); expect(fitting(p('Wheezing in 85 of 100 people, coughing in 75.'))?.k).toBe('bars'); });
+  it('[A242] made-up objects in square brackets are left out, links stay', () => { expect(stripShow('@flow A > B\nIt opens for breathing [wind]. Tests [stethoscope] help. See [this](https://a.b).')).toBe('It opens for breathing. Tests help. See [this](https://a.b).'); });
+  it('[A242] Medical mode asks for no charts', () => { expect(modeBlock('medical', undefined)).not.toContain('@bars'); expect(modeBlock('medical', undefined)).toMatch(/never invent percentages/); });
+});
