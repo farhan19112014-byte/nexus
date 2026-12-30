@@ -68,6 +68,7 @@ export function thingsIn(text: string): Item[] {
 /** What really stands on a finished page: pieces that the text never names help nobody, so then things from the text itself stand there. */
 export function fitting(p: Part): Show | null {
   const s = p.show; const own = (): Show | null => { const items = thingsIn(p.body); return items.length > 1 ? { k: 'things', items } : null; }; if (!s) return own();
+  if (s.k === 'bars') { const text = plain(p.body).replace(/(\d),(?=\d{3})/g, '$1'); return s.bars.every((b) => new RegExp(`(?<![\\d.])${String(b.value).replace('.', '\\.')}(?![\\d])`).test(text)) ? s : own(); }   // figures that the text does not state may be made up
   const labels = s.k === 'flow' || s.k === 'cycle' || s.k === 'parts' ? s.items.map((i) => i.label) : null; if (!labels) return s;
   const said = named(plain(`${p.head} ${p.body}`), labels).length; return said >= Math.min(2, labels.length) ? s : own() ?? (said ? s : null);
 }
