@@ -124,7 +124,7 @@ def kidney():
 @scene
 def eye():
     # inside the eye: the lens lets the light in at the front, the retina with its vessels at the back catches it
-    random.seed(18); bpy.ops.mesh.primitive_uv_sphere_add(radius=15,segments=96,ring_count=64); place(done(act(),cm('#e2603a',.5,coat=.4)),(0,10,1.5))
+    random.seed(18); bpy.ops.mesh.primitive_uv_sphere_add(radius=15,segments=96,ring_count=64); place(done(act(),cm('#c94a2c',.95,coat=0)),(0,10,1.5))
     f=lambda a,h,r_=14.7:(r_*math.sin(a)*math.cos(h),10+r_*math.cos(a)*math.cos(h),1.5+r_*math.sin(h)); O=(-.32,.06); ball(1.5,f(*O,14.6),cm('#ffe0a0',.5,0,1.1),(1,.2,1.1))
     def branch(a,h,d,l,r_,n):
         P=[f(a,h)]
@@ -134,7 +134,7 @@ def eye():
     for k in range(8): branch(*O,k*.785+.2,6,.17,3)
     ball(.8,f(.12,-.02,14.7),cm('#a83a22',.6),(1.4,.2,1))
     for i in range(7): t=i/6; tube([(-7+t*5.5,-4,9-t*1.2),(-4.6+t*.6,23.6,3.2-t*.5)],.045,cm('#fff3c4',.4,0,5),res=4)
-    drops(44,['#fff0c0'],(.03,.09),e=2.5); world('#ff9a5a',.45); area((-5,-2,6),5,5200,'#fff2d0',(-2,24,2)); area((6,0,-4),5,1500,'#ffb070',(2,20,1)); view('eye',loc=(0,-3.6,2),look=(-.4,12,1.8),lens=24)
+    drops(44,['#fff0c0'],(.03,.09),e=2.5); world('#ff9a5a',.45); area((-5,-2,6),5,2600,'#fff2d0',(-2,24,2)); area((6,0,-4),5,700,'#ffb070',(2,20,1)); view('eye',loc=(0,-3.6,2),look=(-.4,12,1.8),lens=24)
 @scene
 def skin():
     # a cut through the skin: the tough top, the soft layer with roots of hair and glands, and the fat below
