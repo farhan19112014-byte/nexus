@@ -4,7 +4,7 @@
  * spoken and never shown as text. Anything that does not fit is dropped: the page then shows an object for its heading.
  */
 import { ART, artFor, type ArtName } from './art3d';
-import { LINE, untag } from './showLines';
+import { LINE, untag, words } from './showLines';
 
 export interface Item { label: string; art: ArtName | null }
 export type Show =
@@ -41,7 +41,7 @@ export function readShow(line: string): Show | null {
 }
 /** a reply written inside the book: its title and first words, then one page per "## " heading; null when it has no such pages */
 export function chapterOf(reply: string): Chapter | null {
-  const text = reply.replace(/[ \t]*\[\d{1,2}(?:\s*,\s*\d{1,2})*\](?!\()/g, '');   // no reference marks on the page: the source stands on the last one
+  const text = words(reply, (x) => x.split('\n').map((l) => (LINE.test(l) ? l : l.replace(/[ \t]*\[\d{1,2}(?:\s*,\s*\d{1,2})*\](?!\()/g, ''))).join('\n'));   // no reference marks on the page: the source stands on the last one
   let title = ''; const intro: string[] = []; const parts: Part[] = []; let body: string[] = []; let code = false;
   const close = () => { const p = parts.at(-1); if (p) p.body = untag(body.join('\n')).trim(); else intro.push(...body); body = []; };
   for (const l of text.split('\n')) {

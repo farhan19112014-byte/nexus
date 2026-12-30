@@ -30,11 +30,13 @@ export function checkCitations(text: string, pages: readonly Page[]): { text: st
   if (!/\[\d/.test(text)) return { text, kept: [], removed: 0 };
   const sets = pages.map((p) => new Set(words(`${p.title} ${p.snippet}`))); const common = new Set(sets.length > 1 ? [...sets[0]].filter((w) => sets.every((x) => x.has(w))) : []);
   const wordsCompare = english(text.replace(/\[\d[^\]]*\]/g, '')); const kept = new Set<number>(); let removed = 0;
-  const out = text.split('\n').map((line) => line.replace(/\s*\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\](?!\()/g, (mark, ids: string, at: number) => {
+  let fence = false; const out = text.split('\n').map((line) => { if (/^\s*```/.test(line)) { fence = !fence; return line; } if (fence) return line; const code = [...line.matchAll(/`[^`]*`/g)].map((m) => [m.index, m.index + m[0].length]);   // list[0] in code is no mark
+    return line.replace(/\s*\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\](?!\()/g, (mark, ids: string, at: number) => {
+    if (code.some(([a, b]) => at >= a && at < b)) return mark;
     // the sentence the mark closes: from the last full stop before it (initials like "R." do not end one)
     const before = plain(line.slice(0, at)).replace(/[\s.!?…]+$/, ''); const from = Math.max(...[...before.matchAll(/[a-z0-9)]{2}[.!?]["”]?\s+/g)].map((m) => m.index + m[0].length), 0); const sentence = before.slice(from);
     const all = ids.split(',').map((n) => Number(n)); const ok = [...new Set(all)].filter((id) => { const p = pages.find((x) => x.id === id); return !!p && supports(sentence, p, { common, title: /^\s*#/.test(line), wordsCompare }); });
     ok.forEach((id) => kept.add(id)); removed += all.length - ok.length; return ok.length ? `${/^\s/.test(mark) ? ' ' : ''}[${ok.join(', ')}]` : '';
-  })).join('\n');
+    }); }).join('\n');
   return { text: out, kept: [...kept].sort((a, b) => a - b), removed };
 }

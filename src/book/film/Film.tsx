@@ -34,6 +34,8 @@ export function Film({ reel, onStart, onEnd }: Props) {
       // one tiny picture of every scene: whatever the graphics card has to prepare, it prepares now and not at a cut
       const tiny = { w: 64, h: 36 }; for (const id of reel.cuts) { st.frame(id, 1.3, 0.6, tiny); st.draw(tiny); await new Promise((r) => setTimeout(r)); if (dead) return; }
       const comics = new Map((reel.pages ?? []).map((x) => [x.id, new Page(st as unknown as Press, x)])), sheet = paper.current, g2 = sheet?.getContext('2d'); if (comics.size && st.ink) { st.frame(reel.pages![0].id, 0, 0, tiny); st.ink(tiny); }
+      // and one in its full size: making room for it takes a moment, which must not cost the film its beginning
+      { const v = view(); if (comics.size && st.ink) { st.frame(reel.pages![0].id, 0, 0, v); st.ink(v); } st.frame(reel.cuts[0], 0, 0, v); st.draw(v); await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); if (dead) return; }
       let t0 = 0, prev = 1e12, slow = 0, shown: string | null = null; const total = reel.length;
       const step = (now: number) => {
         if (dead) return; if (!t0) { t0 = now; call.current.onStart(); } const t = (now - t0) / 1000, at = reel.at(t); if (!at || t >= total) { call.current.onEnd(); return; }

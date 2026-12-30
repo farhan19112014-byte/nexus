@@ -19,11 +19,11 @@ import { bookReel } from './film/reel';
 import { bookSound } from './film/sound';
 import './book.css';
 
-export { trip };
+export { trip as way };
 const useTrip = () => useSyncExternalStore(trip.subscribe, trip.get);
-export function StudyBehind({ onBook }: { onBook: (inside: boolean, flying: boolean) => void }) {
+export function Behind({ onDive }: { onDive: (inside: boolean, flying: boolean) => void }) {
   const t = useTrip(); const inside = t.at === 'book', flying = inside && t.phase === 'film';
-  useEffect(() => { onBook(inside, flying); return () => onBook(false, false); }, [inside, flying, onBook]); useEffect(readyFilm, []);
+  useEffect(() => { onDive(inside, flying); return () => onDive(false, false); }, [inside, flying, onDive]); useEffect(readyFilm, []);
   useEffect(() => { if (flying) return () => companion.holdSpeech(false); }, [flying]);   // the voice waits for the end of the film
   if (!inside) return <RoomBehind of="education" />;
   const p = PAPER[t.world];
@@ -31,7 +31,7 @@ export function StudyBehind({ onBook }: { onBook: (inside: boolean, flying: bool
     <div className="bk-sky" />{sheetsOf(t.world).map((s, i) => <img className="bk-sheet" key={i} src={s} alt="" style={{ '--n': i } as CSSProperties} />)}<div className="bk-floor"><i /></div>
   </div>;
 }
-export function StudyFront() {
+export function Front() {
   const t = useTrip(); const inside = t.at === 'book', film = inside && t.phase === 'film'; const [, again] = useState(0);
   // the last picture of the film melts into the page
   const show = useRef<{ id: number; reel: Reel } | null>(null); if (film && !show.current) show.current = { id: Date.now(), reel: bookReel(t.film, t.world, t.topic.replace(/^./, (x) => x.toUpperCase())) };
@@ -47,7 +47,7 @@ export function StudyFront() {
   </>);
 }
 
-export function StudyBoard({ m, asked }: { m: UIMessage | null; asked?: string }) {
+export function Board({ m, asked }: { m: UIMessage | null; asked?: string }) {
   const t = useTrip(); const snap = useSnapshot(); const topic = asked && !nothingToPicture(asked) ? subjectOf(asked) : null;
   if (t.at === 'book') return <Book key={m?.id} m={m} asked={asked} world={t.world} away={t.phase === 'film'} topic={t.topic} place={BOOK} />;
   const offer = m?.role === 'assistant' && m.status === 'complete' && m.meta?.isLLM && !m.creation && !m.safety && topic && !snap.busy && !isDeepDive(asked!);
