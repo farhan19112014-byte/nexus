@@ -50,7 +50,7 @@ export const MODES: Record<ModeId, ModeDef> = {
     icon: 'book', outfit: 'education', permissions: { research: true, visuals: 'all', skills: false, memory: true }, notice: null, option: 'level', enabled: true, shelf: 'Wikipedia in simple English',
   },
   medical: {
-    id: 'medical', name: 'Medical', tagline: 'Health information', description: 'Medical terms, reports, common conditions and questions for your doctor. Never a diagnosis.',
+    id: 'medical', name: 'Medical', tagline: 'Health information', description: 'Medical terms, reports, common conditions and questions for your doctor. Never a diagnosis. Say “deep dive” and he takes you inside the body.',
     icon: 'medical', outfit: 'medical', permissions: { research: true, visuals: 'diagrams', skills: false, memory: false },
     notice: 'General health information, not medical advice or a diagnosis. NEXUS is not a doctor — talk to a qualified healthcare professional about your situation.', option: null, enabled: true, shelf: 'MedlinePlus, the US National Library of Medicine',
   },

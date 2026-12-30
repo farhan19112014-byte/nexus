@@ -24,3 +24,7 @@ One NEXUS, five operational modes: **Default** (the original companion), **Educa
 ## The deep dive of Educational mode: into the textbook
 
 "Deep dive in …" (or the button **Go into the book** under an answer) takes NEXUS into the textbook: a 17-second film (`src/book/film`, skippable, left out under reduced motion), then a page for every part of his answer (`src/book/Study.tsx`). Under each heading the model writes one show line (`@flow Sunlight [sun] > Leaf [plant] > Sugar`), read by `shared/show.ts` and drawn as a paper pop-up (`src/book/PopUp.tsx`); it is never spoken or shown as text (`shared/showLines.ts`). The pages turn with his voice, and the piece he names lights up. The ten paper worlds are drawn in `src/book/worlds.ts`.
+
+## The deep dive of Medical mode: into the body
+
+"Deep dive in …" (or the button **Go inside the body** under an answer) takes NEXUS into the body in a tiny capsule: a 23-second film (`src/body/film`; a white blood cell takes him for a germ until he shows his visitor pass), only the ride from organ to organ. `src/body/voyage.ts` picks one of ten places from the question; the pictures come from `tools/body`. The answer is written and shown in the same pages as the textbook's (`src/book/Book.tsx`), on the capsule's screen. The rules of Medical mode hold there too: no diagnosis, no medicines or doses, no photos; a message that sounds like an emergency gets its notice at once and no film.
