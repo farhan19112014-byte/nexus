@@ -4,6 +4,8 @@ import { topicFromText } from './visual';
 
 const DIVE = /\b(?:deep(?:ly)?[- ]?div(?:e|ing)|div(?:e|ing) (?:deep(?:er|ly)?|in(?:to)?)|go (?:much )?deeper|in[- ]depth|gehrai (?:se|mein|me))\b/i;
 export const isDeepDive = (t: string) => DIVE.test(t);
+/** in Default mode, where one says all sorts of things, only the words themselves count: not "go deeper" or "in depth", not a file to be made, and not a diver under water */
+export const isMindDive = (t: string) => /\b(?:deep(?:ly)?[- ]?dive|dive (?:deep(?:er|ly)?|in(?:to)? (?:your|nexus'?s?) mind)|gehrai (?:se|mein|me))\b/i.test(t) && !/\b(?:make|create|design|write|generate|build|prepare)\b[^.?!]*\b(?:presentations?|slides?|decks?|ppts?|pdfs?|documents?|reports?|essays?|sheets?|spreadsheets?|posters?|flyers?|videos?|scripts?)\b/i.test(t) && !/\b(?:scuba|snorkel\w*|freediv\w*|swim\w*|div(?:er|ing) (?:suit|gear|course))\b/i.test(t);
 export const wantsLab = (t: string) => /^(?:(?:hey |ok |okay )?nexus[,\s]+)?(?:please |let'?s |can we |take me |bring (?:me|us) )*(?:go |come |fly |head |return |back )+(?:back )?(?:to )?(?:the |your )?(?:lab(?:oratory)?|home|earth)(?: please)?[\s.!]*$/i.test(t.trim()) || /^(?:leave|exit) (?:the )?(?:space ?)?ship[\s.!]*$/i.test(t.trim());
 /** the subject of a message without the words that ask for a deep dive; null when it only points back ("deep dive into this") */
 export function subjectOf(text: string): string | null {
