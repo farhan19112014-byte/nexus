@@ -6,7 +6,7 @@ import { modeBlock } from '../../../server/modes/prompts';
 import { speakable } from '../../voice/speakable';
 import { trip, WORLDS, worldFor } from '../../book/trip';
 import { sheetsOf } from '../../book/worlds';
-import { CUT, cutAt, cutsOf, FULL, lengthOf, POP, RISE, SHORT } from '../../book/film/script';
+import { CUT, cutAt, cutsOf, DRAW_AT, FULL, GONE, HOPS, lengthOf, POP, RISE, RUB_AT, SAYS, SHORT, TOUCH, WHITE } from '../../book/film/script';
 
 const REPLY = '# Photosynthesis\nWe stand by a leaf.\n## What it is\n@flow Sunlight [sun] > Leaf [plant] > Sugar [food]\nThe **sunlight** falls. The leaf catches it.\n## The recipe\n@sum 6CO2 + 6H2O → C6H12O6 + 6O2\nSix parts go in.\n## Your turn\nWhat happens at night?';
 describe('[A230] what stands on a page', () => {
@@ -54,7 +54,11 @@ describe('[A230] into the book and out again', () => {
   afterEach(() => { trip.leave(); });
   it('[A230] each subject has its world', () => { for (const [t, w] of [['photosynthesis', 'life'], ['the human heart', 'body'], ['black holes', 'space'], ['quadratic equations', 'numbers'], ['the Quit India freedom struggle', 'past'], ['friction', 'matter'], ['nouns and verbs', 'words'], ['volcanoes', 'earth'], ['kindness', 'words']] as const) expect(worldFor(t), t).toBe(w); });
   it('[A230] the whole film from the classroom, the short one from topic to topic, none under reduced motion', () => { trip.enter('volcanoes'); expect(trip.get()).toMatchObject({ at: 'book', phase: 'film', film: 'full', world: 'earth' }); trip.skip(); expect(trip.get().phase).toBe('here'); trip.enter('fractions'); expect(trip.get()).toMatchObject({ film: 'short', world: 'numbers' }); trip.leave(); expect(trip.get().at).toBe('class'); trip.enter('friction', true); expect(trip.get()).toMatchObject({ at: 'book', phase: 'here' }); });
-  it('[A230] the film is short, without gaps, and its moments lie inside their cuts', () => { expect(lengthOf('full')).toBeLessThan(19); expect(lengthOf('short')).toBeLessThan(6.5); for (const f of ['full', 'short'] as const) { let t = 0; for (const c of cutsOf(f)) { expect(cutAt(f, t + 0.01)?.id).toBe(c); t += CUT[c]; } expect(cutAt(f, t + 0.01)).toBeNull(); } expect(SHORT.every((c) => FULL.includes(c))).toBe(true); expect(Math.max(...RISE)).toBeLessThan(CUT.world - 1); expect(POP).toBeLessThan(0.8); });
+  it('[A230] the film is short, without gaps, and its moments lie inside their cuts', () => { expect(lengthOf('full')).toBeLessThan(40); expect(lengthOf('short')).toBeLessThan(6.5); for (const f of ['full', 'short'] as const) { let t = 0; for (const c of cutsOf(f)) { expect(cutAt(f, t + 0.01)?.id).toBe(c); t += CUT[c]; } expect(cutAt(f, t + 0.01)).toBeNull(); } expect(SHORT.every((c) => FULL.includes(c))).toBe(true); expect(Math.max(...RISE)).toBeLessThan(CUT.world - 1); expect(POP).toBeLessThan(0.8);expect(WHITE).toBeLessThan(CUT.blank); expect(Math.max(...HOPS)).toBeLessThan(CUT.hop); expect(GONE).toBeLessThan(CUT.smudge); expect(TOUCH).toBeLessThan(CUT.redraw); expect(SAYS.redraw?.[3]).toBe('rub'); });
+  it('[A246] two comic pages: three panels and a burst each, in order, and every letter is in the font file', async () => {
+    const { DRAW, RUB } = await import('../../book/film/pages'); for (const [p, at] of [[RUB, RUB_AT], [DRAW, DRAW_AT]] as const) { expect(p.panels).toHaveLength(3); expect(p.at).toBe(at); expect([...at].sort((a, b) => a - b)).toEqual(at); expect(at[3]).toBeLessThan(CUT[p.id as 'rub'] - 1); }
+    const letters = new Set([" !.?,-'’ABCDEFGHIJKLMNOPQRSTUVWXYZ두근크아앙쾅번뜩휘익툭쓱싹짠"].join('')); for (const p of [RUB, DRAW]) for (const w of [...p.panels.flatMap((x) => [...x.sfx, x.say?.[0] ?? '']), ...p.burst.flatMap((b) => b.sfx)]) for (const ch of w) expect(letters.has(ch), ch).toBe(true);
+  });
   it('[A230] every world is four sheets of sound SVG', () => { for (const w of WORLDS) { const s = sheetsOf(w); expect(s, w).toHaveLength(4); for (const u of s) { const x = decodeURIComponent(u.split(',').slice(1).join(',')); expect(x).toMatch(/^<svg .*<\/svg>$/s); expect(x).not.toMatch(/NaN|undefined|<script/); } } });
   it('[A230] only the modes that explain in pages are told how to write one', () => { expect(modeBlock('education', undefined)).toContain('SHOW lines'); for (const m of ['default', 'scientist'] as const) expect(modeBlock(m, undefined)).not.toContain('SHOW line'); });
 });

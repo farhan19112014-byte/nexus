@@ -23,7 +23,7 @@ One NEXUS, five operational modes: **Default** (the original companion), **Educa
 
 ## The deep dive of Educational mode: into the textbook
 
-"Deep dive in …" (or the button **Go into the book** under an answer) takes NEXUS into the textbook: a 17-second film (`src/book/film`, skippable, left out under reduced motion), then a page for every part of his answer (`src/book/Study.tsx`). Under each heading the model writes one show line (`@flow Sunlight [sun] > Leaf [plant] > Sugar`), read by `shared/show.ts` and drawn as a paper pop-up (`src/book/PopUp.tsx`); it is never spoken or shown as text (`shared/showLines.ts`). The pages turn with his voice, and the piece he names lights up. The ten paper worlds are drawn in `src/book/worlds.ts`.
+"Deep dive in …" (or the button **Go into the book** under an answer) takes NEXUS into the textbook: a 39-second film (`src/book/film`, skippable, left out under reduced motion; the book takes him in as a flat drawing, he pops up round and flies on a paper plane through a land of pencils, an eraser (`film/eraser.ts`) takes him for a scribble and rubs out everything behind him, until he draws it a smile and brings the colours back with one stroke, with two comic pages in `film/pages.ts`; from topic to topic only the fall and the new world), then a page for every part of his answer (`src/book/Study.tsx`). Under each heading the model writes one show line (`@flow Sunlight [sun] > Leaf [plant] > Sugar`), read by `shared/show.ts` and drawn as a paper pop-up (`src/book/PopUp.tsx`); it is never spoken or shown as text (`shared/showLines.ts`). The pages turn with his voice, and the piece he names lights up. The ten paper worlds are drawn in `src/book/worlds.ts`.
 
 ## The deep dive of Medical mode: into the body
 

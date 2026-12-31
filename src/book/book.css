@@ -42,3 +42,4 @@
 
 /* ---- the film ---- */
 .bk-film { background: #7a2338; } .bk-white { position: absolute; inset: 0; background: #fffaf0; opacity: 0; pointer-events: none; } .bk-white[data-at="pull"] { animation: bk-in .32s ease-in 1.38s both; } .bk-white[data-at="fall"] { animation: bk-out .4s ease-out both; } @keyframes bk-in { to { opacity: 1; } } @keyframes bk-out { from { opacity: 1; } to { opacity: 0; } }
+/* the eraser speaks */ .film-says.by-rub { background: #ff7fb0; border-color: #a81e58; color: #3a0a20; }
