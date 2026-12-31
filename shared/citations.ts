@@ -24,6 +24,9 @@ export function supports(sentence: string, page: Page, o: { common?: Set<string>
   const hit = list.filter((w) => have.has(w)).length; return list.length <= 2 ? hit >= 1 : hit >= 2 && hit / list.length >= 0.3;
 }
 
+/** may this page stand under an answer as something to read for it? Only when the answer speaks about most of what its title names */
+export function readsWith(answer: string, title: string): boolean { const t = [...new Set(words(title.replace(/\((?:Stack Overflow|Wikipedia)\)\s*$/i, '')))], have = new Set(words(plain(answer))); return !t.length || !english(answer) || t.filter((w) => have.has(w) || (w.length > 4 && [...have].some((h) => h.length > 4 && (h.startsWith(w) || w.startsWith(h))))).length / t.length >= 0.5; }
+
 const english = (t: string) => { const w = t.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? []; return !w.length || w.filter((x) => /^(?:the|of|and|is|are|a|an|in|to|by|from|with|that|it|as|on|at|for|this|into|its)$/.test(x)).length / w.length > 0.09; };
 /** the answer without the marks its pages do not support; `kept` are the pages still cited */
 export function checkCitations(text: string, pages: readonly Page[]): { text: string; kept: number[]; removed: number } {
