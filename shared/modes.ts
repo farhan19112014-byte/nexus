@@ -38,7 +38,7 @@ export interface ModeDef {
 
 export const MODES: Record<ModeId, ModeDef> = {
   default: {
-    id: 'default', name: 'Default', tagline: 'Your everyday all-rounder', description: 'A bit of everything: conversation, ideas, writing and quick questions. For hard ones, a specialist below knows more.',
+    id: 'default', name: 'Default', tagline: 'Your everyday all-rounder', description: 'A bit of everything: conversation, ideas, writing and quick questions. Say “deep dive” and he takes you into his mind. For hard questions, a specialist below knows more.',
     icon: 'robot', outfit: 'default', permissions: { research: true, visuals: 'all', skills: true, memory: true }, notice: null, option: null, enabled: true, shelf: null,
   },
   scientist: {

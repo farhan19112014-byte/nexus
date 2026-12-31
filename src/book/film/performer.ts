@@ -11,7 +11,7 @@ import { bake } from '../../scientist/cutscene/bake';
 
 type Solved = ReturnType<typeof between>;
 export interface Performer { /** where he stands; its scale makes him flat */ group: T3.Group; pose: (p: Solved, face: ChannelValues) => void }
-export function makePerformer(THREE: typeof T3, model: T3.Group, skin: 'dark' | 'light', pal: Palette | null, env: T3.Texture, plain: boolean, clothes: (three: typeof T3) => Piece[]): Performer {
+export function makePerformer(THREE: typeof T3, model: T3.Group, skin: 'dark' | 'light', pal: Palette | null, env: T3.Texture, plain: boolean, /** null: as he is */ clothes: ((three: typeof T3) => Piece[]) | null): Performer {
   const group = new THREE.Group(), hips = new THREE.Group(); hips.rotation.order = 'YXZ'; group.add(hips); hips.add(model); model.position.y = -SKELETON.hipHeight; const get = (n: string) => model.getObjectByName(n) as T3.Object3D;
   const rig = {} as Rig, rest: Rest = {}; for (const n of RIG_NODES) { const o = get(n); rig[n] = o as unknown as Rig[typeof n]; rest[n] = { x: o.position.x, y: o.position.y, z: o.position.z }; }
   if (plain) { const swap = new Map<T3.Material, T3.Material>(); model.traverse((o) => { const m = o as T3.Mesh, mat = m.material as T3.MeshPhysicalMaterial | undefined; if (!mat?.isMeshPhysicalMaterial) return; let q = swap.get(mat); if (!q) { q = new THREE.MeshStandardMaterial(); THREE.MeshStandardMaterial.prototype.copy.call(q, mat); q.name = mat.name; swap.set(mat, q); } m.material = q; }); }
@@ -21,7 +21,7 @@ export function makePerformer(THREE: typeof T3, model: T3.Group, skin: 'dark' | 
   for (const n of ['NX_Eye', 'NX_Pupil', 'NX_Mouth', 'NX_Brow', 'NX_Trim', 'NX_Core', 'NX_LED_Blue', 'NX_Spark', 'NX_Forehead', 'NX_Cheek']) { const m = mats[n]; if (!m) continue; m.roughness = 1; m.toneMapped = false; m.emissiveIntensity *= k.glow[n] ?? 1; }
   if (mats.NX_Forehead) { mats.NX_Forehead.color.set(k.indicator); mats.NX_Forehead.emissive.set(k.indicator); } if (mats.NX_Screen) { mats.NX_Screen.envMap = env; mats.NX_Screen.envMapIntensity = 0.08; }
   const lids = (['L', 'R'] as const).map((s) => { const lid = get(`EyeLid_${s}`) as T3.Mesh, m = mats.NX_Screen.clone(); const planes = [new THREE.Plane(), new THREE.Plane(), new THREE.Plane()]; m.clippingPlanes = planes; lid.material = m; return { eye: get(`Eye_${s}`), lid, planes }; });
-  for (const n of COVERED_PARTS) { const o = get(n); if (o) o.visible = false; } for (const p of clothes(THREE)) get(p.attach)?.add(p.object);
+  if (clothes) { for (const n of COVERED_PARTS) { const o = get(n); if (o) o.visible = false; } for (const p of clothes(THREE)) get(p.attach)?.add(p.object); }
   model.traverse((o) => { if ((o as T3.Mesh).isMesh) { o.castShadow = !/Eye|Mouth|Brow|Pupil|Cheek|Lens|LED|Trim/.test(o.name); o.frustumCulled = false; } });
   { const face = get('Face'); const inside = (o: T3.Object3D) => { for (let p: T3.Object3D | null = o; p; p = p.parent) if (p === face) return true; return false; }; bake(THREE, model, RIG_NODES.map(get).filter((o) => !inside(o)), [face]); }
   const rad = Math.PI / 180, up = new THREE.Vector3(), side = new THREE.Vector3(), pt = new THREE.Vector3(); const limbs = [['Arm_L', 'Forearm_L', 'Hand_L'], ['Arm_R', 'Forearm_R', 'Hand_R']].map((n) => n.map(get));

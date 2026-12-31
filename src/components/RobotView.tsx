@@ -22,7 +22,7 @@ import { engine } from '../core/runtime';
 import { staging } from '../character3d/staging';
 import { lesson } from '../teach/gate';
 import { spaceOf } from '../rooms/space';
-import { isDeepDive, subjectOf } from '../../shared/scientist';
+import { isDeepDive, isMindDive, subjectOf } from '../../shared/scientist';
 import { detectEmergency } from '../../shared/safety';
 // scientist mode: the lab, the ship and the whiteboard download when the mode is first used
 /** the snowman on the type box: only in winter, so it is its own small download */
@@ -32,8 +32,8 @@ const Behind = lazy(() => room().then((m) => ({ default: m.Behind }))), Front = 
 
 // the rooms of the other specialist modes
 const rooms = () => import('../rooms/Rooms'); const RoomBehind = lazy(() => rooms().then((m) => ({ default: m.RoomBehind }))), RoomFront = lazy(() => rooms().then((m) => ({ default: m.RoomFront }))), RoomBoard = lazy(() => rooms().then((m) => ({ default: m.RoomBoard })));
-// the modes whose deep dive goes somewhere: into the textbook, into the body, into the computer, into the law. Each brings its rooms and its way there and back
-type Den = typeof import('../body/Ward'); const DIVES: Partial<Record<string, () => Promise<Den>>> = { education: () => import('../book/Study') as unknown as Promise<Den>, medical: () => import('../body/Ward'), it: () => import('../chip/Machine') as unknown as Promise<Den>, legal: () => import('../law/Court') as unknown as Promise<Den> };
+// the modes whose deep dive goes somewhere: into the textbook, into the body, into the computer, into the law, and in Default mode into his own mind. Each brings its rooms and its way there and back
+type Den = typeof import('../body/Ward'); const DIVES: Partial<Record<string, () => Promise<Den>>> = { education: () => import('../book/Study') as unknown as Promise<Den>, medical: () => import('../body/Ward'), it: () => import('../chip/Machine') as unknown as Promise<Den>, legal: () => import('../law/Court') as unknown as Promise<Den>, default: () => import('../mind/Mind') as unknown as Promise<Den> };
 const DENS = Object.fromEntries(Object.entries(DIVES).map(([k, get]) => [k, { Behind: lazy(() => get!().then((m) => ({ default: m.Behind }))), Front: lazy(() => get!().then((m) => ({ default: m.Front }))), Board: lazy(() => get!().then((m) => ({ default: m.Board }))) }]));
 const LessonBoard = lazy(() => room().then((m) => ({ default: m.LessonBoard }))); const Offer = lazy(() => import('../teach/Offer'));
 
@@ -73,19 +73,19 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   const big = !!showAsst && (showsCard(showAsst.creation) || isLong(showAsst.text)) || snap.visual?.status === 'ready';
   const [aside, setAside] = useState(big);
   useEffect(() => { if (big) { setAside(true); return; } const t = setTimeout(() => setAside(false), 900); return () => clearTimeout(t); }, [big]);   // no step back between two messages
-  const [flying, setFlying] = useState(false); const onShip = useCallback((_aboard: boolean, f: boolean) => setFlying(f), []); const [inside, setInside] = useState(false); const onDive = useCallback((b: boolean, f: boolean) => { setInside(b); setFlying(f); }, []);
-  const space = spaceOf(companion.mode.id, s.highContrast), lab = space === 'lab', den = lab ? null : space, inBook = inside && den === 'education', dives = den ? DIVES[den] : undefined, Den = den ? DENS[den] : undefined;
+  const [flying, setFlying] = useState(false); const onShip = useCallback((_aboard: boolean, f: boolean) => setFlying(f), []); const [inside, setInside] = useState(false); const [mind, setMind] = useState(false); const onDive = useCallback((b: boolean, f: boolean, out?: boolean) => { setInside(b); setFlying(f); if (out) setMind(false); }, []);
+  const free = companion.mode.id === 'default' && !s.highContrast; const space = spaceOf(companion.mode.id, s.highContrast) ?? (mind && free ? 'default' as const : null), lab = space === 'lab', den = lab ? null : space, inBook = inside && den === 'education', dives = den ? DIVES[den] : undefined, Den = den ? DENS[den] : undefined;
   const teaching = useSyncExternalStore(lesson.subscribe, lesson.phase); const wasLab = useRef(lab); useEffect(() => { if (wasLab.current && !lab && !s.highContrast) lesson.leave(); wasLab.current = lab; }, [lab, s.highContrast]);
   const snow = isWinter(s.winter) && !s.highContrast && !space;
   // "deep dive in …": into the spaceship and off to that place, into the textbook, the body, the computer or the law ("deep dive" alone: the subject before it)
   const heard = useRef(lastUser?.id), opened = useRef(Date.now());   // only what is said now: a chat that is loaded again does not fly off by itself
   useEffect(() => {
-    if (!lastUser || heard.current === lastUser.id) return; heard.current = lastUser.id; if (lastUser.at < opened.current || !(lab || dives)) return;
+    if (!lastUser || heard.current === lastUser.id) return; heard.current = lastUser.id; if (lastUser.at < opened.current || !(lab || dives || free)) return; const out = free && !dives;   // out here in Default mode, his mind opens with the first deep dive
     if (dives && detectEmergency(lastUser.text)) { void dives().then((d) => d.way.leave()); return; }   // in an emergency nobody waits for a film: back to the clinic, with the notice alone
-    if (!isDeepDive(lastUser.text)) return;
+    if (!(free ? isMindDive : isDeepDive)(lastUser.text) || out && detectEmergency(lastUser.text)) return;
     const said = companion.getSnapshot().messages.filter((m) => m.role === 'user').map((m) => m.text).reverse(); let topic: string | null = null; for (const t of said.slice(0, 5)) { topic = subjectOf(t); if (topic) break; }
     if (!s.reducedMotion) companion.holdSpeech(true);   // he speaks when he is there
-    if (dives) { void dives().then((d) => { d.way.enter(topic ?? '', s.reducedMotion); if (d.way.get().phase === 'here') companion.holdSpeech(false); }, () => companion.holdSpeech(false)); return; }
+    if (dives || out) { const get = dives ?? DIVES.default!; void get().then((d) => { if (out) { if (companion.mode.id !== 'default') { companion.holdSpeech(false); return; } setMind(true); } d.way.enter(topic ?? '', s.reducedMotion); if (d.way.get().phase === 'here') companion.holdSpeech(false); }, () => companion.holdSpeech(false)); return; }
     void room().then((r) => { r.journey.dive(topic ?? 'space', s.reducedMotion); if (r.journey.get().phase === 'here') companion.holdSpeech(false); }, () => companion.holdSpeech(false));
   }, [lastUser?.id, lab, den]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!lab) void import('../scientist/journey').then((j) => j.journey.home(true)); }, [lab]); const lastDives = useRef(dives); useEffect(() => { const before = lastDives.current; lastDives.current = dives; if (before && before !== dives) void before().then((d) => d.way.leave()); }, [dives]);
@@ -123,12 +123,12 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
   return (
     <div className={`robot-view${aside || space ? ' aside' : ''}${space ? ` sci${den ? ` room room-${den}` : ''}${onBoard ? ' boarded' : ''}${flying ? ' flying' : ''}` : ''}`} data-testid="robot-view" ref={view}>
       {lab && <Suspense fallback={null}><Behind onShip={onShip} /></Suspense>}
-      {den && <Suspense fallback={<div className="sci-behind at-room" />}>{Den ? <Den.Behind key={den} onDive={onDive} /> : <RoomBehind of={den} />}</Suspense>}
+      {den && <Suspense fallback={<div className="sci-behind at-room" />}>{Den ? <Den.Behind key={den} onDive={onDive} /> : <RoomBehind of={den as 'it'} />}</Suspense>}
       {snow && <Snow />}
       <Stage compact />
       {snow && <Snow near />}
       {lab && <Suspense fallback={null}><Front />{!!teaching && <LessonBoard />}{onBoard && !teaching && <Board m={showAsst?.role === 'assistant' ? showAsst : null} asked={showAsst?.role === 'assistant' ? snap.messages.find((x) => x.id === showAsst.replyTo)?.text : undefined} />}</Suspense>}
-      {den && <Suspense fallback={null}>{Den ? <Fragment key={den}><Den.Front /><Den.Board m={denMsg} asked={denAsked} /></Fragment> : <><RoomFront of={den} /><RoomBoard of={den} m={denMsg} asked={denAsked} /></>}</Suspense>}
+      {den && <Suspense fallback={null}>{Den ? <Fragment key={den}><Den.Front /><Den.Board m={denMsg} asked={denAsked} /></Fragment> : <><RoomFront of={den as 'it'} /><RoomBoard of={den as 'it'} m={denMsg} asked={denAsked} /></>}</Suspense>}
       {lv && <Suspense fallback={null}><VisionPanel vision={lv} toggle={vToggle} /></Suspense>}
       <div className="talk" ref={talk}>
       <p className="maker-plate" data-testid="maker-plate"><span aria-hidden>◆</span> Made by Farhan</p>
@@ -141,7 +141,7 @@ export default function RobotView({ onOpenConversation }: { onOpenConversation: 
         {showAsst && !onBoard && !teaching && <div className="cap-reply"><Message m={showAsst} lastAssistant={!snap.busy} /></div>}
         {!snap.messages.length && !snap.listening && !onBoard && <p className="cap-hint">{micUnavailable ? `Type to talk to ${s.robotName}.` : `Press the microphone and talk to ${s.robotName} — or type.`}</p>}
       </div>
-      {!teaching && !snap.listening && <Suspense fallback={null}><Offer quiet={!!lastUser} lab={!!space} /></Suspense>}
+      {!teaching && !snap.listening && <Suspense fallback={null}><Offer quiet={!!lastUser} lab={!!space} m={free && !space ? showAsst : null} about={lastUser?.text} /></Suspense>}
       {!!teaching && !lab && <Suspense fallback={null}><div className="lesson-plain"><LessonBoard /></div></Suspense>}
       <form className="type-bar" data-sent={sent} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <AttachImage />

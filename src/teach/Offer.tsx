@@ -3,10 +3,14 @@ import { useEffect, useState } from 'react';
 import { companion, kv } from '../core/runtime';
 import { dayOf } from './day';
 import { lesson } from './gate';
+import type { UIMessage } from '../ai/context';
+import { isDeepDive, subjectOf } from '../../shared/scientist';
+import { nothingToPicture } from '../../shared/visual';
 import { daysLeft, isBoard, type Board } from '../../shared/examDates';
 
 let asked: string | null | undefined;   // once per visit
-export default function Offer({ quiet, lab }: { quiet: boolean; lab: boolean }) {
+/** `m`, `about`: the answer that is shown in Default mode, and what was asked: from there it goes into his mind */
+export default function Offer({ quiet, lab, m, about }: { quiet: boolean; lab: boolean; m?: UIMessage | null; about?: string }) {
   const [text, setText] = useState<string | null>(asked ?? null);
   const [board, setBoard] = useState<Board>('cbse'); useEffect(() => { void kv.get('kv', 'exam.board').then((b) => { if (isBoard(b)) setBoard(b); }).catch(() => undefined); }, []);
   useEffect(() => {
@@ -22,6 +26,8 @@ export default function Offer({ quiet, lab }: { quiet: boolean; lab: boolean }) 
       <button type="button" className="primary" onClick={() => { close(); void import('../scientist/Room').then((m) => m.startFix()); }}>Fix it in 60 seconds</button>
       <button type="button" onClick={() => { close(); void import('../scientist/Room').then((m) => m.lessonSession.later()); }}>Not today</button>
     </div>);
+  const topic = about && !nothingToPicture(about) && !isDeepDive(about) ? subjectOf(about) : null;
+  if (topic && m?.role === 'assistant' && m.status === 'complete' && m.meta?.isLLM && !m.creation && !m.safety && !m.error) return <div className="t-offer"><button type="button" onClick={() => void companion.send(`Deep dive into ${topic}`)} data-testid="into-mind">Go inside my mind</button></div>;
   if (quiet || lab) return null;
   const days = daysLeft(board);
   return <p className="t-start"><button type="button" className="t-exam" onClick={() => lesson.exam()} data-testid="exam-start">{days ? <b>{days} {days === 1 ? 'day' : 'days'} to Class 10 Science.</b> : <b>Class 10 Science.</b>} Write an answer, snap it, see your marks</button>
