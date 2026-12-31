@@ -197,7 +197,7 @@ export class BrainService {
   }
 
   /** a deep dive on the whiteboard, in the textbook or in the body needs more room than a chat reply */
-  private room(req: ChatRequest) { const mode = resolveMode(req.mode).id; return mode === 'scientist' || ((mode === 'education' || mode === 'medical' || mode === 'it') && isDeepDive(req.messages.at(-1)!.content)) ? Math.max(this.cfg.maxTokens, 2600) : this.cfg.maxTokens; }
+  private room(req: ChatRequest) { const mode = resolveMode(req.mode).id; return mode === 'scientist' || ((mode === 'education' || mode === 'medical' || mode === 'it' || mode === 'legal') && isDeepDive(req.messages.at(-1)!.content)) ? Math.max(this.cfg.maxTokens, 2600) : this.cfg.maxTokens; }
   /** Live Vision: the camera frame sent with this question goes to the model with the newest user message (vision models only) */
   private images(req: ChatRequest): { images?: ImagePart[] } {
     const img = this.provider.supportsVision ? parseImageDataUrl(req.context?.vision?.frame) : null;

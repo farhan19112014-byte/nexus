@@ -55,7 +55,7 @@ export const MODES: Record<ModeId, ModeDef> = {
     notice: 'General health information, not medical advice or a diagnosis. NEXUS is not a doctor — talk to a qualified healthcare professional about your situation.', option: null, enabled: true, shelf: 'MedlinePlus, the US National Library of Medicine',
   },
   legal: {
-    id: 'legal', name: 'Legal', tagline: 'Legal information', description: 'Legal terms, documents, procedures and legal systems explained. Not legal advice.',
+    id: 'legal', name: 'Legal', tagline: 'Legal information', description: 'Legal terms, documents, procedures and legal systems explained. Not legal advice. Say “deep dive” and he takes you into the hidden archive.',
     icon: 'scales', outfit: 'legal', permissions: { research: true, visuals: 'diagrams', skills: false, memory: false },
     notice: 'General legal information, not legal advice. NEXUS is not a lawyer; laws differ by jurisdiction and change — consult a qualified lawyer before acting.', option: 'jurisdiction', enabled: true, shelf: 'official law pages, through web search',
   },

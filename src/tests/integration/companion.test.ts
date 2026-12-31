@@ -441,6 +441,11 @@ describe('[A126] website redesign: motion-engine states', () => {
     expect(t.expressions.current()).toBe('error');
     t.stop();
   }, 15000);
+  it('[A246] a hello that comes late does not talk over a question that was already asked', async () => {
+    const t = rig(); await t.memory.ready; await t.memory.updateSettings({ greeted: true, introduceOnOpen: true }); const c = t.c as unknown as { push(m: object): { at: number }; snap: { messages: { at: number; role: string }[] } };
+    c.push({ role: 'user', text: 'deep dive in Python lists', status: 'complete' }); c.push({ role: 'assistant', text: '# Python lists', status: 'complete' }); const before = t.c.getSnapshot().messages.length; const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    try { expect(t.c.introduce()).toBe(true); expect(t.c.getSnapshot().messages).toHaveLength(before); } finally { later.mockRestore(); t.stop(); }
+  });
   it('[A126] the self-introduction is not spoken on a cold page load (no user interaction yet) — text only', async () => {
     const nav = globalThis.navigator as unknown as { userActivation?: unknown };
     const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
