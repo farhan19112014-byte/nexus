@@ -74,7 +74,7 @@ export class Shelf implements ResearchProvider {
   configured() { return { ok: true }; }
   async search(q: string, signal: AbortSignal, o: { fresh?: boolean; study?: boolean } = {}): Promise<Source[]> {
     q = this.say(q); const k = keywords(q).join(' ') || q;
-    const wide = async () => { if (!this.general?.configured().ok) return []; if (this.alongside) return this.general.search(q, signal, { ...o, study: true }); return (await this.general.search(k, signal, { ...o, study: true })).filter((r) => inTitle(k, r.title) > 0); };   // no source is better than one about something else
+    const wide = async () => { if (!this.general?.configured().ok) return []; if (this.alongside) return this.general.search(q, signal, { ...o, study: true }); return (await this.general.search(k, signal, { ...o, study: true })).filter((r) => inTitle(k, r.title) > 0 && !/^lists? of\b/i.test(r.title)); };   // no source is better than one about something else, or than a list of links
     const [own, more] = await Promise.all([Promise.allSettled(this.places.map((p) => p(q, signal))), this.alongside ? wide().catch(() => []) : null]);
     const lists = own.map((x) => (x.status === 'fulfilled' ? x.value.filter((r) => about(q, r)) : [])); const mixed: Raw[] = []; for (let i = 0; i < 3; i++) for (const l of lists) if (l[i]) mixed.push(l[i]);
     const found = finalize(mixed, this.id); const all = found.length || more?.length ? [...(more ?? []).slice(0, 3), ...found] : this.alongside ? [] : await wide();

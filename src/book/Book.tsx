@@ -19,7 +19,7 @@ import './book.css';
 /** what is being said right now */
 function useSaid() { const [said, set] = useState(''); useEffect(() => companion.onSaying(set), []); return said; }
 /** what differs between the places that explain in pages */
-export interface Place { id: 'book' | 'body' | 'chip'; name: string; /** what he looks at */ page: string; back: string; icon: IconName; leave: () => void; empty: [string, string]; loading: string; /** photos from Wikipedia and charts may stand on a page (never in medicine: photos can be hard to look at, and figures must come from a source) */ photos: boolean; /** stands under the last page */ note?: string }
+export interface Place { id: 'book' | 'body' | 'chip' | 'law'; name: string; /** what he looks at */ page: string; back: string; icon: IconName; leave: () => void; empty: [string, string]; loading: string; /** photos from Wikipedia and charts may stand on a page (never in medicine: photos can be hard to look at, and figures must come from a source) */ photos: boolean; /** stands under the last page */ note?: string }
 export function Book({ m, asked, world, away, topic, place }: { m: UIMessage | null; asked?: string; world: World; away: boolean; topic: string; place: Place }) {
   const snap = useSnapshot(); const calm = memory.settings.reducedMotion; const live = m?.status === 'sending' || m?.status === 'streaming';
   const text = m?.role === 'assistant' && !m.error && !m.safety && !m.creation && m.status !== 'cancelled' ? m.text : ''; const chapter = useMemo(() => (text ? chapterOf(text) : null), [text]); const parts = chapter?.parts ?? [];
