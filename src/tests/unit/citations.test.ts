@@ -1,6 +1,7 @@
 /** [A203] The reference check: a mark stays only where the page that was read supports the sentence. */
-import { describe, expect, it } from 'vitest';
-import { checkCitations } from '../../../shared/citations';
+import { describe, expect, it, vi } from 'vitest';
+import { makeShelves } from '../../../server/research/shelves';
+import { checkCitations, readsWith } from '../../../shared/citations';
 import { BrainService } from '../../../server/brainService';
 import { readConfig } from '../../../server/config';
 import { ChatRequestSchema } from '../../../shared/schema';
@@ -40,5 +41,15 @@ describe('[A203] the reference check', () => {
     const b = new BrainService(readConfig({ LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'k' } as NodeJS.ProcessEnv), new Fake(), null, null, lib);
     const { response } = await b.handle(ChatRequestSchema.parse({ messages: [{ role: 'user', content: 'deep dive in volcanoes' }], mode: 'scientist' }), new AbortController().signal);
     expect(response.reply).toContain('crust [1].'); expect(response.reply).toContain('underwater peaks.'); expect(response.citations).toEqual([1]);
+  });
+  it('[A244] under an answer stand only pages that are about what it says', () => {
+    const lists = 'Every list in Python keeps references to its objects in one block of memory. When you append an item, the list grows and copies its pointers.';
+    expect(readsWith(lists, 'Argparse python, remove subparser list in help menu (Stack Overflow)')).toBe(false); expect(readsWith(lists, "Recursive call in Python shows non-empty list in debug but becomes 'None' type when passed into function (Stack Overflow)")).toBe(false);
+    expect(readsWith(lists, 'How is a Python list stored in memory? (Stack Overflow)')).toBe(true); expect(readsWith(lists, 'List of Python objects')).toBe(true);
+    const asthma = 'Asthma makes the airways narrow. Pollen, dust and other allergens can set it off, in adults and in children.'; for (const t of ['Asthma', 'Asthma in Children', 'Allergy']) expect(readsWith(asthma, t), t).toBe(true); expect(readsWith('अस्थमा में साँस की नलियाँ सिकुड़ जाती हैं।', 'Asthma')).toBe(true);
+  });
+  it('[A244] Stack Overflow: a title that is about the words comes first, one that only mentions them stays out', async () => {
+    const f = vi.fn(async () => Response.json({ items: [{ title: 'Argparse python, remove subparser list in help menu', question_id: 1, score: 30, has_accepted_answer: true }, { title: 'What is the difference between Python&#39;s list methods append and extend?', question_id: 2, score: 3100 }, { title: 'Python list of lists', question_id: 3, score: 4 }, { title: 'How do I get the last element of a list in Python?', question_id: 4, score: 2800 }] })); vi.stubGlobal('fetch', f);
+    try { const s = makeShelves(null, null, null, { medline: 'https://med.test', stack: 'https://stack.test', papers: 'https://papers.test' }); const r = await s.it!.search('Python lists', new AbortController().signal); expect(r.map((x) => x.url)).not.toContain('https://stackoverflow.com/questions/1'); expect(r[0].url).toBe('https://stackoverflow.com/questions/4'); } finally { vi.unstubAllGlobals(); }
   });
 });

@@ -11,6 +11,7 @@ import { speakable } from '../voice/speakable';
 import type { UIMessage } from '../ai/context';
 import { chapterOf, fitting, pageOf, type Part } from '../../shared/show';
 import { subjectOf } from '../../shared/scientist';
+import { readsWith } from '../../shared/citations';
 import type { World } from './trip';
 import { fetchPicture, PopUp } from './PopUp';
 import './book.css';
@@ -33,7 +34,7 @@ export function Book({ m, asked, world, away, topic, place }: { m: UIMessage | n
   const box = useRef<HTMLElement>(null); useEffect(() => { if (away) { attention.set('visual', null); return; } attention.set('visual', { label: place.page, point: () => rectPoint(box.current?.querySelector('.pu.lit .pu-card') ?? box.current, 0.4, box.current?.querySelector('.pu.lit') ? 0.5 : 0.25) }); const h = setTimeout(() => attention.focus('visual'), 500); return () => { clearTimeout(h); attention.set('visual', null); }; }, [away, place.page]);
   const seen = useRef(0); useEffect(() => { if (seen.current === at || away) return; seen.current = at; attention.focus('visual'); if (voiced && !calm && !own) void companion.playSkill('point_right'); }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
   const words = useRef<HTMLDivElement>(null); useEffect(() => { words.current?.scrollTo({ top: 0 }); }, [at]);
-  const last = parts.length > 0 && at === parts.length - 1 && !live;
+  const read = useMemo(() => (m?.sources ?? []).filter((x) => readsWith(text, x.title)).slice(0, 3), [m?.sources, text]); const last = parts.length > 0 && at === parts.length - 1 && !live;
   return (
     <section className={`bk-book in-${place.id}${away ? ' away' : ''}`} ref={box} aria-label={place.name} data-testid={place.id} data-page={parts.length ? at + 1 : 0} data-pages={parts.length}>
       <i className="bk-block" aria-hidden />
@@ -42,7 +43,7 @@ export function Book({ m, asked, world, away, topic, place }: { m: UIMessage | n
           <PopUp show={show} head={P.head} topic={`${chapter?.title ?? ''} ${topic}`} world={world} said={!own || reading.current === at ? said : ''} talking={voiced && !away} ready={!away} />
           <div className="bk-words" ref={words} tabIndex={0} aria-live="polite">
             {at === 0 && chapter?.title && <p className="bk-chapter">{chapter.title}</p>}{at === 0 && chapter?.intro && <div className="bk-intro"><Markdown text={chapter.intro} /></div>}
-            <h2>{P.head}</h2><Markdown text={P.body} />{live && at === parts.length - 1 && <span className="cursor" aria-hidden>▍</span>}{last && !!m?.sources?.length && <p className="bk-from">Read for this: {m.sources.slice(0, 3).map((x, i) => <span key={x.id}>{i > 0 && ', '}<a href={x.url} target="_blank" rel="noreferrer noopener">{x.title}</a></span>)}</p>}{place.note && last && <p className="bk-note">{place.note}</p>}
+            <h2>{P.head}</h2><Markdown text={P.body} />{live && at === parts.length - 1 && <span className="cursor" aria-hidden>▍</span>}{last && !!read.length && <p className="bk-from">Read for this: {read.map((x, i) => <span key={x.id}>{i > 0 && ', '}<a href={x.url} target="_blank" rel="noreferrer noopener">{x.title}</a></span>)}</p>}{place.note && last && <p className="bk-note">{place.note}</p>}
           </div></>
           : <>
             <PopUp show={null} head={m && !live ? (asked && subjectOf(asked)) || topic : topic} world={world} said="" talking={false} ready={!away} />

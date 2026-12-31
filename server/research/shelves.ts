@@ -40,6 +40,8 @@ const plain = (s: string) => terms(s).map((w) => w.replace(/ae|oe/g, 'e').replac
 const about = (q: string, r: Raw, all = false) => { const want = plain(q); const have = new Set(plain(all ? r.title : `${r.title} ${r.snippet}`)); return !want.length || (all ? want.every((x) => have.has(x)) : want.some((x) => have.has(x))); };
 /** how many of the words are in the title */
 const inTitle = (q: string, title: string) => { const have = new Set(plain(title)); return new Set(plain(q).filter((x) => have.has(x))).size; };
+/** how much of a title is about the words (0–1): "Argparse python, remove subparser list in help menu" names Python and a list, and is about neither */
+const focus = (q: string, title: string) => { const t = new Set(plain(title)); return t.size ? inTitle(q, title) / t.size : 0; };
 const byTitle = <T extends { title: string }>(q: string, l: T[]) => l.map((x, i) => ({ x, i, n: inTitle(q, x.title) })).sort((a, b) => b.n - a.n || a.i - b.i);
 
 /** MedlinePlus (US National Library of Medicine): health topics in plain language. XML, its text escaped once. */
@@ -56,7 +58,8 @@ const stack = (base: string): Place => async (q, s) => {
   const j = await (await get(`${base}/2.3/search/excerpts?order=desc&sort=relevance&site=stackoverflow&pagesize=20&q=${enc(k)}`, s)).json() as { items?: { item_type?: string; title?: string; excerpt?: string; question_id?: number; answer_id?: number; score?: number; is_accepted?: boolean; has_accepted_answer?: boolean; last_activity_date?: number }[] };
   const need = Math.min(2, new Set(plain(k)).size);   // a famous question that only mentions one of the words is not about them
   const good = (j.items ?? []).filter((x) => x.question_id && x.title && ((x.score ?? 0) >= 2 || x.is_accepted || x.has_accepted_answer)).map((x) => ({ ...x, title: entities(x.title!) }));
-  return byTitle(k, good).filter((r) => r.n >= need).sort((a, b) => b.n - a.n || (b.x.score ?? 0) - (a.x.score ?? 0)).slice(0, 3).map((r) => r.x)
+  const worth = (r: { n: number; x: { title: string; score?: number } }) => focus(k, r.x.title) * Math.log2(4 + Math.max(0, r.x.score ?? 0));
+  return byTitle(k, good).filter((r) => r.n >= need && (r.n > 2 || focus(k, r.x.title) >= 0.4)).sort((a, b) => b.n - a.n || worth(b) - worth(a)).slice(0, 3).map((r) => r.x)
     .map((x) => ({ title: `${x.title} (Stack Overflow)`, url: x.answer_id ? `https://stackoverflow.com/a/${x.answer_id}` : `https://stackoverflow.com/questions/${x.question_id}`, snippet: entities(x.excerpt ?? ''), publishedAt: x.last_activity_date ? new Date(x.last_activity_date * 1000).toISOString() : null }));
 };
 /** Europe PMC: research papers with their summaries. Only papers whose title is about the subject. */
